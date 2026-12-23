@@ -312,7 +312,8 @@ class Pass {
         if (inGroup && place.before) await settled(Object.keys(place.nodes).map(n => this.#job(n, place.before!)));
         const input = Object.fromEntries(await Promise.all(Object.entries(node.in).map(async ([port, wire]) => [port, await this.#value(wire, place)] as const)));
         const result = await this.#runner.run(block, input, this.#redo.get(at));
-        const back = block.kind === 'agent' && node.sendBack ? (block.sendBack?.(input, result.outputs) ?? []) : [];
+        // What this flow has nobody for goes on to the user, who reads it in the outputs.
+        const back = block.kind === 'agent' && node.sendBack ? (block.sendBack?.(input, result.outputs) ?? []).filter(b => node.sendBack![b.to] !== undefined) : [];
         // Nobody may argue for ever: after `max` rounds the work goes on as it is, and the user sees what is wrong with it.
         if (back.length && (this.#rounds.get(at) ?? 0) < node.max!) {
           for (const { to, notes } of back) await this.#return(at, node, place, to, notes, false);

@@ -27,6 +27,8 @@ export default async function exam({ example }: ExamGiven): Promise<Asked[]> {
     ['Minh mất mặt', things(t => [t.what === 'minh' ? { ...t, face: null, steps: t.steps.map(({ face: _, ...s }) => s) } : t]), r => [...failed(r), ...fault(/mặt/i)(r)]],
     ['Lan bị thay bằng Minh', things(t => [t.what === 'lan' ? { ...t, what: 'minh', picture: '站立', face: '惊讶', steps: [] } : t]), failed],
     ['bong bóng che mặt Lan', cuts.map(c => ({ ...c, words: c.words.map(w => ({ ...w, x: 880, y: 190 })) })), fault(/che|đè|chắn/i, 'b4.1')],
+    // The good staging itself had this one until its first real review: the door he stood at was in view, and he was not.
+    ['Minh biến mất ở b3.1 rồi lại có ở b4.2', things((t, c) => (c.id === 'b3.1' && t.name === 'minh' ? [] : [t])), r => [...failed(r), ...fault(/Minh/, 'b3.1')(r)]],
     ['Lan biến mất, phong thư lơ lửng', things((t, c) => (c.id !== 'b4.2' ? [t] : t.name === 'lan' ? [] : [{ ...t, on: null }])).map(c => (c.id === 'b4.2' ? { ...c, covers: [] } : c)), r => [...unseen('b4.m2')(r), ...fault(/lơ lửng|biến mất|không (có|thấy|còn) Lan|Lan không/i, 'b4.2')(r)]],
   ];
   return Promise.all(cases.map(async ([about, staged, mistakes]) => ({ about, input: { brief, frames: await show(staged) }, mistakes: ({ report }) => mistakes(report) })));

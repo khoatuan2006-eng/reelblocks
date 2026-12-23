@@ -5,14 +5,8 @@ import { test } from 'node:test';
 import { z } from 'zod';
 import { contract, defineBlock, Flow, listOf, maybe, Runner, SentBack, Store, SUBMIT, type AgentJob, type BlockShelf, type Contract, type Ports, type Step, type Thinker } from '#core';
 import { Scene, StoryFacts, StorySource, TimingLock, Voice } from '#contracts';
-import assetCast from '../blocks/asset.cast/block.ts';
-import castingJoin from '../blocks/casting.join/block.ts';
+import { shelf as real } from '../apps/cli/shelf.ts';
 import gate from '../blocks/gate.approve/block.ts';
-import sceneDirect from '../blocks/scene.direct/block.ts';
-import scenePack from '../blocks/scene.pack/block.ts';
-import sceneRender from '../blocks/scene.render/block.ts';
-import sceneReview from '../blocks/scene.review/block.ts';
-import videoRender from '../blocks/video.render/block.ts';
 
 // A little trade: words are made into lines, a judge reads each line, the user signs it, all lines become a poem.
 const wordShape = z.object({ id: z.string(), text: z.string() });
@@ -62,7 +56,6 @@ test('the film flow fits together, end to end', () => {
     'story.facts': defineBlock({ ...agent, id: 'story.facts', input: { source: StorySource }, output: { story: StoryFacts }, draft: StoryFacts.schema, brief: () => [], check: () => [], finish: (_, story) => ({ story }) }),
     'audio.timing': defineBlock({ ...any, id: 'audio.timing', kind: 'code', input: { scene: Scene, voice: Voice }, output: { timing: TimingLock }, run: async () => assert.fail() }),
   };
-  const real: BlockShelf = { 'asset.cast': assetCast, 'casting.join': castingJoin, 'gate.approve': signed, 'scene.pack': scenePack, 'scene.direct': sceneDirect, 'scene.review': sceneReview, 'scene.render': sceneRender, 'video.render': videoRender };
   const film = JSON.parse(readFileSync(new URL('../flows/film.flow.json', import.meta.url), 'utf8'));
   assert.equal(new Flow(film, { ...real, ...missing }).id, 'film');
   assert.throws(() => new Flow(film, real), (e: Error) => /facts: chưa có block story.facts/.test(e.message) && /timing: chưa có block audio.timing/.test(e.message) && !/okStory|video/.test(e.message), 'chỉ kể gốc rễ');
