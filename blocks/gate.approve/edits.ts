@@ -1,0 +1,44 @@
+import { CastingLock, StoryFacts } from '#contracts';
+
+type Rule = (before: any, after: any) => string[];
+
+/**
+ * What the user may change right at the gate, by type. An edited version did not pass the block that made the first
+ * one, so what that block guaranteed is checked here again. Other types can only be approved or sent back.
+ */
+const rules: Record<string, Rule> = {
+  /** Everything but the author's words. */
+  [StoryFacts.type](before: StoryFacts, after: StoryFacts) {
+    const words = (s: StoryFacts) => s.scenes.flatMap(c => c.beats.map(b => b.quote));
+    const needs = new Map(after.needs.map(n => [n.id, n])), beats = after.scenes.flatMap(s => s.beats), sights = beats.flatMap(b => b.mustSee);
+    const isRole = (id: string | null) => id === null || needs.get(id)?.kind === 'role';
+    return [
+      ...(same(words(before), words(after)) ? [] : ['không được đổi lời truyện, kể cả thứ tự']),
+      ...repeated('cảnh', after.scenes.map(s => s.id)),
+      ...repeated('beat', beats.map(b => b.id)),
+      ...repeated('điều phải thấy', sights.map(m => m.id)),
+      ...repeated('nhu cầu', after.needs.map(n => n.id)),
+      ...beats.filter(b => !isRole(b.speaker)).map(b => `${b.id}: người nói "${b.speaker}" không phải một vai`),
+      ...after.needs.filter(n => !isRole(n.usedBy)).map(n => `${n.id}: "${n.usedBy}" không phải một vai`),
+      ...sights.flatMap(m => m.uses.filter(u => !needs.has(u)).map(u => `${m.id}: chưa có nhu cầu "${u}"`)),
+    ];
+  },
+
+  /** Only the answers about what is missing. Another actor is asked for by sending the casting back. */
+  [CastingLock.type](before: CastingLock, after: CastingLock) {
+    const unanswered = (c: CastingLock) => ({ ...c, gaps: c.gaps.map(g => ({ ...g, lost: g.lost.map(l => ({ ...l, answer: null })) })) });
+    return same(unanswered(before), unanswered(after)) ? [] : ['ở đây chỉ trả lời được các chỗ còn thiếu. Muốn đổi diễn viên thì trả lại kèm góp ý'];
+  },
+};
+
+export function edits(type: string, before: unknown, after: unknown): string[] {
+  if (same(before, after)) return [];
+  return rules[type]?.(before, after) ?? [`${type} không sửa ngay tại cổng được, hãy trả lại kèm góp ý`];
+}
+
+/** Both sides went through the same schema, so their keys stand in the same order. */
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+const repeated = (what: string, ids: string[]): string[] => {
+  const twice = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+  return twice.length ? [`${what} trùng mã: ${twice.join(', ')}`] : [];
+};

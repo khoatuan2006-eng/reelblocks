@@ -13,7 +13,8 @@ const imports = (file: string) =>
 const allowed: Record<string, RegExp> = {
   'packages/core': /^(node:|zod$)/,
   'packages/contracts': /^(zod|#core)$/,
-  'packages/assets': /^(node:|#core$|#contracts$)/,
+  'packages/assets': /^(node:|zod$|#core$|#contracts$)/,
+  'packages/knowledge': /^(node:sqlite$|zod$|#core$|#contracts$)/,
   'packages/models': /^(node:|#core$|@anthropic-ai\/sdk)/,
   blocks: /^(zod|#core|#contracts)$/,
 };

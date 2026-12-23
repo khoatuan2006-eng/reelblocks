@@ -1,10 +1,14 @@
-"""Opens PSD files for the tools psd.read and psd.draw. Long-lived: one JSON job per stdin line, one JSON answer per stdout line.
+"""Opens PSD files for the tools of packages/assets. Long-lived: one JSON job per stdin line, one JSON answer per stdout line.
 
-read:   {"do": "read", "id", "path"}
-        {"id", "canvas": [w, h], "truncated": bool, "layers": [{"path", "name", "kind", "box", "visible", ...}]}
-draw:   {"do": "draw", "id", "path", "width", "height", "cells": [{"n", "at", "layers", "crop"}]}
-        {"id", "jpeg": base64, "blank": [n, ...]}
-either: {"id", "error": "..."}
+read: {"do": "read", "id", "path"}
+      {"id", "canvas": [w, h], "truncated": bool, "layers": [{"path", "name", "kind", "box", "visible", ...}]}
+draw: {"do": "draw", "id", "path", "width", "height", "cells": [{"n", "at", "layers", "crop"}]}
+      {"id", "jpeg": base64, "blank": [n, ...]}
+tile: {"do": "tile", "id", "width", "height", "tiles": [{"n", "at", "path", "crop"}]}
+      {"id", "jpeg": base64}
+cut:  {"do": "cut", "id", "path", "layers": ["0/1", null, ...], "folder"}
+      {"id", "canvas": [w, h], "cuts": [{"file", "box", "ink"} or null, ...]}
+any:  {"id", "error": "..."}
 
 It only reports and draws what is in the file. Deciding what a layer means belongs to the blocks.
 Reading decodes the pixels of two kinds of top-level layer only:
@@ -188,21 +192,26 @@ def pixels(layer, top_level):
     return im, x, y
 
 
-def draw(path, width, height, cells):
-    psd, decoded, blank = PSDImage.open(path), {}, []
-    sheet, font = Image.new('RGB', (width, height), BACKDROP), ImageFont.load_default(20)
+class Layers:
+    """The layers of one open file, each decoded once."""
 
-    def picture(layers, crop):
-        if layers is None:
-            im = psd.topil()
-            return im and im.convert('RGBA')
-        parts = []
-        for p, (dx, dy) in ((l['path'], l['shift']) for l in layers):
-            if p not in decoded:
-                decoded[p] = [pixels(leaf, '/' not in p) for leaf in leaves(layer_at(psd, p))]
-            parts += [(im, x + dx, y + dy) for im, x, y in decoded[p] if im]
+    def __init__(self, path):
+        self.psd, self.decoded = PSDImage.open(path), {}
+
+    def parts(self, path, dx=0, dy=0):
+        if path not in self.decoded:
+            self.decoded[path] = [pixels(leaf, '/' not in path) for leaf in leaves(layer_at(self.psd, path))]
+        return [(im, x + dx, y + dy) for im, x, y in self.decoded[path] if im]
+
+    def whole(self):
+        im = self.psd.topil()
+        return im and im.convert('RGBA')
+
+    @staticmethod
+    def flatten(parts, crop=None):
+        """One picture of the parts, lowest first, and where its corner is on the canvas."""
         if not parts:
-            return None
+            return None, 0, 0
         l, t, r, b = crop or (min(x for _, x, _ in parts), min(y for _, _, y in parts),
                               max(x + im.width for im, x, _ in parts), max(y + im.height for im, _, y in parts))
         out = Image.new('RGBA', (r - l, b - t), (0, 0, 0, 0))
@@ -210,26 +219,74 @@ def draw(path, width, height, cells):
             placed = Image.new('RGBA', out.size, (0, 0, 0, 0))
             placed.paste(im, (x - l, y - t))
             out = Image.alpha_composite(out, placed)
-        return out
+        return out, l, t
 
+
+def as_jpeg(im):
+    out = io.BytesIO()
+    im.save(out, 'JPEG', quality=88)
+    return base64.b64encode(out.getvalue()).decode()
+
+
+def fitted(im, at):
+    """The picture as large as its cell allows, and where its corner goes."""
+    l, t, r, b = at
+    room = (r - l - 2 * MARGIN, b - t - 2 * MARGIN)
+    scale = min(room[0] / im.width, room[1] / im.height)
+    im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS)
+    return im, (l + r - im.width) // 2, (t + b - im.height) // 2, scale
+
+
+def draw(path, width, height, cells):
+    file, blank = Layers(path), []
+    sheet, font = Image.new('RGB', (width, height), BACKDROP), ImageFont.load_default(20)
     for cell in cells:
-        im = picture(cell['layers'], cell['crop'])
+        layers = cell['layers']
+        im = file.whole() if layers is None else file.flatten([p for l in layers for p in file.parts(l['path'], *l['shift'])], cell['crop'])[0]
         seen = im and alpha_box(im, FAINT_ALPHA)
         if not seen:
             blank.append(cell['n'])
             continue
         if cell['crop'] is None:
             im = im.crop(seen)
-        l, t, r, b = cell['at']
-        room = (r - l - 2 * MARGIN, b - t - 2 * MARGIN)
-        scale = min(room[0] / im.width, room[1] / im.height)
-        im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS)
-        sheet.paste(im, ((l + r - im.width) // 2, (t + b - im.height) // 2), im)
-        ImageDraw.Draw(sheet).text((l + 6, t + 4), str(cell['n']), font=font, fill='white', stroke_width=3, stroke_fill='black')
-    out = io.BytesIO()
-    sheet.save(out, 'JPEG', quality=88)
-    return {'jpeg': base64.b64encode(out.getvalue()).decode(), 'blank': blank}
+        im, x, y, _ = fitted(im, cell['at'])
+        sheet.paste(im, (x, y), im)
+        ImageDraw.Draw(sheet).text((cell['at'][0] + 6, cell['at'][1] + 4), str(cell['n']), font=font, fill='white', stroke_width=3, stroke_fill='black')
+    return {'jpeg': as_jpeg(sheet), 'blank': blank}
 
+
+def tile(width, height, tiles):
+    """Cells of finished sheets side by side. The new number covers the one the cell already carries."""
+    sheet = Image.new('RGB', (width, height), BACKDROP)
+    for t in tiles:
+        im, x, y, scale = fitted(Image.open(t['path']).convert('RGB').crop(t['crop']), t['at'])
+        sheet.paste(im, (x, y))
+        size = max(22, round(26 * scale))
+        font, pen = ImageFont.load_default(size), ImageDraw.Draw(sheet)
+        box = pen.textbbox((x + 5, y + 3), str(t['n']), font=font)
+        pen.rectangle([x, y, max(box[2] + 5, x + round(36 * scale)), max(box[3] + 5, y + round(32 * scale))], fill='black')
+        pen.text((x + 5, y + 3), str(t['n']), font=font, fill='white')
+    return {'jpeg': as_jpeg(sheet)}
+
+
+def cut(path, layers, folder):
+    """Every layer as its own PNG in `folder`, trimmed to what can be seen. `null` is the whole picture."""
+    file, cuts = Layers(path), []
+    for i, layer in enumerate(layers):
+        im, x, y = (file.whole(), 0, 0) if layer is None else file.flatten(file.parts(layer))
+        seen, ink = im and alpha_box(im, FAINT_ALPHA), im and alpha_box(im, INK_ALPHA)
+        if not seen:
+            cuts.append(None)
+            continue
+        name = os.path.join(folder, f'{i}.png')
+        im.crop(seen).save(name, compress_level=6)
+        place = lambda b: [b[0] + x, b[1] + y, b[2] + x, b[3] + y]
+        cuts.append({'file': name, 'box': place(seen), 'ink': place(ink or seen)})
+        file.decoded.clear()  # a character has a hundred layers, each used once
+    return {'canvas': [file.psd.width, file.psd.height], 'cuts': cuts}
+
+
+WORK = {'read': read, 'draw': draw, 'tile': tile, 'cut': cut}
 
 if __name__ == '__main__':
     sys.stdin.reconfigure(encoding='utf-8')
@@ -238,9 +295,9 @@ if __name__ == '__main__':
         if not line.strip():
             continue
         job = json.loads(line)
+        what, id = job.pop('do'), job.pop('id')
         try:
-            result = read(job['path']) if job['do'] == 'read' else draw(job['path'], job['width'], job['height'], job['cells'])
-            answer = {'id': job['id'], **result}
+            answer = {'id': id, **WORK[what](**job)}
         except Exception as e:  # a corrupt file is an answer, not a crash
-            answer = {'id': job['id'], 'error': why_unreadable(job['path'], e)}
+            answer = {'id': id, 'error': why_unreadable(job['path'], e) if 'path' in job else f'{type(e).__name__}: {e}'[:200]}
         print(json.dumps(answer, ensure_ascii=False), flush=True)

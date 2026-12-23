@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { Decision } from './gate.ts';
 import { canonical, hashOf } from './hash.ts';
 
 export interface Artifact {
@@ -35,6 +36,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS jobs(key TEXT PRIMARY KEY, block TEXT NOT NULL, run TEXT NOT NULL,
         inputs TEXT NOT NULL, outputs TEXT NOT NULL, finished TEXT NOT NULL) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS jobs_block ON jobs(block);
+      CREATE INDEX IF NOT EXISTS artifacts_subject ON artifacts(type, json_extract(data, '$.id'));
+      CREATE TABLE IF NOT EXISTS approvals(key TEXT PRIMARY KEY, block TEXT NOT NULL, at TEXT NOT NULL, decision TEXT NOT NULL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, at TEXT NOT NULL, run TEXT NOT NULL,
         kind TEXT NOT NULL, block TEXT NOT NULL, data TEXT NOT NULL);
     `);
@@ -85,7 +88,39 @@ export class Store {
     };
   }
 
-  log(run: string, kind: 'done' | 'reused' | 'failed' | 'asked', block: string, data: unknown): void {
+  /** Only `Runner.decide` calls this, on the user's word. */
+  approve(key: string, block: string, decision: Decision): void {
+    this.#db.prepare('INSERT OR REPLACE INTO approvals(key, block, at, decision) VALUES(?, ?, ?, ?)').run(key, block, new Date().toISOString(), canonical(decision));
+  }
+
+  decision(key: string): Decision | undefined {
+    const row = this.#db.prepare('SELECT decision FROM approvals WHERE key = ?').get(key);
+    return row && JSON.parse(String(row.decision));
+  }
+
+  /** The newest artifact of a type about one thing, that is, with this `id` in its data. */
+  about(type: string, id: string): unknown {
+    const row = this.#db
+      .prepare(`SELECT data FROM artifacts a WHERE type = ? AND json_extract(data, '$.id') = ?
+        ORDER BY (SELECT max(finished) FROM jobs WHERE instr(outputs, a.id)) DESC LIMIT 1`)
+      .get(type, id);
+    return row && JSON.parse(String(row.data));
+  }
+
+  /** What every finished job of a block gave at one port, oldest first. */
+  results(block: string, port: string): unknown[] {
+    return this.#db
+      .prepare(`SELECT a.data FROM jobs j JOIN artifacts a ON a.id = json_extract(j.outputs, '$.' || ?) WHERE j.block GLOB ? ORDER BY j.finished`)
+      .all(port, `${block}@*`)
+      .map(r => JSON.parse(String(r.data)));
+  }
+
+  /** Changes whenever a job of the block finishes. */
+  stateOf(block: string): string {
+    return JSON.stringify(this.#db.prepare('SELECT count(*) AS n, max(finished) AS last FROM jobs WHERE block GLOB ?').get(`${block}@*`));
+  }
+
+  log(run: string, kind: 'done' | 'reused' | 'failed' | 'asked' | 'waiting' | 'decided', block: string, data: unknown): void {
     this.#db
       .prepare('INSERT INTO events(at, run, kind, block, data) VALUES(?, ?, ?, ?, ?)')
       .run(new Date().toISOString(), run, kind, block, canonical(data));

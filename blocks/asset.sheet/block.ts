@@ -6,7 +6,7 @@ import { layout } from './layout.ts';
 /** BLUEPRINT 19.2. The pictures a model looks at to know what a PSD shows, with the faces already on the poses. */
 export default defineBlock({
   id: 'asset.sheet',
-  version: 1,
+  version: 2,
   kind: 'code',
   input: { index: AssetIndex },
   output: { sheet: AssetSheet },
@@ -19,7 +19,7 @@ export default defineBlock({
       const job: DrawJob = { id: index.id, width, height, cells: cells.map(({ n, at, layers, crop }) => ({ n, at, layers, crop })) };
       const { file, blank } = await tool<Drawn>('psd.draw', job);
       const seen = cells.filter(c => !blank.includes(c.n));
-      if (seen.length) pages.push({ picture: file, width, height, cells: seen.map(({ n, shows, name, layers }) => ({ n, shows, name, layers: layers?.map(l => l.path) ?? [] })) });
+      if (seen.length) pages.push({ picture: file, width, height, cells: seen.map(({ n, shows, name, at, layers }) => ({ n, shows, name, at, layers: layers?.map(l => l.path) ?? [] })) });
     }
     if (!pages.length) throw Error(`${index.name}: ảnh xem thử trống hoàn toàn`);
     return { sheet: { id: index.id, pages } };

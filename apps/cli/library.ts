@@ -4,6 +4,7 @@
 // npm run library -- sheets [--shape=sheet,single] [--limit=200]   draw previews for the whole library, or for some shapes
 // npm run library -- cards [--shape=…] [--limit=100] --usd=0.5     write asset cards, never spending more than that
 //                                                    --ide=<model>  the same, done by the model of an IDE
+// Both take --only=<ids or parts of names, with commas> to do just those files
 import { parseArgs } from 'node:util';
 import type { EachResult } from '#core';
 import type { AssetIndex, AssetSheet } from '#contracts';
@@ -12,12 +13,12 @@ import assetIndex from '../../blocks/asset.index/block.ts';
 import assetSheet from '../../blocks/asset.sheet/block.ts';
 import { openServices, thinkingFrom, thinkingOptions } from './services.ts';
 
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { ...thinkingOptions, limit: { type: 'string' }, shape: { type: 'string' } } });
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { ...thinkingOptions, limit: { type: 'string' }, only: { type: 'string' }, shape: { type: 'string' } } });
 const command = positionals[0];
 const wanted = positionals[1];
-const shapes = values.shape?.split(','), limit = values.limit ? Number(values.limit) : undefined;
+const shapes = values.shape?.split(','), only = values.only?.split(','), limit = values.limit ? Number(values.limit) : undefined;
 if (!(['index', 'broken', 'sheets', 'cards'].includes(command ?? '') || (command === 'sheet' && wanted))) {
-  throw Error('Cách dùng: npm run library -- index | broken | sheet <tên hay mã file> | sheets | cards. Hai lệnh cuối nhận [--shape=sheet,single] [--limit=200]');
+  throw Error('Cách dùng: npm run library -- index | broken | sheet <tên hay mã file> | sheets | cards. Hai lệnh cuối nhận [--shape=sheet,single] [--only=<mã hay tên>] [--limit=200]');
 }
 if (command === 'cards' && values.usd === undefined && values.ide === undefined) throw Error('Viết thẻ cần model: thêm --usd=<trần chi phí> hoặc --ide=<tên model trong IDE>');
 
@@ -49,7 +50,9 @@ async function showSheets(wanted: string): Promise<void> {
 
 /** Indexes the library, picks the files asked for and draws them. A file that cannot be drawn is reported and left out. */
 async function drawSheets(): Promise<{ index: AssetIndex; sheet: AssetSheet }[]> {
-  const indexed = await services.runner.runEach(assetIndex, services.library.files.map(file => ({ file })));
+  const files = services.library.files.filter(f => !only || only.some(o => f.id.startsWith(o) || f.name.includes(o)));
+  if (!files.length) throw Error('Kho không có file nào khớp với --only');
+  const indexed = await services.runner.runEach(assetIndex, files.map(file => ({ file })));
   const all = indexed.flatMap(r => (r.ok && r.outputs.index.status === 'ok' && r.outputs.index.shape !== 'empty' && (!shapes || shapes.includes(r.outputs.index.shape)) ? [r.outputs.index] : []));
   // Spread over the library: its folders keep similar files together, so the first ones would be one kind.
   const chosen = limit && limit < all.length ? Array.from({ length: limit }, (_, i) => all[Math.floor((i * all.length) / limit)]!) : all;

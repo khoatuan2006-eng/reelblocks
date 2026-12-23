@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { AgentJob, type Redo, type Thinker } from './agent.ts';
-import type { AgentBlock, Block, BlockContext, Tool } from './block.ts';
+import { AgentJob, type Feedback, type Redo, type Thinker } from './agent.ts';
+import type { AgentBlock, Block, BlockContext, HumanBlock, Tool } from './block.ts';
 import { problemsOf, type Ports, type Values } from './contract.ts';
+import { SentBack, Waiting, type Pending } from './gate.ts';
 import { hashOf } from './hash.ts';
 import { Limiter } from './limiter.ts';
 import type { Store } from './store.ts';
@@ -13,7 +14,7 @@ export interface JobResult<O extends Ports> {
   draft?: unknown;
 }
 
-export type EachResult<O extends Ports> = ({ ok: true } & JobResult<O>) | { ok: false; error: string };
+export type EachResult<O extends Ports> = ({ ok: true } & JobResult<O>) | { ok: false; error: string; thrown: unknown };
 
 /** Runs blocks: checks both ends, reuses finished work, hands out only declared tools, writes the log. */
 export class Runner {
@@ -24,6 +25,8 @@ export class Runner {
   #thinkerFor?: (block: AgentBlock) => Thinker;
   /** Work under way, so that two askers of the same thing wait for one answer instead of paying for two. */
   #running = new Map<string, Promise<JobResult<any>>>();
+  /** Every gate this runner came to, decided or not: the user may change their mind. */
+  #gates = new Map<string, { block: HumanBlock<any, any>; pending: Pending }>();
 
   constructor(options: { store: Store; tools: Tool[]; limits: Record<string, number>; thinkerFor?: (block: AgentBlock) => Thinker }) {
     this.#store = options.store;
@@ -53,6 +56,7 @@ export class Runner {
         ...(block.kind === 'agent' && { thinker: thinker!.id, role: block.role, redo }),
       });
 
+      if (block.kind === 'human') return this.#gate(block, key, name, given);
       const before = this.#store.findJob(key);
       if (before) {
         this.#store.log(this.runId, 'reused', name, { key });
@@ -65,13 +69,49 @@ export class Runner {
       this.#running.set(key, work);
       return await work.finally(() => this.#running.delete(key));
     } catch (error) {
-      this.#store.log(this.runId, 'failed', name, { error: messageOf(error), ms: Date.now() - started });
+      if (!(error instanceof Waiting || error instanceof SentBack)) this.#store.log(this.runId, 'failed', name, { error: messageOf(error), ms: Date.now() - started });
       throw error;
     }
   }
 
+  /** Gates that need the user now. */
+  get waiting(): Pending[] {
+    return [...this.#gates.values()].map(g => g.pending).filter(p => !this.#store.decision(p.key));
+  }
+
+  /**
+   * The user's word on a gate, which may replace an earlier one. Only the user's own session may call this: no block, tool, model or IDE
+   * is ever handed the runner. Without `outputs` the item is approved as it is.
+   */
+  decide(key: string, said: { approve: Record<string, unknown> | null } | { sendBack: string; notes: Feedback[] }): void {
+    const found = this.#gates.get(key);
+    if (!found) throw Error('Không có gì đang chờ duyệt với mã này. Có thể nội dung vừa đổi, hãy tải lại');
+    const { block, pending } = found, name = pending.block;
+    if ('sendBack' in said) {
+      if (!said.notes.length) throw Error('Trả lại thì phải ghi góp ý');
+      this.#store.approve(key, name, { verdict: 'sent back', to: said.sendBack, notes: said.notes });
+    } else {
+      const own = Object.fromEntries(Object.keys(block.output).map(port => [port, pending.given[port]]));
+      const outputs = parsePorts(name, 'bản duyệt', block.output, said.approve ?? own);
+      const problems = block.check(pending.given, outputs);
+      if (problems.length) throw Error(`Bản sửa chưa dùng được: ${problems.join('; ')}`);
+      this.#store.approve(key, name, { verdict: 'approved', outputs: Object.fromEntries(Object.entries(block.output).map(([port, c]) => [port, this.#store.putArtifact((c as { type: string }).type, outputs[port])])) });
+    }
+    this.#store.log(this.runId, 'decided', name, { key, verdict: 'sendBack' in said ? 'sent back' : 'approved' });
+  }
+
+  #gate<I extends Ports, O extends Ports>(block: HumanBlock<I, O>, key: string, name: string, given: Values<I>): JobResult<O> {
+    const decision = this.#store.decision(key), pending = { key, block: name, given };
+    const known = this.#gates.has(key);
+    this.#gates.set(key, { block, pending });
+    if (decision?.verdict === 'approved') return { outputs: parsePorts(name, 'bản đã duyệt', block.output, this.#load(decision.outputs)) as Values<O>, reused: true };
+    if (decision) throw new SentBack(decision.to, decision.notes);
+    if (!known) this.#store.log(this.runId, 'waiting', name, { key });
+    throw new Waiting(pending);
+  }
+
   async #work<I extends Ports, O extends Ports>(
-    block: Block<I, O>,
+    block: Exclude<Block<I, O>, { kind: 'human' }>,
     { key, name, inputs }: { key: string; name: string; inputs: Record<string, string> },
     given: Values<I>,
     tools: Tool[],
@@ -113,7 +153,7 @@ export class Runner {
           try {
             return { ok: true, ...(await this.run(block, item)) };
           } catch (error) {
-            return { ok: false, error: messageOf(error) };
+            return { ok: false, error: messageOf(error), thrown: error };
           } finally {
             options.onDone?.(++done, items.length);
           }

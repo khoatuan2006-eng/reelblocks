@@ -1,8 +1,7 @@
 import type { Files, Tool } from '#core';
+import type { Box } from '#contracts';
 import type { Library } from './library.ts';
 import type { PsdWorkers } from './python.ts';
-
-type Box = [number, number, number, number];
 
 export interface DrawCell {
   /** Drawn in the corner, so whoever looks at the picture can name the cell. */
@@ -30,10 +29,11 @@ export const psdDrawTool = (options: { library: Library; workers: PsdWorkers; fi
   name: 'psd.draw',
   version: 1,
   needs: 'psd',
-  async call(job: DrawJob): Promise<Drawn> {
-    const path = options.library.pathOf(job.id);
-    const answer = await options.workers.ask<{ jpeg: string; blank: number[] }>({ do: 'draw', path, ...job });
-    if ('error' in answer) throw Error(`Không vẽ được ${job.id}: ${answer.error}`);
-    return { file: options.files.put(Buffer.from(answer.jpeg, 'base64'), 'jpg'), blank: answer.blank };
-  },
+  call: (job: DrawJob) => drawPsd(options, job),
 });
+
+export async function drawPsd({ library, workers, files }: { library: Library; workers: PsdWorkers; files: Files }, job: DrawJob): Promise<Drawn> {
+  const answer = await workers.ask<{ jpeg: string; blank: number[] }>({ do: 'draw', path: library.pathOf(job.id), ...job });
+  if ('error' in answer) throw Error(`Không vẽ được ${job.id}: ${answer.error}`);
+  return { file: files.put(Buffer.from(answer.jpeg, 'base64'), 'jpg'), blank: answer.blank };
+}

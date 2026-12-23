@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { contract, type Of } from '#core';
 
 /** Short readable names: "samehada", "truong-lao". */
-const NeedId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+export const NeedId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
 export const SceneId = z.string().regex(/^S\d{2,}$/);
 export const BeatId = z.string().regex(/^b\d+$/);
-const MustSeeId = z.string().regex(/^b\d+\.m\d+$/);
+export const MustSeeId = z.string().regex(/^b\d+\.m\d+$/);
 const Text = z.string().trim().min(1);
 /** The author's words: not blank, and never altered, not even by trimming. */
 const Verbatim = z.string().regex(/\S/);

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { contract, FileName, type Of } from '#core';
-import { FileId } from './library-file.ts';
+import { Box, FileId } from './library-file.ts';
 
 const Cell = z.object({
   /** Drawn in the corner of the cell. Unique in the whole sheet. */
@@ -14,6 +14,8 @@ const Cell = z.object({
    */
   shows: z.enum(['whole', 'pose', 'head', 'face', 'item']),
   name: z.string(),
+  /** Where the cell is on the picture, so that it can be cut out again. */
+  at: Box,
   /** Paths of the layers drawn, lowest first. Empty for `whole`. */
   layers: z.array(z.string()),
 });
@@ -21,7 +23,7 @@ const Cell = z.object({
 /** What to look at to know what one PSD shows. Usually one picture; a file with many items takes several. */
 export const AssetSheet = contract(
   'AssetSheet',
-  1,
+  2,
   z.object({
     id: FileId,
     pages: z

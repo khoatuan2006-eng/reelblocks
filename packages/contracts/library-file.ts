@@ -15,3 +15,7 @@ export const LibraryFile = contract(
   }),
 );
 export type LibraryFile = Of<typeof LibraryFile>;
+
+/** left, top, right, bottom in pixels. */
+export const Box = z.tuple([z.number().int(), z.number().int(), z.number().int(), z.number().int()]);
+export type Box = z.infer<typeof Box>;

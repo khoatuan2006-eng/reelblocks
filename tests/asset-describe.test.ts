@@ -18,13 +18,15 @@ const index = (shape: Index['shape'], more: Partial<Index> = {}): Index => ({
 });
 const layer = (path: string) => ({ path, name: `元件 ${path}`, box: [0, 0, 1, 1] as [number, number, number, number] });
 const sheet = (...cells: AssetSheet['pages'][0]['cells']): AssetSheet => ({ id, pages: [{ picture, width: 10, height: 10, cells }] });
-const item = (n: number, path: string) => ({ n, shows: 'item' as const, name: `元件 ${path}`, layers: [path] });
+const at = (n: number): [number, number, number, number] => [n, 0, n + 1, 10];
+const item = (n: number, path: string) => ({ n, shows: 'item' as const, name: `元件 ${path}`, at: at(n), layers: [path] });
 const thing = (name: string, cells: number[], more = {}) => ({ cells, kind: 'prop', name, looks: 'Tả.', era: 'cổ', art: 'phẳng', knownAs: [], words: ['từ'], face: null, ...more });
 
 function open() {
   const desk = new WorkDesk('thử'), runner = new Runner({ store: new Store(':memory:'), tools: [], limits: { network: 1 }, thinkerFor: () => desk });
   return { desk, run: (index: AssetIndex, sheet: AssetSheet) => runner.run(describe, { index, sheet }) };
 }
+const seen = (n: number) => ({ picture, n, at: at(n) });
 const settled = () => new Promise(r => setImmediate(r));
 
 test('every item cell belongs to exactly one card, and all mistakes come back at once', async () => {
@@ -46,16 +48,16 @@ test('every item cell belongs to exactly one card, and all mistakes come back at
 
   assert.equal((await desk.use(work.id, 'submit', { things: [thing('đao', [4, 2]), thing('thư', [1]), thing('sói', [3], { kind: 'character', face: 'painted' })] })).failed, false);
   const { cards } = (await answer).outputs.cards;
-  assert.deepEqual(cards.map(c => [c.id, c.layers, c.seen[0]!.cells, c.faceSource]), [
-    [`${id}#2`, ['1', '2', '4'], [2, 4], null],
-    [`${id}#1`, ['0'], [1], null],
-    [`${id}#3`, ['3'], [3], 'baked'],
+  assert.deepEqual(cards.map(c => [c.id, c.layers, c.seen, c.faceSource]), [
+    [`${id}#2`, ['1', '2', '4'], [2, 4].map(seen), null],
+    [`${id}#1`, ['0'], [seen(1)], null],
+    [`${id}#3`, ['3'], [seen(3)], 'baked'],
   ]);
   assert.deepEqual(desk.status(), []);
 });
 
 test('counts come from the index, and looking decides whether the face is already painted', async () => {
-  const cells = [{ n: 1, shows: 'pose' as const, name: '站立', layers: ['0'] }, { n: 2, shows: 'head' as const, name: '', layers: ['0'] }];
+  const cells = [{ n: 1, shows: 'pose' as const, name: '站立', at: at(1), layers: ['0'] }, { n: 2, shows: 'head' as const, name: '', at: at(2), layers: ['0'] }];
   for (const [faceSource, face, want] of [['own', 'blank', 'own'], ['own', 'painted', 'baked'], ['shared', 'blank', 'shared'], ['unseen', 'blank', 'none'], ['unseen', 'covered', 'baked']] as const) {
     const { desk, run } = open();
     const answer = run(index('character', { faceSource, poses: [layer('0')] }), sheet(...cells));
@@ -64,7 +66,7 @@ test('counts come from the index, and looking decides whether the face is alread
     assert.match(JSON.stringify((await desk.use(job, 'submit', { things: [who, who] })).parts), /cần đúng 1 mục, nhận 2/);
     await desk.use(job, 'submit', { things: [who] });
     const [card] = (await answer).outputs.cards.cards;
-    assert.deepEqual([card!.id, card!.faceSource, card!.poses, card!.layers, card!.seen], [id, want, 1, [], [{ picture, cells: [1, 2] }]]);
+    assert.deepEqual([card!.id, card!.faceSource, card!.poses, card!.layers, card!.seen], [id, want, 1, [], [seen(1), seen(2)]]);
   }
 });
 

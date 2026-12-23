@@ -94,7 +94,6 @@ export default defineBlock({
     if (index.status !== 'ok') throw Error(`${index.name} là file hỏng`);
     const many = manyThings(index), owner = ownersOf(index, sheet);
     const cards = things.map(({ cells, face, ...said }): AssetCard => {
-      const mine = sheet.pages.map(p => ({ picture: p.picture, cells: p.cells.filter(c => !many || cells.includes(c.n)) })).filter(p => p.cells.length);
       return {
         // Named by its first cell, so describing the file again gives the same thing the same id.
         id: many ? `${index.id}#${Math.min(...cells)}` : index.id,
@@ -102,13 +101,14 @@ export default defineBlock({
         fileName: index.name,
         ...said,
         layers: many ? index.items.map(l => l.path).filter(path => cells.includes(owner.get(path)!)) : [],
-        seen: mine.map(p => ({ picture: p.picture, cells: p.cells.map(c => c.n) })),
+        seen: sheet.pages.flatMap(p => p.cells.filter(c => !many || cells.includes(c.n)).map(({ n, at }) => ({ picture: p.picture, n, at }))),
         poses: index.poses.length,
         faces: index.faces.length,
+        faceSets: index.faceSets.map(s => s.name),
         faceSource: said.kind !== 'character' ? null : face !== 'blank' ? 'baked' : index.faceSource === 'own' || index.faceSource === 'shared' ? index.faceSource : 'none',
       };
     });
-    return { cards: { file: index.id, cards } };
+    return { cards: { id: index.id, cards } };
   },
 });
 

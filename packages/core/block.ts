@@ -41,7 +41,17 @@ export interface AgentBlock<I extends Ports = Ports, O extends Ports = Ports, D 
   finish(input: Values<I>, draft: D, desk: Desk): Values<O> | Promise<Values<O>>;
 }
 
-export type Block<I extends Ports = Ports, O extends Ports = Ports> = CodeBlock<I, O> | AgentBlock<I, O>;
+/**
+ * A place where only the user decides. It approves the values it is given or sends them back; until then it waits.
+ * What was signed is the whole input, so any change in it has to be signed again (BLUEPRINT 19.5).
+ */
+export interface HumanBlock<I extends Ports = Ports, O extends Ports = Ports> extends Common<I, O> {
+  readonly kind: 'human';
+  /** Objective problems with what the user approved, which may be an edited version. */
+  check(input: Values<I>, output: Values<O>): string[];
+}
+
+export type Block<I extends Ports = Ports, O extends Ports = Ports> = CodeBlock<I, O> | AgentBlock<I, O> | HumanBlock<I, O>;
 
 /** What a thinker reads or looks at. `picture` is a name in `Files`. */
 export type Part = { text: string } | { picture: string };
@@ -53,6 +63,7 @@ export interface Desk extends BlockContext {
 
 export function defineBlock<I extends Ports, O extends Ports>(block: CodeBlock<I, O>): CodeBlock<I, O>;
 export function defineBlock<I extends Ports, O extends Ports, D>(block: AgentBlock<I, O, D>): AgentBlock<I, O, D>;
+export function defineBlock<I extends Ports, O extends Ports>(block: HumanBlock<I, O>): HumanBlock<I, O>;
 export function defineBlock(block: Block): Block {
   if (!/^[a-z]+\.[a-z]+$/.test(block.id)) throw Error(`Tên block không hợp lệ: ${block.id}`);
   if (!Number.isInteger(block.version) || block.version < 1) throw Error(`${block.id}: version phải là số nguyên từ 1`);

@@ -1,11 +1,8 @@
 import { z } from 'zod';
 import { contract, type Of } from '#core';
-import { FileId } from './library-file.ts';
+import { Box, FileId } from './library-file.ts';
 
-/** left, top, right, bottom on the PSD canvas. May reach outside it. */
-const Box = z.tuple([z.number().int(), z.number().int(), z.number().int(), z.number().int()]);
-
-/** `path` finds the layer again in the file: "0/3" is the fourth child of the first top-level layer. */
+/** `path` finds the layer again in the file: "0/3" is the fourth child of the first top-level layer. `box` is on the PSD canvas and may reach outside it. */
 const LayerRef = z.object({ path: z.string().regex(/^\d+(\/\d+)*$/), name: z.string(), box: Box });
 
 /**

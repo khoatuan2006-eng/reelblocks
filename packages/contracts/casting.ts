@@ -1,0 +1,57 @@
+import { z } from 'zod';
+import { contract, FileName, type Of } from '#core';
+import { AssetCard, CardId } from './asset-cards.ts';
+import { Box } from './library-file.ts';
+import { AssetNeed, MustSeeId, NeedId, SceneId } from './story-facts.ts';
+
+const Text = z.string().trim().min(1);
+
+/** One picture with a clear background. `box` is its place on the canvas, whose size may differ from its pixels. */
+const Cutout = z.object({ name: z.string(), picture: FileName, box: Box });
+export type Cutout = z.infer<typeof Cutout>;
+
+/** An asset taken out of the library, ready to be staged. */
+const Taken = z.object({
+  card: AssetCard,
+  canvas: z.tuple([z.number().int().positive(), z.number().int().positive()]),
+  /** The poses of a character, the views of a thing, or the one picture of a place. */
+  pictures: z.array(Cutout).min(1),
+  /** Faces that go over any pose, already moved to where the head is. */
+  faces: z.array(Cutout.extend({ set: z.string() })),
+  /** Masks, glasses, helmets: over the face, on every pose. */
+  worn: z.array(Cutout),
+});
+export type Taken = z.infer<typeof Taken>;
+
+/** A card that was looked at and turned down. */
+const Passed = z.object({ card: CardId, name: Text, why: Text });
+
+/** What plays one need of the story. No asset is a valid answer: a near miss would put a wrong thing into the film. */
+export const CastChoice = contract('CastChoice', 1, z.object({ need: AssetNeed.schema, asset: Taken.nullable(), why: Text, passed: z.array(Passed) }));
+export type CastChoice = Of<typeof CastChoice>;
+
+/** What the user wants for a sight that has no asset. Null: not decided, so its scene waits (BLUEPRINT 7.3). */
+const GapAnswer = z.union([
+  z.object({ level: z.literal('nice') }),
+  /** Something else to see in its place. */
+  z.object({ instead: Text }),
+]);
+export type GapAnswer = z.infer<typeof GapAnswer>;
+
+/** Something the story must show and nothing can play. */
+const Gap = z.object({
+  need: NeedId,
+  lost: z.array(z.object({ mustSee: MustSeeId, scene: SceneId, what: Text, answer: GapAnswer.nullable() })).min(1),
+});
+
+export const CastingLock = contract(
+  'CastingLock',
+  1,
+  z.object({
+    choices: z.array(CastChoice.schema),
+    gaps: z.array(Gap),
+    /** For the user to judge. They stop nothing. */
+    remarks: z.array(Text),
+  }),
+);
+export type CastingLock = Of<typeof CastingLock>;

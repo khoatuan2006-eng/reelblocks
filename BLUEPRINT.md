@@ -86,7 +86,7 @@ reelblocks/
     core/                   bộ chạy, sổ đăng ký, kho kết quả, ngân sách
     contracts/              kiểu dữ liệu giữa các block (zod)
     engine/                 compiler + renderer, mang từ repo cũ
-    assets/                 chỉ mục PSD, thẻ tài nguyên, trích ảnh
+    assets/                 đọc, vẽ, xem và trích PSD
     knowledge/              tìm kiếm ba kho
     models/                 bộ nối từng nhà cung cấp model
   blocks/
@@ -156,7 +156,7 @@ export default defineBlock({
 });
 ```
 
-Đề thi nằm ở `exam/exam.ts` cạnh block. Kho kiến thức và tài nguyên máy đi theo **công cụ**: công cụ khai nó cần `network`, `psd` hay `render`, và công cụ tìm kiếm mang phiên bản của kho nó đọc. Block không khai lại hai thứ đó.
+Đề thi nằm ở `exam/exam.ts` cạnh block. Tài nguyên máy đi theo **công cụ**: công cụ khai nó cần `network`, `psd` hay `render`. Block không khai lại.
 
 Một công cụ có mục `offer` thì người làm gọi được. Không có mục đó thì chỉ code của block (`check`, `finish`) dùng.
 
@@ -231,7 +231,8 @@ Mọi đầu ra là một bản ghi không sửa được:
 
 Bảng `jobs` ghi block nào, ở lượt chạy nào, đã biến những kết quả nào thành kết quả nào. Tách ra như vậy thì hai lượt cho cùng nội dung sẽ dùng chung một bản ghi.
 
-- **Khóa dùng lại** gồm: block, phiên bản, mã đầu vào, phiên bản từng công cụ (công cụ tìm kiếm mang phiên bản kho kiến thức). Block `agent` thêm: model và mức suy nghĩ, lời dặn `role`, góp ý và bài cũ nếu bị trả lại. Trùng khóa thì không chạy lại.
+- **Khóa dùng lại** gồm: block, phiên bản, mã đầu vào, phiên bản từng công cụ. Block `agent` thêm: model và mức suy nghĩ, lời dặn `role`, góp ý và bài cũ nếu bị trả lại. Trùng khóa thì không chạy lại.
+- **Kho kiến thức có thêm nội dung thì việc cũ không chạy lại.** Nếu tính cả nội dung kho vào khóa, thêm một PSD sẽ chọn lại toàn bộ diễn viên, tốn tiền và đổi cả vai bạn đã duyệt. Muốn tìm lại với kho mới thì trả việc lại kèm góp ý.
 - **Đổi một thứ chỉ làm cũ phần phụ thuộc vào nó.** Đổi diễn viên của Minh thì chỉ các cảnh có Minh phải dựng lại. Điều này đúng nhờ `scene.pack` (mục 8.1): nó cắt riêng phần của từng cảnh. Gói của cảnh không có Minh giữ nguyên mã băm, nên phía sau không chạy lại.
 - **Sổ sự kiện chỉ ghi thêm:** ai làm, model nào, token, tiền, thời gian, lỗi.
 
@@ -320,9 +321,9 @@ Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
 | `Voice@1` | Giọng đọc, tốc độ, số khung đệm sau mỗi beat | Phần đầu của `timing-lock.json` |
 | `LibraryFile@1` | Một file PSD đang có trong kho: mã, tên, dung lượng, ngày sửa | `psd-archive.sqlite` |
 | `AssetIndex@2` | Một PSD qua các lớp của nó: dạng file, dáng, mặt, độ dời từng bộ mặt, từng món, nguồn mặt. Hoặc lý do file hỏng | `psd-archive.sqlite` |
-| `AssetSheet@1` | Ảnh xem thử của một PSD và chú thích ô nào là gì | Mới |
-| `AssetCard@1` | Mô tả từ ảnh, loại (nhân vật, nền, đạo cụ, hiệu ứng), dáng, mặt, nguồn mặt, phong cách | Mới |
-| `CastChoice@1` | Kết quả cho một `AssetNeed`: tài nguyên được chọn hoặc `none`, lý do, ứng viên bị loại | Mới |
+| `AssetSheet@2` | Ảnh xem thử của một PSD và chú thích ô nào là gì | Mới |
+| `AssetCards@1` | Các thẻ của một PSD. Mỗi thẻ: mô tả từ ảnh, loại (nhân vật, nền, đạo cụ, hiệu ứng), dáng, mặt, nguồn mặt, phong cách | Mới |
+| `CastChoice@1` | Kết quả cho một `AssetNeed`: tài nguyên đã trích thành từng ảnh, hoặc không có gì; lý do; ứng viên bị loại | Mới |
 | `CastingLock@1` | Toàn bộ vai, nơi chốn, đạo cụ, và danh sách chỗ còn thiếu | `casting-lock.json` |
 | `TimingLock@1` | Giọng, file âm thanh, độ dài từng beat của một cảnh | `timing-lock.json` |
 | `ScenePack@1` | Mọi thứ đạo diễn cần cho **một** cảnh: beat, tài nguyên, thời lượng | Mới |
@@ -371,9 +372,10 @@ Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
   "knownAs": ["Tôn Ngộ Không", "孙悟空"],
   "words": ["khỉ", "giáp vàng", "西游记"],
   "layers": [],
-  "seen": [{ "picture": "3f9a….jpg", "cells": [1, 2, 3] }],
+  "seen": [{ "picture": "3f9a….jpg", "n": 1, "at": [0, 0, 400, 760] }],
   "poses": 28,
   "faces": 73,
+  "faceSets": ["表情豆豆眼"],
   "faceSource": "own"
 }
 ```
@@ -411,7 +413,7 @@ Với đạo cụ, bối cảnh và hiệu ứng, **mỗi thứ trong PSD có m�
 }
 ```
 
-`kind` là `role`, `place` hoặc `prop`. Nếu `asset.cast` không tìm được thứ đúng thì trả `none`, và `casting.join` đưa nó vào danh sách **chỗ còn thiếu**. Với mỗi chỗ thiếu của một mục `must`, bạn chọn một cách ở cổng duyệt casting:
+`kind` là `role`, `place` hoặc `prop`. Nếu `asset.cast` không tìm được thứ đúng thì trả lời là không có, và `casting.join` đưa nó vào danh sách **chỗ còn thiếu**. Với mỗi chỗ thiếu của một mục `must`, bạn chọn một cách ở cổng duyệt casting:
 
 | Cách | Kết quả |
 |---|---|
@@ -554,7 +556,7 @@ Vì vậy:
 
 Vì vậy lấy một món gần giống để lấp chỗ là **sai**, còn trả `none` là câu trả lời hợp lệ.
 
-Kiểm tra chặn: mã tài nguyên có thật, nhân vật nói thoại không được có `faceSource: none`.
+Kiểm tra chặn: xem phiếu 19.6.
 
 ### 9.2 Đạo diễn
 
@@ -622,7 +624,7 @@ Vài sở thích đã chốt ở repo cũ cần có trong tiêu chí từ đầu
 
 - Bắt đầu bằng tìm chữ (SQLite FTS5) trên mô tả tốt. Chỉ thêm vector khi đề thi cho thấy tìm chữ bỏ sót.
 - Kết quả tìm luôn kèm mã nguồn để truy lại được.
-- Kho có số phiên bản và nằm trong khóa dùng lại ở mục 5.2.
+- Kho `assets` dựng lại từ các kết quả của `asset.describe` mỗi khi chúng đổi, nên không có bản sao nào phải giữ cho khớp. Các file chép của nhau chỉ hiện một lần. Tìm được cả khi gõ thiếu dấu, và từng chữ Hán được tính riêng.
 - Mô tả cả kho bằng Haiku 5.5 tốn khoảng 1–3 USD **[ước]**. Làm thử 100 nhân vật và toàn bộ đạo cụ trước (khoảng 1.000 thẻ, dưới 0,5 USD **[ước]**), chấm bằng mắt rồi mới chạy hết.
 
 ---
@@ -710,7 +712,7 @@ Việc phải làm khi mang engine sang:
 | `asset.cast` | Tôn Ngộ Không | Đạt: `psd_0d8580d685549e4d99ee` (大圣) hoặc `psd_4885696c16cc6390e0cd` (齐天大圣). Sai: `列车长` |
 | `asset.cast` | Đường Tăng | Đạt: `psd_01a82ed1d575b263f811` (唐僧) |
 | `asset.cast` | Minh, người trẻ thời nay | Sai: `绿衣服路人`. Thân hình nộm xám, cổ máy, không hợp người đi mua sách, kể cả khi đã ghép mặt |
-| `asset.cast` | Đạo cụ Samehada | Sai: `刀气` hoặc bất kỳ thanh kiếm khác. Đạt: `none`, trừ khi `asset.describe` tìm ra đúng thanh đao trong số món không tên |
+| `asset.cast` | Đạo cụ Samehada | Sai: `刀气` hoặc bất kỳ thanh kiếm khác. Đạt: không chọn gì, trừ khi `asset.describe` tìm ra đúng thanh đao trong số món không tên |
 | `casting.join` | Casting EP09 thiếu Samehada | Phải liệt kê chỗ thiếu cho S03 và S04 |
 | `scene.review` | Bảng cảnh `smoke-api-demo` S01 | Phải báo Minh trống mặt |
 | `scene.review` | EP09 S03, cut b11.2 và b11.3 | Phải báo không thấy Samehada |
@@ -919,29 +921,32 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Máy và ngân sách:** `network`. 4 lần gọi, 0,40 USD, 5 phút. EP09 có 71 đoạn, chia thành 9 cảnh và 39 beat **[đo]**.
 - **Từ repo cũ:** `splitParagraphs`, `extractDialogue`, `verifyStoryBeats` trong `cũ:agent/src/pipeline/stage1-beats.mjs`.
 
-### 19.5 `gate.approve` · human · mốc 1
+### 19.5 `gate.approve` · human · mốc 1 · đã viết, chưa có UI
 
 - **Nhận:** `item` cần duyệt và `show`, những thứ hiện kèm để bạn xem.
 - **Trả:** `item` đã duyệt, hoặc `sendBack` kèm góp ý nguyên văn.
-- **Bạn sửa được ngay tại cổng,** ví dụ thêm một điều phải thấy. Bản sửa là một kết quả mới, ghi tác giả là bạn, và phải qua cùng `check` với block đã tạo ra nó.
-- **Chữ ký gắn với mã băm của `item`.** Nội dung đổi thì phải duyệt lại, và UI chỉ tô phần đã đổi.
+- **Bạn sửa được ngay tại cổng** hai loại: truyện (mọi thứ trừ lời truyện) và casting (chỉ các câu trả lời cho chỗ còn thiếu). Bản sửa là một kết quả mới. Cổng tự kiểm lại những điều mà block tạo ra nó đã bảo đảm (`blocks/gate.approve/edits.ts`). Loại khác thì duyệt hoặc trả lại.
+- **Chữ ký gắn với mã băm của mọi thứ đã hiện ra,** gồm cả `show`. Khung hình đổi mà kế hoạch không đổi thì vẫn phải duyệt lại. UI chỉ tô phần đã đổi.
+- **Chờ duyệt không phải là lỗi.** Block dừng với `Waiting`. Bạn quyết xong thì chạy lại flow, phần đã làm được dùng lại. Quyết định nằm trong bảng `approvals`, bạn đổi ý lúc nào cũng được.
 - **Chặn khi:** lệnh duyệt không đến từ phiên UI.
 - **Máy:** `human`. Không tốn tiền.
 - **Mỗi loại dữ liệu có một khung xem riêng:** truyện, casting, cảnh. Loại chưa có khung thì hiện JSON.
 
-### 19.6 `asset.cast` · agent · mốc 1
+### 19.6 `asset.cast` · agent · mốc 1 · đã viết, chưa chạy với model thật
 
 Cách làm việc: mục 9.1.
 
 - **Nhận:** một `AssetNeed`.
-- **Trả:** một `CastChoice`, có thể là `none`.
-- **Công cụ:** `assets.search`, `assets.view`, `assets.compare`.
-- **Vai đã chốt ở tập trước thì trả lại lựa chọn cũ, không gọi model,** trừ khi có góp ý yêu cầu đổi.
-- **`finish`:** trích đúng tài nguyên đã chọn vào thư mục dữ liệu của repo mới. Không trích ứng viên bị loại, để tiết kiệm ổ đĩa.
-- **Chặn khi:** mã không có trong kho; chọn thứ chưa từng mở xem ảnh; vai có thoại mà `faceSource: none`; trả `none` mà không kèm ứng viên gần nhất.
-- **Máy và ngân sách:** `network`, `psd`. 12 lần gọi, 0,30 USD, 5 phút. Các nhu cầu chạy song song.
+- **Trả:** một `CastChoice`. Không chọn gì là câu trả lời hợp lệ.
+- **Công cụ:** `assets.search` tìm theo chữ, `assets.compare` đặt tới 12 thẻ trên một ảnh, `assets.view` mở ảnh lớn. Code của block dùng thêm `assets.card` và `assets.cut`.
+- **`finish`:** `assets.cut` trích đúng tài nguyên đã chọn thành từng ảnh nền trong: các dáng, các mặt đã dời về đúng đầu, và đồ đeo trên mặt như kính, mặt nạ. Ứng viên bị loại thì không trích.
+- **Mượn mặt chung:** nhân vật `shared` phải chọn thêm một bộ mặt của thẻ loại `faces`. Code canh bộ đó theo tâm và bề rộng của mặt mẫu.
+- **Chặn khi:** mã không có trong kho; chọn thứ chưa mở bằng `assets.view`; loại bằng `passed` thứ chưa từng xem; vai mà đầu trống không ghép mặt được; thiếu hoặc thừa bộ mặt mượn; không chọn gì mà kèm ít hơn 2 thẻ gần nhất.
+- **Máy và ngân sách:** `network`, `psd`. 12 lần gọi, 0,30 USD, 5 phút. Trích một nhân vật khoảng 100 lớp mất 3–8 giây **[đo]**.
+- **Đề thi:** 7 câu, chạy trên kho thẻ thật. Tôi đã tự làm qua đường IDE và đạt 7/7, nhưng người viết đề tự làm bài thì chỉ chứng minh đường ống chạy đúng. **Chưa chạy với model API.**
+- **Chưa làm:** vai đã chốt ở tập trước thì lấy lại, không gọi model. Làm cùng kho `series` khi có tập thứ hai.
 
-### 19.7 `casting.join` · code · mốc 1
+### 19.7 `casting.join` · code · mốc 1 · đã viết
 
 - **Nhận:** `StoryFacts` đã duyệt và mọi `CastChoice`.
 - **Trả:** `CastingLock`, gồm danh sách chỗ còn thiếu. Bạn ghi quyết định cho từng chỗ ngay tại cổng duyệt casting (mục 7.3).

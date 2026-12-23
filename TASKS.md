@@ -6,6 +6,7 @@
 |---|---|---|---|
 | Block `asset.sheet` | chính | `block/asset.sheet` | đã viết |
 | Nền gọi model, block `asset.describe` | chính | `block/asset.describe` | đã viết, chờ chạy với model thật |
+| Cổng duyệt, block `asset.cast`, `casting.join` | chính | `block/asset.describe` | đã viết, chờ chạy với model thật |
 | **Việc 1.** Kiểm tra độc lập `asset.index` | phụ | `review/asset.index` | chưa làm |
 | **Việc 2.** Block `audio.timing` | phụ | `block/audio.timing` | chưa làm |
 | **Việc 3.** Phần code của `story.facts` | phụ | `block/story.facts` | chưa làm |

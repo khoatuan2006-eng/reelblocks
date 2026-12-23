@@ -48,7 +48,7 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 | `npm run library -- broken` | Liệt kê file PSD hỏng và lý do |
 | `npm run library -- sheet <tên hoặc mã>` | Vẽ ảnh xem thử của file và in ra chỗ lưu ảnh |
 | `npm run library -- sheets [--shape=…] [--limit=…]` | Vẽ ảnh xem thử hàng loạt |
-| `npm run library -- cards [--shape=…] [--limit=…]` | Viết thẻ tài nguyên. Cần `--usd` hoặc `--ide` |
+| `npm run library -- cards [--shape=…] [--only=<mã hay tên>] [--limit=…]` | Viết thẻ tài nguyên. Cần `--usd` hoặc `--ide` |
 
 **Hai lựa chọn cho mọi lệnh cần model.** Không có lựa chọn nào thì không tiêu tiền.
 

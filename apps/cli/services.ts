@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Files, ModelThinker, Purse, Runner, Store, WorkDesk, type Thinker } from '#core';
-import { openLibrary, psdDrawTool, psdReadTool, PsdWorkers, type Library } from '#assets';
+import { assetsCardTool, assetsCompareTool, assetsCutTool, assetsViewTool, openLibrary, picturesTileTool, psdDrawTool, psdReadTool, PsdWorkers, type Library } from '#assets';
+import { AssetShelf, assetsSearchTool } from '#knowledge';
 import { openModels } from '#models';
 import { serveWork } from './work-server.ts';
 
@@ -19,6 +20,8 @@ export interface Services {
   library: Library;
   files: Files;
   store: Store;
+  /** The described library. */
+  shelf: AssetShelf;
   runner: Runner;
   /** Remembers nothing, so the same question gets a new answer. */
   forgetfulRunner(): Runner;
@@ -53,7 +56,8 @@ export async function openServices({ fresh = false, usd = 0, ide }: ServiceOptio
   const folder = fresh ? mkdtempSync(join(tmpdir(), 'reelblocks-')) : fromRoot('data/files'), files = new Files(folder);
   const workers = new PsdWorkers(limits.psd, paths.python);
   const psdRead = psdReadTool({ library, workers, cachePath: saved('psd-trees.sqlite') });
-  const tools = [psdRead, psdDrawTool({ library, workers, files })];
+  const shelf = new AssetShelf(store), assets = { library, workers, files, shelf };
+  const tools = [psdRead, psdDrawTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), assetsCardTool(shelf), assetsCompareTool(assets), assetsViewTool(assets), assetsCutTool(assets)];
 
   const purse = new Purse('lượt chạy này', usd), modelFor = openModels(config('models.json'), files);
   const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files));
@@ -62,6 +66,7 @@ export async function openServices({ fresh = false, usd = 0, ide }: ServiceOptio
     library,
     files,
     store,
+    shelf,
     purse,
     runner: new Runner({ store, tools, limits, thinkerFor }),
     forgetfulRunner: () => new Runner({ store: new Store(':memory:'), tools, limits, thinkerFor }),
@@ -69,6 +74,7 @@ export async function openServices({ fresh = false, usd = 0, ide }: ServiceOptio
       server?.close();
       workers.close();
       psdRead.close();
+      shelf.close();
       store.close();
       if (fresh) rmSync(folder, { recursive: true, force: true });
     },

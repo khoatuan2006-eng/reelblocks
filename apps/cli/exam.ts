@@ -20,7 +20,8 @@ const block: Block<Ports, Ports> = (await import(new URL(`${id}/block.ts`, block
 const exam: (given: ExamGiven) => Question<Ports, Ports>[] | Promise<Question<Ports, Ports>[]> = (await import(new URL(`${id}/exam/exam.ts`, blocks).href)).default;
 if (block.kind === 'agent' && values.usd === undefined && values.ide === undefined) throw Error(`${id} cần model: thêm --usd=<trần chi phí> hoặc --ide=<tên model trong IDE>`);
 
-const services = await openServices({ fresh: true, ...thinkingFrom(values) });
+// Code is examined with empty caches. A thinker needs the described library; its own answers are never reused either way.
+const services = await openServices({ fresh: block.kind === 'code', ...thinkingFrom(values) });
 try {
   const { files } = services.library;
   const questions = (
