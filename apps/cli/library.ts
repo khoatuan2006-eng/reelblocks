@@ -1,22 +1,24 @@
 // npm run library -- index [--limit=200]     index the PSD library; files already indexed are skipped
 // npm run library -- broken                  the same, then list the damaged files and why
 // npm run library -- sheet <name or id>      draw the preview of matching files and say where the pictures are
+// npm run library -- sheets [--shape=sheet,single] [--limit=200]   draw previews for the whole library, or for some shapes
 import { parseArgs } from 'node:util';
 import type { EachResult } from '#core';
 import assetIndex from '../../blocks/asset.index/block.ts';
 import assetSheet from '../../blocks/asset.sheet/block.ts';
 import { openServices } from './services.ts';
 
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string' } } });
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string' }, shape: { type: 'string' } } });
 const command = positionals[0];
 const wanted = positionals[1];
-if (!(command === 'index' || command === 'broken' || (command === 'sheet' && wanted))) {
-  throw Error('Cách dùng: npm run library -- index [--limit=200], hoặc: broken, hoặc: sheet <tên hay mã file>');
+if (!(command === 'index' || command === 'broken' || command === 'sheets' || (command === 'sheet' && wanted))) {
+  throw Error('Cách dùng: npm run library -- index [--limit=200], hoặc: broken, hoặc: sheet <tên hay mã file>, hoặc: sheets [--shape=sheet,single] [--limit=200]');
 }
 
 const services = openServices();
 try {
   if (command === 'sheet') await showSheets(wanted!);
+  else if (command === 'sheets') await drawSheets(values.shape?.split(','), values.limit ? Number(values.limit) : undefined);
   else await indexLibrary();
 } finally {
   services.close();
@@ -36,6 +38,23 @@ async function showSheets(wanted: string): Promise<void> {
       process.exitCode = 1;
     }
   }
+}
+
+async function drawSheets(shapes: string[] | undefined, limit: number | undefined): Promise<void> {
+  const indexed = await services.runner.runEach(assetIndex, services.library.files.map(file => ({ file })));
+  const all = indexed.flatMap(r => (r.ok && r.outputs.index.status === 'ok' && (!shapes || shapes.includes(r.outputs.index.shape)) ? [r.outputs.index] : []));
+  // Spread over the library: its folders keep similar files together, so the first ones would be one kind.
+  const chosen = limit && limit < all.length ? Array.from({ length: limit }, (_, i) => all[Math.floor((i * all.length) / limit)]!) : all;
+  const started = Date.now();
+  const results = await services.runner.runEach(assetSheet, chosen.map(index => ({ index })), {
+    onDone: (done, total) => {
+      if (done % 200 === 0 || done === total) console.log(`${done}/${total} file, ${Math.round((Date.now() - started) / 1000)} giây`);
+    },
+  });
+  const failed = results.flatMap((r, i) => (r.ok ? [] : [`${chosen[i]!.name} (${chosen[i]!.id}): ${r.error}`]));
+  console.log(`Ảnh xem thử: ${chosen.length - failed.length} file vẽ được, ${failed.length} file lỗi`);
+  for (const line of failed) console.error(line);
+  if (failed.length) process.exitCode = 1;
 }
 
 async function indexLibrary(): Promise<void> {
