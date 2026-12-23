@@ -14,10 +14,10 @@ Bản vẽ là [BLUEPRINT.md](BLUEPRINT.md). Mỗi block có một phiếu ở m
 
 ## Hai máy
 
-**Máy chính** có kho PSD, giữ phần chung và chấm đề thi. **Máy phụ** kiểm tra block đã viết, hoặc nhận một block riêng.
+**Máy chính** có kho PSD, giữ phần chung và chấm đề thi. **Máy phụ** kiểm tra block đã viết, hoặc nhận một block riêng. Việc của từng máy ghi ở [TASKS.md](TASKS.md).
 
 1. Mỗi block có một máy phụ trách, làm trên một nhánh riêng tên `block/<tên block>`.
-2. Chỉ máy chính sửa `packages/core`, `packages/contracts` và `BLUEPRINT.md`. Máy phụ cần đổi thì ghi yêu cầu trong pull request.
+2. Chỉ máy chính sửa `packages/core`, `packages/contracts`, `BLUEPRINT.md` và `TASKS.md`. Máy phụ cần đổi thì ghi yêu cầu trong pull request.
 3. Máy phụ chạy `npm run check` và `npm test`, rồi ghi rõ là chưa chạy đề thi. Máy chính chạy đề thi trước khi gộp vào `main`.
 4. Máy phụ tìm thấy lỗi thì ghi ca gây lỗi cụ thể: file nào, đang ra gì, đúng ra phải là gì.
 5. Code chỉ đi qua GitHub. Không dùng chung thư mục `data/` giữa hai máy.

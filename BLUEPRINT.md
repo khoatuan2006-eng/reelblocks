@@ -224,6 +224,8 @@ Mọi đầu ra là một bản ghi không sửa được:
 }
 ```
 
+**Ảnh và tiếng** nằm ngoài SQLite, trong thư mục do `Files` quản lý. Tên file là mã băm nội dung, ví dụ `3f9a….mp3`. Kết quả chỉ giữ tên đó. Chỉ công cụ được đọc và ghi file, block chỉ chuyển tên.
+
 Bảng `jobs` ghi block nào, ở lượt chạy nào, đã biến những kết quả nào thành kết quả nào. Tách ra như vậy thì hai lượt cho cùng nội dung sẽ dùng chung một bản ghi.
 
 - **Khóa dùng lại** gồm: block, phiên bản, phiên bản từng công cụ, cấu hình, prompt, model, phiên bản kho kiến thức và mã đầu vào. Trùng khóa thì không chạy lại.
@@ -307,7 +309,9 @@ Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
 |---|---|---|
 | `StorySource@1` | Nguyên văn truyện, mã băm | `chNN-source.txt` |
 | `StoryFacts@1` | `needs` (danh sách `AssetNeed`), `scenes` gồm các beat và điều phải thấy | Mở rộng từ `story-beats.json` |
+| `Scene@1` | Một cảnh: các beat, người nói và điều phải thấy. Là một phần tử trong `scenes` của `StoryFacts` | Mở rộng từ `story-beats.json` |
 | `AssetNeed@1` | Một thứ truyện cần có hình: vai, nơi chốn hoặc đạo cụ | Mới |
+| `Voice@1` | Giọng đọc, tốc độ, số khung đệm sau mỗi beat | Phần đầu của `timing-lock.json` |
 | `LibraryFile@1` | Một file PSD đang có trong kho: mã, tên, dung lượng, ngày sửa | `psd-archive.sqlite` |
 | `AssetIndex@1` | Một PSD qua các lớp của nó: dạng file, dáng, mặt, từng món, nguồn mặt. Hoặc lý do file hỏng | `psd-archive.sqlite` |
 | `AssetSheet@1` | Ảnh xem thử của một PSD và chú thích ô nào là gì | Mới |
@@ -910,13 +914,13 @@ Cách làm việc: mục 9.1.
 
 ### 19.8 `audio.timing` · code · mốc 3
 
-- **Nhận:** một cảnh và cấu hình giọng (giọng, tốc độ, khoảng đệm).
-- **Trả:** `TimingLock` của cảnh đó.
+- **Nhận:** một `Scene` và một `Voice` (giọng, tốc độ, khoảng đệm).
+- **Trả:** `TimingLock` của cảnh đó. Phim chạy 30 khung mỗi giây.
 - **Các bước:** đọc từng beat bằng TTS → đo độ dài file thật → số khung = nghỉ trước + tiếng + đệm + nghỉ sau.
 - **Giọng được lưu theo từng beat:** khóa là lời đọc, giọng và tốc độ. Sửa điều phải thấy không gọi lại TTS.
 - **Chặn khi:** thiếu file tiếng, file không đọc được, độ dài bằng 0.
 - **Lỗi tạm của dịch vụ** thì chờ lâu dần rồi thử lại. Hết lượt thì chuyển cho bạn, không tự đổi sang giọng khác.
-- **Máy:** `tts`. EP09 dài 315 giây tiếng và khoảng nghỉ **[đo]**.
+- **Máy:** `tts`, qua công cụ `voice.speak`. Mỗi dịch vụ giọng là một file riêng gắn vào công cụ này. EP09 dài 315 giây tiếng và khoảng nghỉ **[đo]**.
 - **Từ repo cũ:** `cũ:agent/src/pipeline/stage3-timing.mjs`, `cũ:studio/src/audio/narration-cache.mjs`.
 
 ### 19.9 `scene.pack` · code · mốc 3

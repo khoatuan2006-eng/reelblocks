@@ -1,0 +1,58 @@
+import { z } from 'zod';
+import { contract, type Of } from '#core';
+
+/** Short readable names: "samehada", "truong-lao". */
+const NeedId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+export const SceneId = z.string().regex(/^S\d{2,}$/);
+export const BeatId = z.string().regex(/^b\d+$/);
+const MustSeeId = z.string().regex(/^b\d+\.m\d+$/);
+const Text = z.string().trim().min(1);
+/** The author's words: not blank, and never altered, not even by trimming. */
+const Verbatim = z.string().regex(/\S/);
+
+/** The story exactly as its author wrote it. */
+export const StorySource = contract('StorySource', 1, z.object({ title: Text, text: Verbatim }));
+export type StorySource = Of<typeof StorySource>;
+
+/** One thing the story needs a picture of. */
+const needShape = z.object({
+  id: NeedId,
+  kind: z.enum(['role', 'place', 'prop']),
+  name: Text,
+  looks: Text,
+  /** The role that carries or wears it, for a prop that belongs to someone. */
+  usedBy: NeedId.nullable(),
+  neededFor: z.array(MustSeeId),
+  quotes: z.array(Verbatim),
+});
+export const AssetNeed = contract('AssetNeed', 1, needShape);
+export type AssetNeed = Of<typeof AssetNeed>;
+
+/** What a viewer has to see while the beat is read. The director stages it and the reviewer looks for it. */
+const MustSee = z.object({
+  id: MustSeeId,
+  kind: z.enum(['object', 'action', 'expression']),
+  what: Text,
+  /** Ids of `needs`. */
+  uses: z.array(NeedId),
+  level: z.enum(['must', 'nice']),
+});
+export type MustSee = z.infer<typeof MustSee>;
+
+const Beat = z.object({
+  id: BeatId,
+  /** Filled in by code, never typed by a model. */
+  quote: Verbatim,
+  /** The role that speaks, or null for the narrator. */
+  speaker: NeedId.nullable(),
+  mustSee: z.array(MustSee).min(1).max(4),
+});
+export type Beat = z.infer<typeof Beat>;
+
+const sceneShape = z.object({ id: SceneId, title: Text, beats: z.array(Beat).min(1) });
+export const Scene = contract('Scene', 1, sceneShape);
+export type Scene = Of<typeof Scene>;
+
+/** Everything the film must show, scene by scene. References between its parts are checked by story.facts. */
+export const StoryFacts = contract('StoryFacts', 1, z.object({ needs: z.array(needShape), scenes: z.array(sceneShape).min(1) }));
+export type StoryFacts = Of<typeof StoryFacts>;
