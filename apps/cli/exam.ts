@@ -1,7 +1,7 @@
 // npm run exam -- <block> [--usd=0.5 | --ide=<model name>] [--tries=3] [--only=<text>]
 // Runs a block on its exam with nothing reused and prints every mistake. A block with a thinker is asked each question
 // several times, because its answers differ (BLUEPRINT 13.2).
-import { globSync } from 'node:fs';
+import { existsSync, globSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { Block, Ports, Question } from '#core';
@@ -13,7 +13,8 @@ import { openServices, thinkingFrom, thinkingOptions } from './services.ts';
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { ...thinkingOptions, tries: { type: 'string' }, only: { type: 'string' } } });
 const blocks = new URL('../../blocks/', import.meta.url);
-const known = globSync('*/exam/exam.ts', { cwd: fileURLToPath(blocks) }).map(p => p.split(/[\\/]/)[0]!);
+// An exam may be written before its block.
+const known = globSync('*/exam/exam.ts', { cwd: fileURLToPath(blocks) }).map(p => p.split(/[\\/]/)[0]!).filter(b => existsSync(new URL(`${b}/block.ts`, blocks)));
 const id = positionals[0] ?? '';
 if (!known.includes(id)) throw Error(`Cách dùng: npm run exam -- <block>. Block có đề thi: ${known.join(', ')}`);
 

@@ -797,7 +797,7 @@ Mỗi mốc có điều kiện xong. **"Đã viết" nghĩa là code, test và �
 - [x] `core`: việc, kho kết quả, chạy song song, ngân sách, trả lại việc, kiểm tra flow khi nạp.
 - [x] `asset.index` cho cả kho.
 - [ ] `asset.sheet` và `asset.describe` (đã viết): viết thẻ cho 100 nhân vật và toàn bộ đạo cụ, bạn chấm, rồi mới chạy phần còn lại. **Cần model API.**
-- [ ] `story.facts`: phần code do máy phụ viết, sau đó mới tới `block.ts`.
+- [ ] `story.facts`: lời dặn và đề thi đã viết. Phần code do máy phụ viết, sau đó mới tới `block.ts`. **Cần model API.**
 - [x] `gate.approve` và trang duyệt cho truyện, casting, cảnh.
 - [ ] `asset.cast` (đã viết), `casting.join`. **Cần model API.**
 - [x] Cửa MCP bốn công cụ.
@@ -928,7 +928,7 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Đề thi:** 15 câu, đáp án soi bằng mắt.
 - **Từ repo cũ:** không có. Đây là phần kho cũ thiếu.
 
-### 19.4 `story.facts` · agent · mốc 1
+### 19.4 `story.facts` · agent · mốc 1 · đã viết lời dặn và đề thi, `block.ts` chờ phần code
 
 - **Nhận:** `StorySource`. Tra thêm kho `series` để biết vai nào đã chốt ở tập trước.
 - **Trả:** `StoryFacts`.
@@ -937,9 +937,11 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
   2. Model chia cảnh và beat bằng **số thứ tự đoạn**, không gõ lại lời truyện.
   3. Model ghi người nói, điều phải thấy và danh sách `needs`.
   4. `finish` điền nguyên văn vào từng beat theo số đoạn. Nhờ vậy không thể sai chữ.
-- **Chặn khi:** có đoạn bị bỏ sót, dùng hai lần hoặc đảo thứ tự; người nói hoặc `uses` không có trong `needs`; beat có 0 hoặc quá 4 điều phải thấy.
+- **Chặn khi:** có đoạn bị bỏ sót, dùng hai lần hoặc đảo thứ tự; người nói hoặc `uses` không có trong `needs`; beat có 0 hoặc quá 4 điều phải thấy; cảnh không dùng nơi chốn nào, vì `scene.pack` không dựng được cảnh như vậy. Điều cuối kiểm trong `block.ts`, và kiểm lại ở cổng duyệt khi bạn sửa truyện.
 - **Không chặn:** cách chia cảnh, chọn điều phải thấy. Bạn xem và sửa ở cổng duyệt.
 - **Máy và ngân sách:** `network`. 4 lần gọi, 0,40 USD, 5 phút. EP09 có 71 đoạn, chia thành 9 cảnh và 39 beat **[đo]**.
+- **Đề thi:** 5 truyện ngắn tự đặt, cài lại các bẫy của EP09, `kim-dung`, `tayduky` và `smoke-api-demo`: tên chiêu thức, tác giả được trích lời, một người nhiều tên, vật được nói là không có, lời đối đáp không ghi ai nói. `tests/story-exam.test.ts` thử chính cái đề: bài đúng phải đạt, mỗi bẫy phải bị bắt.
+- **Giới hạn đã biết:** beat gồm trọn các đoạn, nên một đoạn văn dài không tách thành hai beat được. Đạo diễn vẫn chia nó thành nhiều cut.
 - **Từ repo cũ:** `splitParagraphs`, `extractDialogue`, `verifyStoryBeats` trong `cũ:agent/src/pipeline/stage1-beats.mjs`.
 
 ### 19.5 `gate.approve` · human · mốc 1 · đã viết

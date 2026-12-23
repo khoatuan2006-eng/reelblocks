@@ -9,9 +9,10 @@ const story = (change: (s: StoryFacts) => void = () => {}): StoryFacts => {
   const s: StoryFacts = {
     needs: [
       { id: 'lan', kind: 'role', name: 'Lan', looks: 'Cô bé', usedBy: null, neededFor: ['b1.m1'], quotes: [] },
+      { id: 'bep', kind: 'place', name: 'Bếp', looks: 'Bếp củi', usedBy: null, neededFor: ['b1.m1'], quotes: [] },
       { id: 'den', kind: 'prop', name: 'Đèn', looks: 'Đèn dầu', usedBy: 'lan', neededFor: ['b1.m1'], quotes: [] },
     ],
-    scenes: [{ id: 'S01', title: 'Mở đầu', beats: [{ id: 'b1', quote: 'Lan thắp đèn.', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'action', what: 'Lan thắp đèn', uses: ['lan', 'den'], level: 'must' }] }] }],
+    scenes: [{ id: 'S01', title: 'Mở đầu', beats: [{ id: 'b1', quote: 'Lan thắp đèn.', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'action', what: 'Lan thắp đèn', uses: ['lan', 'den', 'bep'], level: 'must' }] }] }],
   };
   change(s);
   return s;
@@ -49,6 +50,7 @@ test('the user edits a story at the gate, but not its words, and never into a br
   refuse(s => (s.scenes[0]!.beats[0]!.speaker = 'den'), /"den" không phải một vai/);
   refuse(s => s.needs.push(s.needs[0]!), /nhu cầu trùng mã: lan/);
   refuse(s => (s.scenes[0]!.beats[0]!.mustSee = []), /không đúng kiểu/);
+  refuse(s => (s.scenes[0]!.beats[0]!.mustSee[0]!.uses = ['lan', 'den']), /S01: phải còn ít nhất một nơi chốn/);
   const better = story(s => (s.scenes[0]!.beats[0]!.mustSee[0]!.what = 'Ngọn đèn sáng lên trong tay Lan'));
   runner.decide(key, { approve: { item: better } });
   assert.deepEqual((await runner.run(gate(StoryFacts), { item: story() })).outputs.item, better);

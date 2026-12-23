@@ -10,7 +10,7 @@
 | Block `scene.pack`, `scene.direct`, `scene.review` | chính | `block/scene` | đã viết. Hai block agent chờ chạy với model thật |
 | Block `scene.render`, `video.render` | chính | `block/scene` | đã viết |
 | Bộ chạy flow, trang duyệt, lệnh `film`, cửa MCP | chính | `block/scene` | đã viết |
-| Phần model của `story.facts` (`block.ts`, đề thi) | chính | – | chờ việc 3 |
+| Phần model của `story.facts` (`role.ts`, `exam/`, `block.ts`) | chính | `block/scene` | lời dặn và đề thi đã viết, `block.ts` chờ việc 3 |
 | **Việc 1.** Kiểm tra độc lập `asset.index` | phụ | `review/asset.index` | chưa làm |
 | **Việc 2.** Block `audio.timing` | phụ | `block/audio.timing` | chưa làm |
 | **Việc 3.** Phần code của `story.facts` | phụ | `block/story.facts` | chưa làm |
@@ -93,6 +93,6 @@ Code cũ chỉ để đọc tham khảo: https://github.com/khoatuan2006-eng/2om
 4. `finish.ts`: từ truyện và bài nộp đã đạt, tạo `StoryFacts`. Code đánh mã `S01`, `b1`, `b1.m1` tăng dần trong cả truyện, điền lời nguyên văn, tính `neededFor` từ `uses`, và điền `quotes` bằng lời của tối đa ba beat đầu tiên cần tới món đó.
 5. Test với truyện ngắn tự đặt, gồm: xuống dòng kiểu Windows, đoạn không cách nhau bằng dòng trống, ngoặc kép không đóng. Ghép mọi `quote` lại phải ra đúng các đoạn của truyện.
 
-**Không viết `block.ts`:** máy chính làm phần đó.
+**Không viết `block.ts`, `role.ts` và `exam/`:** máy chính làm phần đó.
 
 **Được sửa:** `blocks/story.facts/`, `tests/story-facts.test.ts`.
