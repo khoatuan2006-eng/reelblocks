@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
+import { z } from 'zod';
 import { Unbilled, type Answer, type Ask, type Files, type Model, type Offer, type Part, type Turn } from '#core';
 
 export interface Price {
@@ -19,7 +20,7 @@ export interface ClaudeSettings {
   maxTokens: number;
 }
 
-/** A picture never counts for more, whatever its size. */
+/** A picture costs one token per square of 28 pixels, and never more than this. */
 const PICTURE_TOKENS = 4784;
 /** An answer shorter than this, thinking included, is not worth paying for. */
 const USEFUL_ANSWER = 1500;
@@ -40,7 +41,7 @@ export class Claude implements Model {
   }
 
   afford(ask: Ask, usd: number): { usd: number; tokens: number } | null {
-    const reading = weigh(ask), price = this.#priceFor(reading);
+    const reading = this.#weigh(ask), price = this.#priceFor(reading);
     // Worst case: nothing is found in the cache.
     const before = (reading * Math.max(price.in, price.cacheWrite)) / 1e6;
     const tokens = Math.min(this.#set.maxTokens, Math.floor(((usd - before) * 1e6) / price.out));
@@ -107,6 +108,14 @@ export class Claude implements Model {
     return { type: 'image', source: { type: 'base64', media_type: kind, data: readFileSync(this.#files.pathOf(part.picture)).toString('base64') } };
   }
 
+  /** Tokens the model will read, counted on the high side: two bytes of text to a token is more than any language takes. */
+  #weigh({ role, offers, turns, known }: Ask): number {
+    const newest = turns.slice(turns.findLastIndex(t => t.from === 'model') + 1);
+    const parts = newest.flatMap(t => (t.from === 'user' ? t.parts : t.from === 'tools' ? t.replies.flatMap(r => r.parts) : []));
+    const added = parts.reduce((sum, p) => sum + 20 + ('text' in p ? textTokens(p.text) : pictureTokens(readFileSync(this.#files.pathOf(p.picture)))), 0);
+    return added + (known || 1000 + textTokens(role) + textTokens(JSON.stringify(offers.map(toolOf))));
+  }
+
   #priceFor(reading: number): Price {
     return this.#price.longer && reading > this.#price.longer.than ? this.#price.longer : this.#price;
   }
@@ -115,11 +124,13 @@ export class Claude implements Model {
 /** Tool names may not hold a dot there. */
 const sentName = (name: string): string => name.replaceAll('.', '_');
 
-const toolOf = ({ name, about, input }: Offer): Anthropic.Tool => ({
+const toolOf = ({ name, about, input, loose }: Offer): Anthropic.Tool => ({
   name: sentName(name),
   description: about,
-  strict: true,
-  input_schema: zodOutputFormat(input).schema as Anthropic.Tool['input_schema'],
+  // The provider refuses forms that take too much work to enforce. Whatever comes in is checked by the job anyway.
+  ...(loose
+    ? { input_schema: z.toJSONSchema(input, { io: 'input' }) as Anthropic.Tool['input_schema'] }
+    : { strict: true, input_schema: zodOutputFormat(input).schema as Anthropic.Tool['input_schema'] }),
 });
 
 function troubleOf({ stop_reason, stop_details }: Anthropic.Message, tokens: number): string {
@@ -129,12 +140,21 @@ function troubleOf({ stop_reason, stop_details }: Anthropic.Message, tokens: num
   return `model dừng vì ${stop_reason}`;
 }
 
-/** Tokens the model will read, counted on the high side: two bytes of text to a token is more than any language takes. */
-function weigh({ role, offers, turns, known }: Ask): number {
-  const newest = turns.slice(turns.findLastIndex(t => t.from === 'model') + 1);
-  const parts = newest.flatMap(t => (t.from === 'user' ? t.parts : t.from === 'tools' ? t.replies.flatMap(r => r.parts) : []));
-  const added = parts.reduce((sum, p) => sum + 20 + ('text' in p ? textTokens(p.text) : PICTURE_TOKENS), 0);
-  return added + (known || 1000 + textTokens(role) + textTokens(JSON.stringify(offers.map(toolOf))));
+const textTokens = (text: string): number => Math.ceil(Buffer.byteLength(text) / 2);
+
+function pictureTokens(bytes: Buffer): number {
+  const size = sizeOf(bytes);
+  return size ? Math.min(PICTURE_TOKENS, Math.ceil(size[0] / 28) * Math.ceil(size[1] / 28)) : PICTURE_TOKENS;
 }
 
-const textTokens = (text: string): number => Math.ceil(Buffer.byteLength(text) / 2);
+/** Width and height as written in a PNG or JPEG file. */
+function sizeOf(bytes: Buffer): [number, number] | null {
+  if (bytes.length > 24 && bytes.readUInt32BE(0) === 0x89504e47) return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  if (bytes.length < 4 || bytes.readUInt16BE(0) !== 0xffd8) return null;
+  for (let at = 2; at + 9 < bytes.length && bytes[at] === 0xff; at += 2 + bytes.readUInt16BE(at + 2)) {
+    // The frame header holds the size. C4, C8 and CC lie in its range but are other things.
+    const mark = bytes[at + 1]!;
+    if (mark >= 0xc0 && mark <= 0xcf && mark !== 0xc4 && mark !== 0xc8 && mark !== 0xcc) return [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)];
+  }
+  return null;
+}

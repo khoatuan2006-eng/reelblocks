@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Files, ModelThinker, Purse, Runner, Store, WorkDesk, type Thinker } from '#core';
-import { assetsCardTool, assetsCompareTool, assetsCutTool, assetsViewTool, openLibrary, picturesTileTool, psdDrawTool, psdReadTool, PsdWorkers, type Library } from '#assets';
+import { assetsCardTool, assetsCompareTool, assetsCutTool, assetsViewTool, openLibrary, picturesTileTool, psdDrawTool, psdReadTool, PsdWorkers, soundTools, type Library } from '#assets';
+import { castSheetTool, framesDrawTool } from '#engine';
 import { AssetShelf, assetsSearchTool } from '#knowledge';
 import { openModels } from '#models';
 import { serveWork } from './work-server.ts';
@@ -57,7 +58,7 @@ export async function openServices({ fresh = false, usd = 0, ide }: ServiceOptio
   const workers = new PsdWorkers(limits.psd, paths.python);
   const psdRead = psdReadTool({ library, workers, cachePath: saved('psd-trees.sqlite') });
   const shelf = new AssetShelf(store), assets = { library, workers, files, shelf };
-  const tools = [psdRead, psdDrawTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), assetsCardTool(shelf), assetsCompareTool(assets), assetsViewTool(assets), assetsCutTool(assets)];
+  const tools = [psdRead, psdDrawTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), assetsCardTool(shelf), assetsCompareTool(assets), assetsViewTool(assets), assetsCutTool(assets), framesDrawTool(files), castSheetTool(files), ...soundTools(paths.sounds, files)];
 
   const purse = new Purse('lượt chạy này', usd), modelFor = openModels(config('models.json'), files);
   const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files));

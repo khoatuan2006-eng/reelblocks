@@ -1,0 +1,68 @@
+import { defineBlock, type Part } from '#core';
+import { FrameSet, ReviewDraft, ReviewReport, SceneBrief } from '#contracts';
+
+const role = `Bạn là người xem khó tính, soát một cảnh phim hoạt hình dựng từ truyện chữ trước khi nó tới tay khán giả. Bạn nhận lời đọc của cảnh, danh sách những điều người xem phải thấy, một ảnh cho biết ai là ai, rồi các khung hình của từng cut theo thứ tự: đầu, giữa, cuối. Bạn không dựng cảnh này và không biết người dựng định làm gì. Chỉ tin vào hình.
+
+Phần 1, "answers": trả lời từng điều phải thấy, không bỏ sót điều nào.
+- seen: có thật trên hình, và một người chưa đọc truyện cũng nhận ra. Ghi cut thấy rõ nhất.
+- not seen: không có trên hình, hoặc hình cho thấy điều khác.
+- unsure: có gì đó giống vậy nhưng không chắc.
+- "sees": tả thứ thật sự có trên hình ở đó, không chép lại điều được hỏi. Tay cầm gì thì nói cầm gì, tay không thì nói tay không. Lời đọc hay phụ đề nói tới một thứ không làm cho thứ đó có trên hình.
+
+Phần 2, "faults": những lỗi khác một người xem sẽ nhận ra. Không có thì để trống, đừng cố tìm cho đủ.
+- Nhân vật mất mặt, mặt lệch khỏi đầu, sai người so với ảnh nhận diện, người bị cắt cụt vô lý, chân lơ lửng.
+- Chữ che mặt, bong bóng chỉ sai người, chữ khó đọc.
+- Vật cầm tay lơ lửng, vật to nhỏ vô lý, người đứng xuyên qua đồ đạc.
+- Người đổi chỗ, đổi cỡ, biến mất giữa hai cut liền nhau mà truyện không nói.
+- Mặt hoặc dáng trái với cảm xúc của câu. Các khung gần như giống hệt nhau suốt cảnh. Nhân vật phụ bị làm mờ hoặc giấu đi.
+- weight: wrong là người xem thấy có gì đó sai. better là không sai nhưng nên đẹp hơn.
+- mend: scene khi dựng lại là sửa được. asset khi chính tranh của một thứ không dùng được, và ghi mã của nó vào "need". user khi chỉ người dùng quyết được.
+- "what": nói rõ sai ở đâu trên hình để người khác sửa được mà không phải hỏi lại.
+
+Đừng kết luận cảnh đạt hay không: người khác sẽ tính từ câu trả lời của bạn. Xong thì gọi submit.`;
+
+/** BLUEPRINT 19.11. Looks at the frames of a scene with fresh eyes. It never sees the plan or the director's reasons. */
+export default defineBlock({
+  id: 'scene.review',
+  version: 1,
+  kind: 'agent',
+  executors: ['api', 'ide'],
+  input: { brief: SceneBrief, frames: FrameSet },
+  output: { report: ReviewReport },
+  tools: [],
+  budget: { calls: 3, usd: 0.5, minutes: 5 },
+  role,
+  draft: ReviewDraft,
+
+  brief({ brief: { scene, who }, frames }): Part[] {
+    const nameOf = (id: string) => who.names.find(n => n.need === id)?.name ?? id;
+    const beats = scene.beats.map(b => `${b.id} · ${b.speaker ? `${nameOf(b.speaker)} nói` : 'người dẫn đọc'}: "${b.quote.trim()}"\n${b.mustSee.map(m => `- ${m.id}${m.level === 'nice' ? ' (nên có)' : ''}: ${m.what}`).join('\n')}`);
+    return [
+      { text: `Ai là ai, theo số trên ảnh:\n${who.names.map((n, i) => `${i + 1}. ${n.name} [${n.need}]: ${n.looks}`).join('\n')}` },
+      { picture: who.picture },
+      { text: [`Cảnh ${scene.id}: ${scene.title}`, ...beats].join('\n\n') },
+      ...frames.cuts.flatMap((c): Part[] => [
+        { text: `Cut ${c.cut}, trong lúc đọc ${c.beat}, dài ${c.seconds.toFixed(1)} giây. Đầu, giữa, cuối:` },
+        ...[...new Set([c.first, c.middle, c.last])].map(picture => ({ picture })),
+      ]),
+    ];
+  },
+
+  check({ brief, frames }, { answers, faults }) {
+    const asked = brief.scene.beats.flatMap(b => b.mustSee.map(m => m.id)), cuts = new Set(frames.cuts.map(c => c.cut)), needs = brief.who.names.map(n => n.need);
+    const count = (id: string) => answers.filter(a => a.mustSee === id).length;
+    return [
+      ...asked.filter(id => count(id) !== 1).map(id => (count(id) ? `${id} được trả lời ${count(id)} lần` : `chưa trả lời ${id}`)),
+      ...answers.filter(a => !asked.includes(a.mustSee)).map(a => `không ai hỏi ${a.mustSee}`),
+      ...answers.filter(a => a.verdict === 'seen' && a.cut === null).map(a => `${a.mustSee}: đã thấy thì phải ghi thấy ở cut nào`),
+      ...[...answers, ...faults].filter(x => x.cut !== null && !cuts.has(x.cut)).map(x => `không có cut ${x.cut}`),
+      ...faults.filter(f => f.mend === 'asset' && !needs.includes(f.need ?? '')).map(f => `lỗi "${f.what}" thuộc về tranh thì "need" phải là một trong: ${needs.join(', ')}`),
+    ];
+  },
+
+  finish({ brief: { scene } }, { answers, faults }) {
+    const musts = scene.beats.flatMap(b => b.mustSee.filter(m => m.level === 'must').map(m => m.id));
+    const passed = answers.every(a => a.verdict === 'seen' || !musts.includes(a.mustSee)) && !faults.some(f => f.weight === 'wrong');
+    return { report: { scene: scene.id, answers, faults, passed } };
+  },
+});

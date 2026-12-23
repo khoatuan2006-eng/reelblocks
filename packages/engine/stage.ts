@@ -1,0 +1,223 @@
+import { VIEW, type Cut, type Cutout, type Step, type Taken, type Thing, type TimingLock } from '#contracts';
+
+/** A cut as far as eyes are concerned. */
+export type Shot = Omit<Cut, 'sounds'>;
+
+/** What is needed to draw any frame of one scene. `cast` goes by need id. */
+export interface Film {
+  cuts: Shot[];
+  cast: Record<string, Taken>;
+  timing: TimingLock;
+}
+
+/** Canvas order: x' = a·x + c·y + e, y' = b·x + d·y + f. */
+export type Matrix = readonly [number, number, number, number, number, number];
+
+/** One thing at one moment. `matrix` takes a point of its asset's canvas into the place. */
+export interface Shown {
+  thing: Thing;
+  parts: Cutout[];
+  matrix: Matrix;
+  opacity: number;
+  /** In the place: where its head is, or its centre for a thing without one. */
+  head: readonly [number, number];
+  /** In the place: the middle of its lower edge. */
+  foot: readonly [number, number];
+  /** Height off the ground, as a part of its size. */
+  lift: number;
+  /** Width by height of the asset at rest, 1 unit of `size` being its height (a role) or longer side (a prop). */
+  shape: readonly [number, number];
+}
+
+/** Which cut frame `n` of the scene falls into, and the frame counted from the start of that cut. */
+export function cutAt(film: Film, n: number): { index: number; cut: Shot; local: number; start: number } {
+  let start = 0;
+  for (const [index, cut] of film.cuts.entries()) {
+    if (n < start + cut.frames) return { index, cut, local: n - start, start };
+    start += cut.frames;
+  }
+  throw Error(`Cảnh chỉ có ${start} khung hình, không có khung ${n}`);
+}
+
+/** A moment of a cut (0 to 1) as a frame counted from its start. */
+export const frameOf = (cut: { frames: number }, moment: number): number => moment * (cut.frames - 1);
+
+const curve: Record<Step['how'], (p: number) => number> = {
+  steady: p => p,
+  ease: p => p * p * (3 - 2 * p),
+  rush: p => 1 - (1 - p) ** 4,
+  walk: p => p,
+  run: p => p,
+  hop: p => p,
+  fall: p => p * p,
+  pop: p => 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2,
+};
+
+interface State {
+  picture: string;
+  face: string | null;
+  mirror: boolean;
+  x: number;
+  y: number;
+  size: number;
+  tilt: number;
+  opacity: number;
+  lift: number;
+  wide: number;
+  tall: number;
+}
+
+const NUMBERS = ['x', 'y', 'size', 'tilt', 'opacity'] as const;
+
+/** A thing as its steps have left it by `frame`, without the little movements of life. */
+function moved(thing: Thing, cut: Shot, frame: number): State {
+  const now: State = { picture: thing.picture, face: thing.face, mirror: thing.mirror, x: thing.x, y: thing.y, size: thing.size, tilt: thing.tilt, opacity: thing.opacity, lift: 0, wide: 1, tall: 1 };
+  for (const step of [...thing.steps].sort((a, b) => a.at - b.at)) {
+    const from = frameOf(cut, step.at), until = frameOf(cut, step.until);
+    if (frame < from) break;
+    const p = until > from ? Math.min(1, (frame - from) / (until - from)) : 1, along = curve[step.how](p);
+    if (step.picture !== undefined && step.picture !== now.picture) {
+      now.picture = step.picture;
+      // A new pose lands softly instead of blinking in.
+      const settling = Math.max(0, 1 - (frame - from) / 6) ** 1.5;
+      now.wide *= 1 + 0.03 * settling;
+      now.tall *= 1 - 0.03 * settling;
+    }
+    if (step.face !== undefined) now.face = step.face;
+    if (step.mirror !== undefined) now.mirror = step.mirror;
+    const aside = Math.sign((step.x ?? now.x) - now.x);
+    for (const key of NUMBERS) if (step[key] !== undefined) now[key] += (step[key] - now[key]) * along;
+    if (p >= 1) continue;
+    const passed = frame - from;
+    if (step.how === 'walk') {
+      now.lift += 0.018 * Math.abs(Math.sin((Math.PI * passed) / 14));
+      now.tilt += 1.1 * Math.sin((Math.PI * passed) / 14);
+    } else if (step.how === 'run') {
+      now.lift += 0.035 * Math.abs(Math.sin((Math.PI * passed) / 8));
+      now.tilt += 4 * aside;
+    } else if (step.how === 'hop') {
+      const hops = Math.max(1, Math.round((until - from) / 14));
+      now.lift += 0.1 * Math.sin(Math.PI * ((p * hops) % 1));
+    }
+  }
+  now.opacity = Math.min(1, Math.max(0, now.opacity));
+  now.size = Math.max(1, now.size);
+  return now;
+}
+
+/** Counted over the whole scene, so that a cut never makes anyone start breathing anew. */
+function live(thing: Thing, now: State, sceneFrame: number): void {
+  const own = [...thing.name].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 9973, 7), turn = 2 * Math.PI;
+  if (thing.life === 'breathe') now.tall *= 1 + 0.006 * (1 - Math.cos(turn * (sceneFrame / (72 + (own % 19)) + own / 9973)));
+  if (thing.life === 'talk') {
+    now.tall *= 1 + 0.011 * Math.abs(Math.sin(sceneFrame / 4.6) + 0.5 * Math.sin(sceneFrame / 2.9));
+    now.tilt += 0.7 * Math.sin(sceneFrame / 11);
+  }
+  if (thing.life === 'tremble') {
+    now.x += now.size * 0.004 * jitter(own, sceneFrame);
+    now.tilt += 0.3 * jitter(own + 1, sceneFrame);
+  }
+  if (thing.life === 'float') now.lift += 0.02 * (1 + Math.sin(turn * (sceneFrame / 90 + own / 9973)));
+}
+
+/** The same every time, in [-1, 1], new every 2 frames. */
+export function jitter(seed: number, frame: number): number {
+  const x = Math.sin((Math.floor(frame / 2) + 1) * 12.9898 + seed * 78.233) * 43758.5453;
+  return (x - Math.floor(x)) * 2 - 1;
+}
+
+const middle = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
+
+/** How an asset is measured: the point that is put at (x, y), the length that `size` stands for, and where its head and foot are. */
+export function gauge(asset: Taken, picture: string): { pivot: [number, number]; length: number; head: [number, number]; foot: [number, number]; shape: [number, number] } {
+  const boxes = asset.pictures.map(p => p.box);
+  if (asset.card.kind === 'character') {
+    // All poses share one canvas and the head stays put on it, so one measure serves them all.
+    const top = middle(boxes.map(b => b[1])), foot = middle(boxes.map(b => b[3])), length = foot - top;
+    // An arm held out widens a pose to one side. The narrowest one has its middle over the feet.
+    const slim = boxes.reduce((a, b) => (b[2] - b[0] < a[2] - a[0] ? b : a)), x = (slim[0] + slim[2]) / 2;
+    const faces = asset.faces.map(f => f.box);
+    const head: [number, number] = faces.length ? [middle(faces.map(b => (b[0] + b[2]) / 2)), middle(faces.map(b => (b[1] + b[3]) / 2))] : [x, top + length * 0.12];
+    return { pivot: [x, foot], length, head, foot: [x, foot], shape: [(slim[2] - slim[0]) / length, 1] };
+  }
+  const box = (asset.pictures.find(p => p.name === picture) ?? asset.pictures[0]!).box;
+  const w = box[2] - box[0], h = box[3] - box[1], length = Math.max(w, h), centre: [number, number] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+  return { pivot: centre, length, head: centre, foot: [centre[0], box[3]], shape: [w / length, h / length] };
+}
+
+export const times = (m: Matrix, n: Matrix): Matrix => [
+  m[0] * n[0] + m[2] * n[1],
+  m[1] * n[0] + m[3] * n[1],
+  m[0] * n[2] + m[2] * n[3],
+  m[1] * n[2] + m[3] * n[3],
+  m[0] * n[4] + m[2] * n[5] + m[4],
+  m[1] * n[4] + m[3] * n[5] + m[5],
+];
+const undo = ([a, b, c, d, e, f]: Matrix): Matrix => {
+  const over = a * d - b * c;
+  return [d / over, -b / over, -c / over, a / over, (c * f - d * e) / over, (b * e - a * f) / over];
+};
+export const at = (m: Matrix, [x, y]: readonly [number, number]): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+
+function matrixOf(state: State, { pivot, length }: { pivot: [number, number]; length: number }): Matrix {
+  const scale = state.size / length, turn = (state.tilt * Math.PI) / 180, cos = Math.cos(turn), sin = Math.sin(turn);
+  const w = scale * state.wide * (state.mirror ? -1 : 1), h = scale * state.tall;
+  return times([cos * w, sin * w, -sin * h, cos * h, state.x, state.y - state.lift * state.size], [1, 0, 0, 1, -pivot[0], -pivot[1]]);
+}
+
+function partsOf(asset: Taken, thing: Thing, { picture, face }: State): Cutout[] {
+  const pose = asset.pictures.find(p => p.name === picture);
+  if (!pose) throw Error(`"${thing.name}" không có hình "${picture}"`);
+  if (face === null) return [pose, ...asset.worn];
+  const mask = asset.faces.find(f => f.name === face);
+  if (!mask) throw Error(`"${thing.name}" không có mặt "${face}"`);
+  return [pose, mask, ...asset.worn];
+}
+
+/** One thing of a cut at one frame, moved along with whatever it is on. */
+export function thingAt(film: Film, cut: Shot, start: number, name: string, local: number, below: string[] = []): Shown {
+  const thing = cut.things.find(t => t.name === name);
+  if (!thing) throw Error(`${cut.id} không có "${name}"`);
+  if (below.includes(name)) throw Error(`${cut.id}: "${name}" gắn vòng tròn vào chính nó`);
+  const asset = film.cast[thing.what];
+  if (!asset) throw Error(`${cut.id}: chưa có tài nguyên cho "${thing.what}"`);
+  const state = moved(thing, cut, local);
+  live(thing, state, start + local);
+  const measure = gauge(asset, state.picture);
+  let matrix = matrixOf(state, measure), { opacity, lift } = state;
+  if (thing.on !== null) {
+    const now = thingAt(film, cut, start, thing.on, local, [...below, name]);
+    matrix = times(times(now.matrix, undo(restOf(film, cut, thing.on))), matrix);
+    opacity *= now.opacity;
+    lift += now.lift;
+  }
+  return { thing, parts: partsOf(asset, thing, state), matrix, opacity, head: at(matrix, measure.head), foot: at(matrix, measure.foot), lift, shape: measure.shape };
+}
+
+/** Where a thing is written down to be, before anything moves. Things on it were placed against this. */
+function restOf(film: Film, cut: Shot, name: string): Matrix {
+  const thing = cut.things.find(t => t.name === name)!;
+  return matrixOf(moved({ ...thing, steps: [] }, cut, 0), gauge(film.cast[thing.what]!, thing.picture));
+}
+
+export interface Look {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export function lookAt({ camera, frames }: Shot, local: number): Look {
+  const { from, to, how } = camera;
+  if (!to || frames < 2) return from;
+  const p = curve[how](local / (frames - 1));
+  return { x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p, zoom: from.zoom * (to.zoom / from.zoom) ** p };
+}
+
+/** From the place into the picture, both counted in the units of `VIEW`. */
+export const through = ({ x, y, zoom }: Look): Matrix => [zoom, 0, 0, zoom, VIEW.width / 2 - x * zoom, VIEW.height / 2 - y * zoom];
+
+/** From the canvas of a place's asset into the place, which it covers without gaps. */
+export function placeMatrix(asset: Taken): Matrix {
+  const [w, h] = asset.canvas, scale = Math.max(VIEW.width / w, VIEW.height / h);
+  return [scale, 0, 0, scale, (VIEW.width - w * scale) / 2, (VIEW.height - h * scale) / 2];
+}

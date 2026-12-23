@@ -9,6 +9,7 @@
     "#core": "./packages/core/index.ts",
     "#contracts": "./packages/contracts/index.ts",
     "#assets": "./packages/assets/index.ts",
+    "#engine": "./packages/engine/index.ts",
     "#knowledge": "./packages/knowledge/index.ts",
     "#models": "./packages/models/index.ts"
   },
@@ -20,6 +21,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
+    "@napi-rs/canvas": "^1.2.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

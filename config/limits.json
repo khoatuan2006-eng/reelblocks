@@ -1,5 +1,6 @@
 {
   "psd": 2,
   "tts": 3,
-  "network": 5
+  "network": 5,
+  "render": 1
 }

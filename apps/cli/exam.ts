@@ -8,6 +8,7 @@ import type { Block, Ports, Question } from '#core';
 import type { ExamGiven } from '#contracts';
 import assetIndex from '../../blocks/asset.index/block.ts';
 import assetSheet from '../../blocks/asset.sheet/block.ts';
+import { openExample } from './example.ts';
 import { openServices, thinkingFrom, thinkingOptions } from './services.ts';
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { ...thinkingOptions, tries: { type: 'string' }, only: { type: 'string' } } });
@@ -20,8 +21,8 @@ const block: Block<Ports, Ports> = (await import(new URL(`${id}/block.ts`, block
 const exam: (given: ExamGiven) => Question<Ports, Ports>[] | Promise<Question<Ports, Ports>[]> = (await import(new URL(`${id}/exam/exam.ts`, blocks).href)).default;
 if (block.kind === 'agent' && values.usd === undefined && values.ide === undefined) throw Error(`${id} cần model: thêm --usd=<trần chi phí> hoặc --ide=<tên model trong IDE>`);
 
-// Code is examined with empty caches. A thinker needs the described library; its own answers are never reused either way.
-const services = await openServices({ fresh: block.kind === 'code', ...thinkingFrom(values) });
+// Code that reads the library is examined with empty caches. No block ever gets to reuse its own answers.
+const services = await openServices({ fresh: block.tools.some(t => t.startsWith('psd.')), ...thinkingFrom(values) });
 try {
   const { files } = services.library;
   const questions = (
@@ -33,6 +34,7 @@ try {
         const { index } = (await services.runner.run(assetIndex, { file })).outputs;
         return { index, sheet: (await services.runner.run(assetSheet, { index })).outputs.sheet };
       },
+      example: () => openExample(services),
     })
   ).filter(q => q.about.includes(values.only ?? ''));
 

@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import type { AgentBlock, BlockContext, Desk, Part, Tool } from './block.ts';
+import type { AgentBlock, Bench, BlockContext, Desk, Part, Tool } from './block.ts';
 import { problemsOf, type Ports, type Values } from './contract.ts';
+import { SentBack } from './gate.ts';
 
 /** A remark on earlier work. The only data type core itself understands (BLUEPRINT 5.5). */
 export const Feedback = z.object({
-  by: z.enum(['user', 'reviewer']),
+  by: z.enum(['user', 'reviewer', 'director']),
   /** Id of the scene, cut, beat or need it is about. Null: the whole thing. */
   about: z.string().nullable(),
   /** Word for word. */
@@ -22,6 +23,7 @@ export interface Offer {
   name: string;
   about: string;
   input: z.ZodType;
+  loose?: boolean;
 }
 
 export interface Reply {
@@ -46,16 +48,25 @@ export class AgentJob<I extends Ports = Ports, O extends Ports = Ports, D = any>
   readonly #input: Values<I>;
   readonly #desk: Desk;
   readonly #calls: { tool: string; input: unknown }[] = [];
+  readonly #bench?: Bench<D>;
 
   constructor(block: AgentBlock<I, O, D>, input: Values<I>, context: BlockContext, tools: Tool[], redo?: Redo) {
     this.block = block;
     this.#input = input;
     this.#desk = { tool: context.tool, calls: this.#calls };
-    this.opening = redo ? [...block.brief(input), ...recall(redo)] : block.brief(input);
+    this.#bench = block.bench?.(input, this.#desk, redo && block.draft.parse(redo.draft));
+    this.opening = redo ? [...block.brief(input), recall(redo, !this.#bench)] : block.brief(input);
     this.offers = [
-      ...tools.flatMap(t => (t.offer ? [{ name: t.name, ...t.offer }] : [])),
-      { name: SUBMIT, about: 'Nộp bài. Nếu bài có lỗi, bạn sẽ nhận lại danh sách lỗi để sửa rồi nộp lại.', input: block.draft },
+      ...[...(this.#bench?.tools ?? []), ...tools].flatMap(t => (t.offer ? [{ name: t.name, ...t.offer }] : [])),
+      this.#bench
+        ? { name: SUBMIT, about: 'Nộp bản đang có trên bàn. Nếu còn lỗi, bạn sẽ nhận lại danh sách lỗi để sửa rồi nộp lại.', input: z.object({}) }
+        : { name: SUBMIT, about: 'Nộp bài. Nếu bài có lỗi, bạn sẽ nhận lại danh sách lỗi để sửa rồi nộp lại.', input: block.draft },
     ];
+  }
+
+  /** Whether the work so far is kept here, so that it can be handed in even when the thinker may not go on. */
+  get kept(): boolean {
+    return this.#bench !== undefined;
   }
 
   /** Everything a thinker does goes through here. A bad call is answered, never thrown: the thinker can correct it. */
@@ -65,17 +76,23 @@ export class AgentJob<I extends Ports = Ports, O extends Ports = Ports, D = any>
     if (!offer) return refuse(`Không có công cụ "${name}". Có: ${this.offers.map(o => o.name).join(', ')}.`);
     const given = offer.input.safeParse(input);
     if (!given.success) return refuse(`Sai định dạng: ${problemsOf(given.error)}`);
-    if (name === SUBMIT) return this.#submit(given.data as D);
+    if (name === SUBMIT) return this.#submit(this.#bench ? this.#bench.draft() : given.data);
+    const own = this.#bench?.tools.find(t => t.name === name);
     try {
-      const parts = await this.#desk.tool<Part[]>(name, given.data);
+      const parts = own ? ((await own.call(given.data)) as Part[]) : await this.#desk.tool<Part[]>(name, given.data);
       this.#calls.push({ tool: name, input: given.data });
       return { parts, failed: false };
     } catch (error) {
+      // The thinker found out that earlier work has to change first. That ends this job.
+      if (error instanceof SentBack) throw error;
       return refuse(error instanceof Error ? error.message : String(error));
     }
   }
 
-  async #submit(draft: D): Promise<Reply> {
+  async #submit(work: unknown): Promise<Reply> {
+    const whole = this.block.draft.safeParse(work);
+    if (!whole.success) return refuse(`Bài chưa đủ: ${problemsOf(whole.error)}`);
+    const draft = whole.data;
     const problems = await this.block.check(this.#input, draft, this.#desk);
     if (problems.length) return refuse(`Bài chưa được nhận. Sửa các lỗi sau rồi nộp lại toàn bộ:\n- ${problems.join('\n- ')}`);
     this.done = { draft, outputs: await this.block.finish(this.#input, draft, this.#desk) };
@@ -85,15 +102,13 @@ export class AgentJob<I extends Ports = Ports, O extends Ports = Ports, D = any>
 
 const refuse = (text: string): Reply => ({ parts: [{ text }], failed: true });
 
-const recall = ({ notes, draft }: Redo): Part[] => [
-  {
-    text: [
-      'Bài này đã được làm một lần và bị trả lại. Sửa tiếp trên bài cũ theo đúng góp ý, giữ nguyên phần không bị góp ý.',
-      `Góp ý:\n${notes.map(n => `- ${n.about ? `[${n.about}] ` : ''}${n.text}`).join('\n')}`,
-      `Bài đã nộp lần trước:\n${JSON.stringify(draft)}`,
-    ].join('\n\n'),
-  },
-];
+const recall = ({ notes, draft }: Redo, retyped: boolean): Part => ({
+  text: [
+    'Bài này đã được làm một lần và bị trả lại. Sửa tiếp trên bài cũ theo đúng góp ý, giữ nguyên phần không bị góp ý.',
+    `Góp ý:\n${notes.map(n => `- ${n.about ? `[${n.about}] ` : ''}${n.text}`).join('\n')}`,
+    retyped ? `Bài đã nộp lần trước:\n${JSON.stringify(draft)}` : 'Bài đã nộp lần trước đang nằm sẵn trên bàn.',
+  ].join('\n\n'),
+});
 
 /** Whoever does the thinking of an agent job. Returns when `job.done` is set, throws when it gives up. */
 export interface Thinker {

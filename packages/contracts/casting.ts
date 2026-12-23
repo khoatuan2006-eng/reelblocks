@@ -11,10 +11,10 @@ const Cutout = z.object({ name: z.string(), picture: FileName, box: Box });
 export type Cutout = z.infer<typeof Cutout>;
 
 /** An asset taken out of the library, ready to be staged. */
-const Taken = z.object({
+export const Taken = z.object({
   card: AssetCard,
   canvas: z.tuple([z.number().int().positive(), z.number().int().positive()]),
-  /** The poses of a character, the views of a thing, or the one picture of a place. */
+  /** The poses of a character, the views of a thing, or the one picture of a place. Names differ, also among `faces`. */
   pictures: z.array(Cutout).min(1),
   /** Faces that go over any pose, already moved to where the head is. */
   faces: z.array(Cutout.extend({ set: z.string() })),

@@ -24,7 +24,7 @@ const CALM = ['微笑', '平静', '正常', '冷漠'];
 /** Tool `assets.cut`: takes one asset out of the library as separate pictures. Answers with `Taken`. */
 export const assetsCutTool = (options: AssetTools): Tool => ({
   name: 'assets.cut',
-  version: 1,
+  version: 3,
   needs: 'psd',
   async call(job: CutJob): Promise<Taken> {
     const { shelf } = options, card = shelf.card(job.card), index = card && shelf.index(card.file);
@@ -35,10 +35,12 @@ export const assetsCutTool = (options: AssetTools): Tool => ({
       // A place is one finished picture. Anything else is its own layers, if the file keeps them apart.
       const layers = card.kind === 'place' ? [] : index.items.filter(i => !card.layers.length || card.layers.includes(i.path));
       const { canvas, cuts } = await cut(card.file, layers.length ? layers : [{ path: null, name: card.name }]);
-      return { card, canvas, pictures: cuts.map(plain), faces: [], worn: [] };
+      return { card, canvas, pictures: apart(cuts.map(plain)), faces: [], worn: [] };
     }
 
-    const own = card.faceSource === 'own' ? index.faces : [];
+    // The main set comes first, so that its faces keep their plain names.
+    const rank = (set: string) => index.faceSets.findIndex(s => s.name === set);
+    const own = card.faceSource === 'own' ? [...index.faces].sort((a, b) => rank(a.set) - rank(b.set)) : [];
     // Paths tell the parts apart again: a layer with nothing to see is left out.
     const { canvas, cuts } = await cut(card.file, [...index.poses, ...own, ...index.items]);
     const pick = (layers: { path: string }[]) => cuts.filter(c => layers.some(l => l.path === c.path));
@@ -51,7 +53,7 @@ export const assetsCutTool = (options: AssetTools): Tool => ({
       : card.faceSource === 'shared' && job.faces && index.sampleFace
         ? await borrow(job.faces, index.sampleFace.box)
         : [];
-    return { card, canvas, pictures: pick(index.poses).map(plain), faces, worn: pick(index.items).map(plain) };
+    return { card, canvas, pictures: apart(pick(index.poses).map(plain)), faces: apart(faces), worn: pick(index.items).map(plain) };
 
     /** Shared faces are drawn on another canvas: the calm one is laid over the sample face, the others keep step. */
     async function borrow({ card: id, set }: { card: string; set: string }, head: Box): Promise<Taken['faces']> {
@@ -68,6 +70,16 @@ export const assetsCutTool = (options: AssetTools): Tool => ({
 
 const move = ([l, t, r, b]: Box, [x, y]: [number, number]): Box => [l + x, t + y, r + x, b + y];
 const plain = ({ name, picture, box }: Cutout & { ink: Box }): Cutout => ({ name, picture, box });
+
+/** Pictures are asked for by name, so no two may share one: the second "微笑" becomes "微笑 2". */
+function apart<T extends { name: string }>(cuts: T[]): T[] {
+  const seen = new Map<string, number>();
+  return cuts.map(c => {
+    const count = (seen.get(c.name) ?? 0) + 1;
+    seen.set(c.name, count);
+    return count === 1 ? c : { ...c, name: `${c.name} ${count}` };
+  });
+}
 
 async function cutLayers({ library, workers, files }: AssetTools, file: string, layers: { path: string | null; name: string }[]) {
   const folder = mkdtempSync(join(tmpdir(), 'reelblocks-cut-'));

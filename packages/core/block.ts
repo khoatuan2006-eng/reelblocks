@@ -36,6 +36,11 @@ export interface AgentBlock<I extends Ports = Ports, O extends Ports = Ports, D 
   readonly role: string;
   readonly draft: z.ZodType<D>;
   brief(input: Values<I>): Part[];
+  /**
+   * For work too long to retype at every change. The draft lies on a bench, the bench's tools change it piece by piece,
+   * and `submit` hands in whatever lies there. Work sent back starts from the earlier draft.
+   */
+  bench?(input: Values<I>, desk: Desk, earlier: D | undefined): Bench<D>;
   /** Objective problems only (BLUEPRINT 10). They go back to the thinker, which may hand in again. */
   check(input: Values<I>, draft: D, desk: Desk): string[] | Promise<string[]>;
   finish(input: Values<I>, draft: D, desk: Desk): Values<O> | Promise<Values<O>>;
@@ -49,6 +54,11 @@ export interface HumanBlock<I extends Ports = Ports, O extends Ports = Ports> ex
   readonly kind: 'human';
   /** Objective problems with what the user approved, which may be an edited version. */
   check(input: Values<I>, output: Values<O>): string[];
+}
+
+export interface Bench<D = unknown> {
+  readonly tools: readonly Tool[];
+  draft(): D;
 }
 
 export type Block<I extends Ports = Ports, O extends Ports = Ports> = CodeBlock<I, O> | AgentBlock<I, O> | HumanBlock<I, O>;
@@ -84,6 +94,11 @@ export interface Tool {
   /** Machine resource held for the length of one call (BLUEPRINT 5.3). */
   readonly needs?: string;
   /** Present when a thinker may call it too: what it is told, and what it may send. Such a tool answers with `Part[]`. */
-  readonly offer?: { readonly about: string; readonly input: z.ZodType };
+  readonly offer?: {
+    readonly about: string;
+    readonly input: z.ZodType;
+    /** The form is too rich for a provider to hold a model to it. Mistakes are found here instead, and told. */
+    readonly loose?: boolean;
+  };
   call(input: any): Promise<unknown>;
 }

@@ -1,0 +1,172 @@
+import { z } from 'zod';
+import { contract, FileName, type Of } from '#core';
+import { BeatId, NeedId, SceneId } from './story-facts.ts';
+
+/**
+ * Places are 1280 x 720 units large, and so is every picture shown to a director or a reviewer. With the camera at
+ * (640, 360) and zoom 1, a point of the place and the pixel it is seen at are the same numbers.
+ */
+export const VIEW = { width: 1280, height: 720 } as const;
+
+const Text = z.string().trim().min(1);
+/** A moment of a cut: 0 is its start, 1 its end. */
+const Moment = z.number().min(0).max(1);
+const Spot = z.number().min(-4000).max(8000);
+const Size = z.number().min(4).max(6000);
+const Tilt = z.number().min(-360).max(360);
+
+export const CutId = z.string().regex(/^b\d+\.[1-9]\d*$/);
+/** Names a thing on stage. The same name in another cut is the same thing. */
+const ThingName = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+
+const Look = z.object({ x: Spot, y: Spot, zoom: z.number().min(1).max(6) });
+
+const Step = z
+  .object({
+    at: Moment,
+    /** Equal to `at`: at once. */
+    until: Moment,
+    how: z.enum(['steady', 'ease', 'rush', 'walk', 'run', 'hop', 'fall', 'pop']).default('ease'),
+    picture: Text.optional(),
+    face: Text.nullable().optional(),
+    mirror: z.boolean().optional(),
+    x: Spot.optional(),
+    y: Spot.optional(),
+    size: Size.optional(),
+    tilt: Tilt.optional(),
+    opacity: Moment.optional(),
+  })
+  .refine(s => s.until >= s.at, 'until phải từ at trở đi');
+export type Step = z.infer<typeof Step>;
+
+const Thing = z.object({
+  name: ThingName,
+  what: NeedId,
+  /** One of the names the asset gives its pictures and faces. */
+  picture: Text,
+  face: Text.nullable().default(null),
+  /** Where a role puts its feet, or the centre of a prop, in the place. */
+  x: Spot,
+  y: Spot,
+  /** Height of a role standing upright, or the longer side of a prop. */
+  size: Size,
+  mirror: z.boolean().default(false),
+  tilt: Tilt.default(0),
+  opacity: Moment.default(1),
+  /** Name of the thing it is held by or stuck to, whose every move it follows. */
+  on: ThingName.nullable().default(null),
+  life: z.enum(['still', 'breathe', 'talk', 'tremble', 'float']).default('still'),
+  shadow: z.boolean().default(false),
+  steps: z.array(Step).max(8).default([]),
+});
+export type Thing = z.infer<typeof Thing>;
+
+export const COLORS = ['white', 'yellow', 'orange', 'red', 'purple', 'blue', 'green', 'black'] as const;
+const Color = z.enum(COLORS);
+export type Color = z.infer<typeof Color>;
+
+const Words = z.object({
+  /** The first four are bubbles. `sound` is drawn noise ("RẦM"), `sign` a line on a plate, as for a place or a date. */
+  kind: z.enum(['speech', 'shout', 'thought', 'whisper', 'sound', 'sign']),
+  text: Text,
+  /** Name of the thing that says it. The tail of the bubble points there. */
+  by: ThingName.nullable().default(null),
+  /** Centre, in pixels of the picture: words stay put while the camera moves. */
+  x: Spot,
+  y: Spot,
+  /** Widest a line may get. A `sound` is drawn exactly this wide. */
+  width: z.number().min(60).max(1200).default(360),
+  tilt: Tilt.default(0),
+  /** For `sound`. */
+  color: Color.default('yellow'),
+  at: Moment.default(0),
+  until: Moment.default(1),
+});
+export type Words = z.infer<typeof Words>;
+
+export const EFFECTS = {
+  /** Over the whole picture. */
+  screen: ['rain', 'dust', 'smoke', 'sparks', 'embers', 'wind', 'mist', 'sunbeams', 'leaves', 'sunset', 'night', 'alarm', 'tension', 'danger', 'memory', 'cold-memory', 'speed-lines', 'focus-lines', 'flash', 'negative', 'shake', 'darken'],
+  /** At (x, y) of the place. */
+  spot: ['impact', 'slash', 'cross-slash', 'claw', 'shockwave', 'debris', 'lightning', 'lamp', 'spotlight'],
+  /** On the thing called `on`. */
+  thing: ['aura', 'trail', 'silhouette', 'shock', 'question', 'anger', 'sweat', 'idea', 'silence'],
+} as const;
+
+const Effect = z.object({
+  name: z.enum([...EFFECTS.screen, ...EFFECTS.spot, ...EFFECTS.thing]),
+  at: Moment.default(0),
+  until: Moment.default(1),
+  x: Spot.default(640),
+  y: Spot.default(360),
+  angle: Tilt.default(-22),
+  size: Size.default(300),
+  on: ThingName.nullable().default(null),
+  color: Color.default('white'),
+  strength: z.number().min(0).max(2).default(1),
+});
+export type Effect = z.infer<typeof Effect>;
+
+const Sound = z.object({ name: Text, at: Moment.default(0), volume: z.number().min(0).max(2).default(1) });
+
+/** One unbroken view, as a director writes it. */
+export const CutDraft = z.object({
+  id: CutId,
+  /** How much of its beat it takes, next to the other cuts of that beat. */
+  share: z.number().positive().max(100),
+  place: NeedId,
+  placePicture: Text,
+  camera: z.object({
+    from: Look,
+    /** Null: the camera stands still. */
+    to: Look.nullable().default(null),
+    how: z.enum(['steady', 'ease', 'rush']).default('ease'),
+  }),
+  /** How it follows the cut before it. */
+  enter: z.enum(['cut', 'dissolve', 'black', 'white', 'wipe-left', 'wipe-right']).default('cut'),
+  /** From the back to the front: a later thing covers an earlier one. */
+  things: z.array(Thing).max(24),
+  /** Parts of the place that stand before a thing, as a counter before a shopkeeper. They cover `over` and all things further back. */
+  covers: z.array(z.object({ over: ThingName, points: z.array(z.tuple([Spot, Spot])).min(3).max(24) })).max(4).default([]),
+  words: z.array(Words).max(6).default([]),
+  effects: z.array(Effect).max(10).default([]),
+  /** Whether the words being read run along the bottom. */
+  caption: z.boolean().default(true),
+  sounds: z.array(Sound).max(8).default([]),
+});
+export type CutDraft = z.infer<typeof CutDraft>;
+
+const Music = z.object({
+  name: Text,
+  from: CutId,
+  /** Its last cut. Null: to the end of the scene. */
+  until: CutId.nullable().default(null),
+  volume: z.number().min(0).max(2).default(1),
+});
+/** Music and sounds of a place, under everything else. */
+export const MusicDraft = z.array(Music).max(6);
+export type MusicDraft = z.infer<typeof MusicDraft>;
+
+export const Cut = CutDraft.omit({ share: true, sounds: true }).extend({
+  beat: BeatId,
+  frames: z.number().int().positive(),
+  sounds: z.array(Sound.extend({ file: FileName })),
+});
+export type Cut = z.infer<typeof Cut>;
+
+/** How one scene is staged, cut by cut. */
+export const ScenePlan = contract('ScenePlan', 1, z.object({ scene: SceneId, cuts: z.array(Cut).min(1), music: z.array(Music.extend({ file: FileName })) }));
+export type ScenePlan = Of<typeof ScenePlan>;
+
+/** Three moments of every cut, as a viewer sees them. */
+export const FrameSet = contract(
+  'FrameSet',
+  1,
+  z.object({ scene: SceneId, cuts: z.array(z.object({ cut: CutId, beat: BeatId, seconds: z.number().positive(), first: FileName, middle: FileName, last: FileName })).min(1) }),
+);
+export type FrameSet = Of<typeof FrameSet>;
+
+const Standing = Thing.pick({ name: true, what: true, picture: true, face: true, x: true, y: true, size: true, mirror: true, tilt: true, on: true });
+/** What stands where when a scene ends, for every place seen so far. The next scene starts from here. */
+export const SceneState = contract('SceneState', 1, z.object({ places: z.array(z.object({ place: NeedId, scene: SceneId, things: z.array(Standing) })) }));
+export type SceneState = Of<typeof SceneState>;

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { contract, defineBlock, ModelThinker, OutOfBudget, Purse, Runner, Store, type Answer, type Ask, type Model, type Tool } from '#core';
+import { contract, defineBlock, ModelThinker, OutOfBudget, Purse, Runner, SentBack, Store, SUBMIT, type Answer, type Ask, type Model, type Tool } from '#core';
 
 const Word = contract('Word', 1, z.object({ text: z.string().min(1) }));
 const Rhyme = contract('Rhyme', 1, z.object({ word: z.string(), with: z.string(), looked: z.number() }));
@@ -125,4 +125,61 @@ test('a spoilt answer is asked once more; a broken call is written down at its h
   await assert.rejects(runner.run(rhyme, input), /đứt mạng/);
   assert.equal(purse.spent, 0.01);
   assert.deepEqual(store.events(runner.runId).map(e => [e.kind, e.data.usd]), [['asked', 0.01], ['failed', undefined]]);
+});
+
+const Line = contract('Line', 1, z.object({ words: z.array(z.string()).min(1) }));
+/** Puts words in a row, one at a time. */
+const row = defineBlock({
+  id: 'word.row',
+  version: 1,
+  kind: 'agent',
+  executors: ['api', 'ide'],
+  input: { word: Word },
+  output: { line: Line },
+  tools: ['words.look_up'],
+  budget: { calls: 3, usd: 0.1, minutes: 1 },
+  role: 'Xếp từ.',
+  draft: z.object({ words: z.array(z.string()).min(1, 'chưa có từ nào') }),
+  brief: ({ word }) => [{ text: word.text }],
+  bench(_, desk, earlier) {
+    const words = [...(earlier?.words ?? [])];
+    const put: Tool = {
+      name: 'row.put', version: 1, offer: { about: 'Thêm một từ', input: z.object({ word: z.string() }) },
+      async call({ word }: { word: string }) {
+        const known = await desk.tool<{ text: string }[]>('words.look_up', { ending: word.slice(-2) });
+        words.push(word);
+        return [{ text: `${words.join(' ')} (${known[0]!.text})` }];
+      },
+    };
+    const stop: Tool = { name: 'row.refuse', version: 1, offer: { about: 'Trả lại từ đã cho', input: z.object({}) }, call: async () => Promise.reject(new SentBack('word', [{ by: 'director', about: null, text: 'từ khó' }])) };
+    return { tools: [put, stop], draft: () => ({ words: [...words] }) };
+  },
+  check: (_, { words }) => (words.includes('sai') ? ['có từ sai'] : []),
+  finish: (_, draft) => ({ line: draft }),
+});
+const puts = (...words: string[]): Partial<Answer> => ({ kind: 'calls', calls: words.map((word, i) => ({ id: `p${i}`, name: 'row.put', input: { word } })) });
+
+test('work on a bench is built up in the order asked for, and sent-back work goes on from there', async () => {
+  const { model, asked } = scripted([call(SUBMIT, {}), puts('mây', 'cây', 'bay'), call(SUBMIT, {})]), { runner } = setup(model);
+  const { outputs, draft } = await runner.run(row, input);
+  assert.deepEqual(outputs.line.words, ['mây', 'cây', 'bay']);
+  assert.match(JSON.stringify(asked[1]!.turns), /chưa có từ nào/);
+  assert.match(JSON.stringify(asked[2]!.turns), /mây cây bay \(không có\)/);
+  const second = scripted([puts('may'), call(SUBMIT, {})]);
+  const again = await setup(second.model).runner.run(row, input, { notes: [{ by: 'user', about: null, text: 'thêm một từ' }], draft });
+  assert.deepEqual(again.outputs.line.words, ['mây', 'cây', 'bay', 'may']);
+  assert.match(JSON.stringify(second.asked[0]!.turns), /thêm một từ.*nằm sẵn trên bàn/);
+});
+
+test('when calls, money or time run out, what lies on the bench is handed in, if it is good enough', async () => {
+  const run = (steps: Step[], usd?: number) => setup(scripted(steps).model, { usd }).runner.run(row, input).then(r => r.outputs.line.words.join(' '));
+  assert.equal(await run([puts('mây'), puts('cây'), puts('bay')]), 'mây cây bay');
+  assert.equal(await run([puts('mây'), puts('cây')], 0.02), 'mây cây');
+  await assert.rejects(run([puts('mây'), puts('sai'), puts('bay')]), OutOfBudget);
+  await assert.rejects(run([{}, {}, {}]), OutOfBudget, 'bàn trống thì không có gì để nộp');
+});
+
+test('a thinker may end its job by sending earlier work back', async () => {
+  const { runner } = setup(scripted([puts('mây'), call('row.refuse', {})]).model);
+  await assert.rejects(runner.run(row, input), (e: unknown) => e instanceof SentBack && e.to === 'word');
 });

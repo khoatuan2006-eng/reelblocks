@@ -1,5 +1,6 @@
-import type { AgentJob, Offer, Thinker } from './agent.ts';
+import { SUBMIT, type AgentJob, type Offer, type Thinker } from './agent.ts';
 import type { Part } from './block.ts';
+import { SentBack } from './gate.ts';
 import { OutOfBudget, Purse } from './purse.ts';
 
 /** One step of a talk. Steps are only ever added: models refuse a talk whose past was edited. */
@@ -63,6 +64,18 @@ export class ModelThinker implements Thinker {
   }
 
   async think(job: AgentJob, help: Parameters<Thinker['think']>[1]): Promise<void> {
+    try {
+      await this.#talk(job, help);
+    } catch (error) {
+      if (error instanceof SentBack || job.done || !job.kept) throw error;
+      // Out of calls, money or time. What lies on the bench was paid for, and it may already be good enough.
+      const { failed, parts } = await job.use(SUBMIT, {});
+      help.log({ model: this.id, kind: 'handed in as it lay', failed, why: messageOf(error), parts });
+      if (failed) throw error;
+    }
+  }
+
+  async #talk(job: AgentJob, help: Parameters<Thinker['think']>[1]): Promise<void> {
     const { calls, usd, minutes } = job.block.budget;
     const purse = new Purse(`một việc ${job.block.id}`, usd, this.#purse), signal = AbortSignal.timeout(minutes * 60_000);
     const turns: Turn[] = [{ from: 'user', parts: job.opening }];
@@ -80,7 +93,9 @@ export class ModelThinker implements Thinker {
         turns.push({ from: 'user', parts: [{ text: `Bài chưa được nộp. Hãy gọi công cụ submit. Còn ${left} lượt trả lời.` }] });
         continue;
       }
-      const replies = await Promise.all(answer.calls.map(async c => ({ call: c.id, ...(await job.use(c.name, c.input)) })));
+      // In the order they were asked for: a later one may build on an earlier one.
+      const replies: { call: string; parts: Part[]; failed: boolean }[] = [];
+      for (const c of answer.calls) replies.push({ call: c.id, ...(await job.use(c.name, c.input)) });
       if (job.done) return;
       turns.push({ from: 'tools', replies: replies.map((r, i) => (i < replies.length - 1 ? r : { ...r, parts: [...r.parts, { text: `(Còn ${left} lượt trả lời.)` }] })) });
       if (signal.aborted) throw Error(`quá ${minutes} phút`);
@@ -103,8 +118,10 @@ export class ModelThinker implements Thinker {
       // A talk cut off half way may still be charged, so the worst case is written down.
       const usd = error instanceof Unbilled ? 0 : plan.usd;
       settle(usd);
-      log({ model: this.id, kind: 'lost', usd, error: error instanceof Error ? error.message : String(error), ms: Date.now() - started });
+      log({ model: this.id, kind: 'lost', usd, error: messageOf(error), ms: Date.now() - started });
       throw error;
     }
   }
 }
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));

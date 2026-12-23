@@ -109,3 +109,19 @@ test('config names a model and a price for every agent block', () => {
   for (const block of Object.keys(config.blocks)) assert.match(modelFor(block).id, /^claude-/);
   assert.throws(() => modelFor('no.such'), /chưa gán model/);
 });
+
+test('a big form is sent without strict checking, and only then', async () => {
+  next = { stop: 'end_turn', content: [], usage: { input_tokens: 1, output_tokens: 1 } };
+  const input = z.object({ id: z.string(), size: z.number().min(1).default(3) });
+  await claude('scene.direct').answer({ ...ask, offers: [{ name: 'plan.put_cut', about: 'Ghi', input, loose: true }, ask.offers[1]!] }, 5000, never);
+  const [big, small] = got.tools;
+  assert.deepEqual([big.strict, small.strict], [undefined, true]);
+  assert.deepEqual([big.input_schema.required, big.input_schema.properties.size.minimum], [['id'], 1], 'phần có mặc định thì không bắt buộc');
+});
+
+test('a picture is counted by its size', async () => {
+  const jpeg = (w: number, h: number) => files.put(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3, 0, 0, 0, 0]), 'jpg');
+  const cost = (w: number, h: number) => claude('scene.review').afford({ ...ask, turns: [{ from: 'user', parts: [{ picture: jpeg(w, h) }] }] }, 9)!.usd;
+  assert.equal(Math.round(((cost(1280, 720) - cost(28, 28)) / 2.5) * 1e6), 46 * 26 - 1);
+  assert.equal(cost(4000, 4000), cost(8000, 8000), 'ảnh lớn được thu lại');
+});

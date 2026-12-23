@@ -74,6 +74,11 @@ export class Runner {
     }
   }
 
+  /** Uses a tool outside any block, for a command or an exam. */
+  tool<T>(name: string, input: unknown): Promise<T> {
+    return this.#contextFor('Lệnh', [this.#toolOf('Lệnh', name)]).tool<T>(name, input);
+  }
+
   /** Gates that need the user now. */
   get waiting(): Pending[] {
     return [...this.#gates.values()].map(g => g.pending).filter(p => !this.#store.decision(p.key));
