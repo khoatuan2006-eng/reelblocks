@@ -1,0 +1,26 @@
+{
+  "name": "reelblocks",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "imports": {
+    "#core": "./packages/core/index.ts",
+    "#contracts": "./packages/contracts/index.ts",
+    "#assets": "./packages/assets/index.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --disable-warning=ExperimentalWarning --test \"tests/*.test.ts\"",
+    "exam": "node --disable-warning=ExperimentalWarning apps/cli/exam.ts",
+    "library": "node --disable-warning=ExperimentalWarning apps/cli/library.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  }
+}

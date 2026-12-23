@@ -1,6 +1,6 @@
 # Bản vẽ dự án: xưởng phim truyện tranh động chạy bằng block
 
-Ngày lập: 2026-12-23. File này dành cho **repo mới**. Hãy chép nó vào gốc repo mới dưới tên `BLUEPRINT.md`.
+Ngày lập: 2026-12-23. Đây là bản vẽ của repo này. Tiến độ từng mốc được đánh dấu ở mục 16.
 
 Repo cũ (`D:\Doyin`, nhánh `codex/module-boundaries`, commit `ae74002`) chỉ còn để đối chiếu và lấy lại một số phần đã chạy tốt. Trong tài liệu này, đường dẫn có tiền tố `cũ:` là file trong repo cũ.
 
@@ -79,7 +79,7 @@ flowchart TB
 ### 3.1 Bố cục thư mục **[đề xuất]**
 
 ```
-<repo-mới>/
+reelblocks/
   BLUEPRINT.md
   AGENTS.md                 ngắn, xem mục 14
   packages/
@@ -101,6 +101,7 @@ flowchart TB
   flows/
     film.flow.json
   apps/
+    cli/                    lệnh chạy trên máy: lập chỉ mục kho, đề thi
     server/                 HTTP trên 127.0.0.1
     ui/                     React
     mcp/                    bốn công cụ cho IDE
@@ -114,9 +115,9 @@ flowchart TB
 - Block không import block khác. Chúng chỉ gặp nhau qua `contracts`.
 - Block không mở SQLite, không đọc đường dẫn ổ đĩa, không gọi model trực tiếp. Nó dùng công cụ mà bộ chạy đưa vào.
 - `engine` không biết gì về LLM.
-- Không dùng junction hoặc symlink giữa các thư mục code.
+- Không dùng junction hoặc symlink giữa các thư mục code. Các package gọi nhau bằng tên `#core`, `#contracts`, `#assets`, khai trong `imports` của `package.json`.
 
-Viết một test quét import để giữ các luật này ngay từ ngày đầu.
+`tests/boundaries.test.ts` quét import để giữ các luật này. Block được import **kiểu** trả về của công cụ, không được import code của nó.
 
 ### 3.3 Công nghệ
 
@@ -217,16 +218,15 @@ Mọi đầu ra là một bản ghi không sửa được:
 
 ```json
 {
-  "id": "sha256 của nội dung",
+  "id": "sha256 của kiểu và nội dung",
   "type": "CastingLock@1",
-  "block": "casting.join@1",
-  "inputs": ["mã các kết quả đầu vào"],
-  "run": "mã lượt chạy",
   "data": {}
 }
 ```
 
-- **Khóa dùng lại** gồm: block, phiên bản, cấu hình, prompt, model, phiên bản kho kiến thức và mã đầu vào. Trùng khóa thì không chạy lại.
+Bảng `jobs` ghi block nào, ở lượt chạy nào, đã biến những kết quả nào thành kết quả nào. Tách ra như vậy thì hai lượt cho cùng nội dung sẽ dùng chung một bản ghi.
+
+- **Khóa dùng lại** gồm: block, phiên bản, phiên bản từng công cụ, cấu hình, prompt, model, phiên bản kho kiến thức và mã đầu vào. Trùng khóa thì không chạy lại.
 - **Đổi một thứ chỉ làm cũ phần phụ thuộc vào nó.** Đổi diễn viên của Minh thì chỉ các cảnh có Minh phải dựng lại. Điều này đúng nhờ `scene.pack` (mục 8.1): nó cắt riêng phần của từng cảnh. Gói của cảnh không có Minh giữ nguyên mã băm, nên phía sau không chạy lại.
 - **Sổ sự kiện chỉ ghi thêm:** ai làm, model nào, token, tiền, thời gian, lỗi.
 
@@ -308,9 +308,10 @@ Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
 | `StorySource@1` | Nguyên văn truyện, mã băm | `chNN-source.txt` |
 | `StoryFacts@1` | `needs` (danh sách `AssetNeed`), `scenes` gồm các beat và điều phải thấy | Mở rộng từ `story-beats.json` |
 | `AssetNeed@1` | Một thứ truyện cần có hình: vai, nơi chốn hoặc đạo cụ | Mới |
-| `AssetIndex@1` | Một PSD: cây lớp, loại, dáng, mặt, từng món, nguồn mặt | `psd-archive.sqlite` |
+| `LibraryFile@1` | Một file PSD đang có trong kho: mã, tên, dung lượng, ngày sửa | `psd-archive.sqlite` |
+| `AssetIndex@1` | Một PSD qua các lớp của nó: dạng file, dáng, mặt, từng món, nguồn mặt. Hoặc lý do file hỏng | `psd-archive.sqlite` |
 | `AssetSheet@1` | Ảnh xem thử của một PSD và chú thích ô nào là gì | Mới |
-| `AssetCard@1` | Mô tả từ ảnh, dáng, mặt, nguồn mặt, phong cách | Mới |
+| `AssetCard@1` | Mô tả từ ảnh, loại (nhân vật, nền, đạo cụ, hiệu ứng), dáng, mặt, nguồn mặt, phong cách | Mới |
 | `CastChoice@1` | Kết quả cho một `AssetNeed`: tài nguyên được chọn hoặc `none`, lý do, ứng viên bị loại | Mới |
 | `CastingLock@1` | Toàn bộ vai, nơi chốn, đạo cụ, và danh sách chỗ còn thiếu | `casting-lock.json` |
 | `TimingLock@1` | Giọng, file âm thanh, độ dài từng beat của một cảnh | `timing-lock.json` |
@@ -361,7 +362,7 @@ Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
 }
 ```
 
-`faceSource` nhận một trong bốn giá trị: `own` (PSD có nhóm mặt riêng), `shared` (PSD chỉ có một mặt mẫu, dùng thêm bộ mặt chung), `baked` (mặt vẽ liền vào dáng), `none`. Loại `shared` lưu thêm `faceAnchor`: vị trí và bề rộng của mặt mẫu. Mục 9.1 giải thích vì sao cần trường này.
+`faceSource` nhận một trong bốn giá trị: `own` (PSD có nhóm mặt riêng), `shared` (PSD chỉ có một mặt mẫu, dùng thêm bộ mặt chung), `baked` (mặt vẽ liền vào dáng), `none`. Hai giá trị đầu do `asset.index` đọc từ lớp. File không có lớp mặt thì chỉ mục ghi `unseen`, và `asset.describe` nhìn hình để chọn `baked` hoặc `none`. Loại `shared` lưu thêm `faceAnchor`: vị trí và bề rộng của mặt mẫu. Mục 9.1 giải thích vì sao cần trường này.
 
 Với đạo cụ, bối cảnh và hiệu ứng, **mỗi món trong PSD có một thẻ riêng**, kèm `itemId`. Một PSD đạo cụ thường gộp nhiều món không liên quan nhau.
 
@@ -440,7 +441,7 @@ Cách làm việc, điều kiện chặn và ngân sách của từng block nằ
 
 | Block | Loại | Vào → Ra |
 |---|---|---|
-| `asset.index` | code | thư mục kho → `AssetIndex` cho mỗi PSD |
+| `asset.index` | code | một `LibraryFile` → `AssetIndex` |
 | `asset.sheet` | code | `AssetIndex` → `AssetSheet`, nhân vật phải **đã ghép mặt** |
 | `asset.describe` | agent | `AssetIndex`, `AssetSheet` → các `AssetCard` |
 
@@ -504,9 +505,9 @@ Bộ chạy từ chối flow ngay khi nạp, trước khi tốn tiền, nếu: �
 
 Áp dụng cho cả vai, nơi chốn và đạo cụ. Quy trình của agent: đọc nhu cầu và câu trích → tự nghĩ từ khóa, gồm cả tên tiếng Trung → tìm → **xem ảnh** 6–12 ứng viên → chọn, ghi lý do và lý do loại từng ứng viên sát nút. Không có thứ đúng thì trả `none` kèm hai ứng viên gần nhất.
 
-**Bài học bắt buộc về ảnh xem thử.** Kho cũ có 3.251 nhân vật **[đo]**, và ảnh thu nhỏ của chúng không đáng tin về khuôn mặt:
+**Bài học bắt buộc về ảnh xem thử.** Kho có 2.463 nhân vật và 14 bộ mặt dùng chung **[đo]**, và ảnh thu nhỏ của chúng không đáng tin về khuôn mặt:
 
-- `列车长` trông trống mặt trên ảnh thu nhỏ, nhưng PSD có 117 lớp mặt. Ảnh chỉ thể hiện các lớp đang bật.
+- `列车长` trông trống mặt trên ảnh thu nhỏ, nhưng PSD có 122 lớp mặt, tất cả đang ẩn. Ảnh chỉ thể hiện các lớp đang bật.
 - `绿衣服路人`, nhân vật đã đóng vai Minh, bị ghi là 0 mặt. Thật ra lớp `表情_通用` của nó chứa **một mặt mẫu**, nhưng bộ lập chỉ mục cũ chỉ đọc mặt nằm trong nhóm nên bỏ sót. Có 24 PSD bị ghi 0 mặt dù có lớp này **[đo]**.
 - Kho có sẵn bộ mặt dùng chung: `男女通用表情` (97 mặt) và các bộ `Q版表情` theo màu mắt. Dán thẳng thì mặt rơi xuống ngực vì hai PSD khác cỡ canvas. Canh tâm và bề rộng theo mặt mẫu thì mặt vào đúng đầu **[đã thử trên 1 nhân vật, 2 dáng]**.
 
@@ -518,7 +519,7 @@ Vì vậy:
 
 **Bài học về đạo cụ: tên không đủ để tìm.**
 
-- 195 PSD đạo cụ chứa khoảng 880 món, trong đó 849 món chỉ có tên máy đặt như `元件 90001` **[đo]**. Muốn tìm được thì mỗi món phải có thẻ do model nhìn mà viết.
+- 299 PSD chứa nhiều món rời, tổng cộng 2.313 món, trong đó 1.952 món chỉ có tên máy đặt như `元件 90001` **[đo]**. Muốn tìm được thì mỗi món phải có thẻ do model nhìn mà viết.
 - Ở EP09 S03, bộ tìm cũ khớp chữ `刀` với `刀气` (luồng đao khí) rồi ghi nhu cầu "đao / kiếm" là có trong thư viện. Khóa casting của tập không có Samehada, cảnh vẫn được dựng, và Kisame ra đòn tay không **[đo]**.
 - Tìm theo tên file và tên lớp trong cả kho cũng không thấy Samehada **[đo]**. Nó có thể nằm trong số món không tên, hoặc kho không có. Phải viết thẻ xong mới biết chắc.
 
@@ -586,7 +587,7 @@ Vài sở thích đã chốt ở repo cũ cần có trong tiêu chí từ đầu
 
 | Kho | Chứa | Nguồn ban đầu |
 |---|---|---|
-| `assets` | `AssetCard` | 7.696 PSD: 4.044 nền, 3.251 nhân vật, 195 đạo cụ, 109 hiệu ứng, 97 chưa phân loại **[đo]**. Tách theo từng món thì thành khoảng 9.000 thẻ **[ước]** |
+| `assets` | `AssetCard` | 7.696 PSD: 2.477 file nhân vật hoặc bộ mặt, 3.252 tranh nền, 1.571 file một món, 299 file nhiều món, 97 file hỏng **[đo]**. Tách theo từng món thì thành khoảng 9.600 thẻ **[ước]** |
 | `series` | Nhân vật đã chốt, trang phục, quan hệ, việc đã xảy ra, bố trí bối cảnh | `series-bible.json`, `series-casting.json` |
 | `craft` | Góp ý nguyên văn của bạn, ví dụ tốt và xấu kèm ảnh, sổ tay phong cách | `feedback.json` (55 mục), `STYLE-HANDBOOK.md` |
 
@@ -621,7 +622,7 @@ Tôi đã copy riêng compiler và renderer sang một thư mục trống rồi 
 | Renderer | `cũ:studio/src/canvas-renderer/`, `cũ:studio/src/composition/` | Chưa vẽ được hiệu ứng `lottieFx`: thay hoặc bỏ |
 | Giọng đọc | `cũ:studio/src/providers/tts-providers.service.mjs` và hai file `.py` cạnh nó, `cũ:studio/src/audio/narration-cache.mjs` | Tách khỏi compiler |
 | Âm thanh hiệu ứng | `cũ:studio/src/audio-presets.mjs` | Đang gắn với `audio-library` và `motion_intro/public` |
-| Đọc PSD | `cũ:assets/src/psd-archive.mjs`, `cũ:story_workflow_ui/visual-editor/scripts/extract-one-psd.py`, `cũ:story_workflow_ui/visual-editor/scripts/psd-layer-index.py` | Đọc sót mặt mẫu `表情_通用`; ảnh xem thử chưa ghép mặt |
+| Đọc PSD (đã mang sang phần đọc lớp) | `cũ:assets/src/psd-archive.mjs`, `cũ:story_workflow_ui/visual-editor/scripts/extract-one-psd.py`, `cũ:story_workflow_ui/visual-editor/scripts/psd-layer-index.py` | Đọc sót mặt mẫu `表情_通用`; ảnh xem thử chưa ghép mặt |
 | Kiểm tra nguyên văn, tách đoạn văn | `cũ:agent/src/pipeline/stage1-beats.mjs` | Chỉ lấy `splitParagraphs`, `extractDialogue` và `verifyStoryBeats`. Bỏ phần đoán người nói bằng regex |
 | Thời lượng beat | `cũ:agent/src/pipeline/stage3-timing.mjs` | Đổi file khóa thành kết quả trong kho. Bỏ hai bảng regex đoán tiếng động và âm thanh nền |
 | Ngân sách | `cũ:agent/src/agent-runtime/budget.mjs` | Tách trần theo cảnh |
@@ -673,7 +674,8 @@ Việc phải làm khi mang engine sang:
 | `story.facts` | Truyện `kim-dung` | "Kim Dung" là tác giả. Có vai Độc Cô Cầu Bại |
 | `story.facts` | Truyện `tayduky` | Tôn Ngộ Không, Đường Tăng, Trư Bát Giới. "Ngộ Không" là cùng một người |
 | `story.facts` | `smoke-api-demo` | Minh, Lan. Phải thấy: bút rơi, phong thư dán sáp đỏ |
-| `asset.index` | 24 PSD có lớp `表情_通用` | Tất cả phải ra `faceSource: shared` và có điểm neo |
+| `asset.index` | 24 PSD có lớp `表情_通用` | Tất cả phải ra `faceSource: shared`, điểm neo đúng chỗ mặt (đã soi bằng mắt đủ 24 file) |
+| `asset.index` | 16 file khó: nhóm mặt nằm trong nhóm dáng, dáng để rời, bộ mặt dùng chung, tranh nền vẽ nhiều lớp, file nhiều món… | Đúng dạng file, số dáng, số lớp mặt, số món |
 | `asset.describe` | `绿衣服路人` | Thẻ phải nói rõ đây là thân hình nộm xám, cổ máy |
 | `asset.describe` | Món "một phong thư" trong `psd_ce434a6d55bca4559a37` | Có thẻ riêng cho đúng món đó, tìm "phong thư" phải ra |
 | `asset.cast` | Tôn Ngộ Không | Đạt: `psd_0d8580d685549e4d99ee` (大圣) hoặc `psd_4885696c16cc6390e0cd` (齐天大圣). Sai: `列车长` |
@@ -737,13 +739,14 @@ Mỗi mốc có điều kiện xong. Chưa đạt thì chưa sang mốc sau.
 
 **Mốc 0: nền**
 - [ ] Repo cũ: commit phần đang dở, gắn tag để làm mốc đối chiếu.
-- [ ] Tạo repo mới, chép file này, dựng khung thư mục, test phụ thuộc.
-- [ ] Mang engine sang theo mục 12.2.
+- [x] Tạo repo mới, chép file này, dựng khung thư mục, test phụ thuộc.
+- [ ] Mang engine sang theo mục 12.2. Phần đọc lớp PSD đã xong. Phần dựng cảnh làm sau được, vì mốc 1 chưa cần tới.
 - **Xong khi:** một lệnh dựng được EP09 S01–S04 ra ảnh, khớp ảnh mẫu, không cần Studio.
 
 **Mốc 1: bộ chạy và chọn tài nguyên.** Làm theo thứ tự dưới đây, mỗi bước dùng kết quả của bước trước.
-- [ ] `core`: việc, kho kết quả, ngân sách, chạy song song phần `network`, trả lại việc, kiểm tra flow khi nạp.
-- [ ] `asset.index` cho cả kho, rồi `asset.sheet` và `asset.describe` cho 100 nhân vật (gồm mọi nhân vật có trong đề thi) và toàn bộ đạo cụ.
+- [ ] `core`: việc, kho kết quả, dùng lại kết quả, giới hạn chạy song song (đã xong); ngân sách, trả lại việc, kiểm tra flow khi nạp (làm cùng block đầu tiên cần tới).
+- [x] `asset.index` cho cả kho.
+- [ ] `asset.sheet` và `asset.describe` cho 100 nhân vật (gồm mọi nhân vật có trong đề thi) và toàn bộ đạo cụ.
 - [ ] `story.facts` và `gate.approve`, kèm UI tối thiểu để xem và duyệt truyện.
 - [ ] `asset.cast`, `casting.join`, UI duyệt casting và chỗ còn thiếu.
 - [ ] Cửa MCP bốn công cụ.
@@ -785,7 +788,7 @@ Mỗi mốc có điều kiện xong. Chưa đạt thì chưa sang mốc sau.
 
 | Câu hỏi | Tôi đề xuất |
 |---|---|
-| Tên và chế độ của repo mới? | Riêng tư, vì có tài nguyên của bên thứ ba |
+| Chế độ của repo `reelblocks`? Hiện đang công khai | Riêng tư, vì có tài nguyên của bên thứ ba |
 | Có cần chỉnh keyframe bằng tay ngay trong hệ thống mới? | Chưa. Cần thì đẩy sang Studio cũ |
 | Có giữ hiệu ứng `lottieFx`? | Bỏ ở bản đầu, thay bằng hiệu ứng canvas có sẵn |
 | Truyện nào dùng cho cảnh đầu tiên ở mốc 3? | `smoke-api-demo` S01, vì ngắn và có lỗi đã biết để so |
@@ -797,15 +800,45 @@ Mỗi mốc có điều kiện xong. Chưa đạt thì chưa sang mốc sau.
 
 Khi viết một block, chép phiếu của nó thành phần mở đầu của `block.ts`. Số ngân sách là trần cho **một lượt chạy** và đều là **[đề xuất]**: chỉnh lại sau lần chạy thật đầu tiên. Trần của cảnh (mục 5.4) vẫn là trần cuối cùng, tính gộp mọi lượt.
 
-### 19.1 `asset.index` · code · mốc 1
+### 19.1 `asset.index` · code · mốc 1 · đã viết
 
-- **Nhận:** thư mục kho PSD khai trong `config/paths.local.json`.
-- **Trả:** một `AssetIndex` cho mỗi PSD.
-- **Các bước:** quét file → đọc cây lớp → phân loại → liệt kê dáng, mặt và từng món → xác định `faceSource`, đo điểm neo.
-- **Phân loại theo cấu trúc lớp, không theo tên file.** Đoán theo tên ra 6.313 nhân vật, xét cấu trúc thì chỉ có 3.251 **[đo]**.
-- **Chặn khi:** không chặn cả lượt. File hỏng thì ghi lỗi cho riêng file đó rồi đi tiếp.
-- **Máy:** `psd`. Không gọi model. Chỉ đọc lại PSD có dung lượng hoặc ngày sửa đã đổi.
-- **Từ repo cũ:** `cũ:assets/src/psd-archive.mjs`, `cũ:story_workflow_ui/visual-editor/scripts/psd-layer-index.py`.
+- **Nhận:** một `LibraryFile`. Công cụ `psd.read` đổi mã thành đường dẫn, block không thấy đường dẫn.
+- **Trả:** `AssetIndex`.
+- **Các bước:** đọc cây lớp → nhận nhóm dáng `动作…` và các nhóm mặt `…表情…`, `…瞳孔`, kể cả khi nhóm mặt nằm trong nhóm dáng → bỏ phông trơn → liệt kê từng món còn lại → xác định `faceSource`, đo điểm neo.
+- **Dáng để sai chỗ vẫn phải nhận ra.** Vài file, trong đó có `卡卡西` và `大筒木舍人`, để dáng rời hoặc đặt tên nhóm khác. File có nhóm mặt, hoặc có lớp `站立`, mà không có nhóm dáng thì phần còn lại là dáng.
+- **Chỉ nói điều mà cấu trúc lớp chứng minh được.** Block ghi *dạng file*, không đoán đó là đạo cụ hay hiệu ứng, và không dùng tên file. Loại do `asset.describe` nhìn hình mà ghi vào thẻ.
+
+| Dạng | Nghĩa |
+|---|---|
+| `character` | Có dáng hoặc có mặt. Chỉ có mặt mà không có dáng thì là bộ mặt dùng chung |
+| `scene` | Một bức tranh phủ kín khung, trong một lớp đặc hoặc vẽ thành nhiều lớp cùng rộng bằng khung |
+| `sheet` | Nhiều món rời |
+| `single` | Một món. Quái vật, thú và xe cộ chỉ có một hình đều nằm ở đây |
+| `merged` | Không còn lớp, chỉ có ảnh đã gộp |
+| `empty` | Không có gì dùng được |
+
+- **File hỏng là một kết quả,** kèm lý do, không phải lỗi của block. Lượt quét vẫn đi tiếp.
+- **Chặn khi:** mã trả về khác mã file; một lớp bị dùng cho hai vai trò; có điểm neo mà không phải mặt dùng chung, hoặc ngược lại.
+- **Máy:** `psd`. Không gọi model. Cây lớp được giữ trong `data/psd-trees.sqlite`, nên sửa cách phân loại không phải đọc lại 64 GB. Chỉ file đổi dung lượng hoặc ngày sửa mới bị đọc lại.
+- **Khung viền đỏ quanh mặt mẫu dày 3–4 điểm ảnh.** Code cũ chỉ xóa tới 3 nên giữ sót khung ở mặt lớn, làm sai điểm neo.
+- **Kết quả đo ngày 2026-12-23:** 7.696 file trong 14 phút, không việc nào lỗi. Chạy lại khi không có gì đổi mất 10 giây. Lập lại từ cây lớp đã lưu mất khoảng 45 giây.
+
+| Dạng | Số file | | Nguồn mặt | Số file |
+|---|---|---|---|---|
+| `character` | 2.477 | | `own` | 2.398 |
+| `scene` | 2.166 | | `shared` | 24 |
+| `merged` | 1.086 | | `unseen` | 55 |
+| `single` | 1.571 | | | |
+| `sheet` | 299 | | | |
+| hỏng | 97 | | | |
+
+- **97 file hỏng đều là tải dở:** 17 file rỗng, 80 file bị cụt. Tải lại là dùng được. `npm run library -- broken` liệt kê đủ tên.
+- **Chỉ mục cũ bỏ các lớp mặt trùng tên,** nên đếm thiếu mặt ở 2.124 nhân vật. 1.105 nhân vật có từ hai bộ mặt trở lên, mỗi mặt giờ mang tên bộ trong `set`.
+- **Đề thi xanh chưa đủ.** Năm lỗi phân loại lọt qua đề thi, chỉ lộ ra nhờ ba việc dưới đây. Sửa cách phân loại thì làm lại cả ba, rồi thêm ca vừa tìm được vào đề thi:
+  1. Soi bảng ảnh ngẫu nhiên của từng dạng.
+  2. So kết quả cả kho trước và sau khi sửa.
+  3. Cố ý phá từng luật, xem đề thi có bắt được không.
+- **Từ repo cũ:** cách nhận phông trơn và khung viền trong `cũ:assets/src/psd-archive.mjs`, `cũ:story_workflow_ui/visual-editor/scripts/extract-one-psd.py`. Bỏ phần đoán loại theo tên.
 
 ### 19.2 `asset.sheet` · code · mốc 1
 
@@ -824,7 +857,8 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Nhận:** `AssetIndex` và `AssetSheet` của một PSD.
 - **Trả:** một `AssetCard` cho mỗi nhân vật, hoặc mỗi món nếu PSD gộp nhiều món.
 - **Các bước:** nhìn ảnh → tả ngoại hình, trang phục, thời đại, phong cách vẽ → ghi các tên gọi có thể dùng để tìm, cả tiếng Việt lẫn tiếng Trung.
-- **Model không được tự khai số liệu.** Số dáng, số mặt, `faceSource` do code chép từ chỉ mục. `knownAs` chỉ ghi khi tên file hoặc hình cho thấy rõ là ai.
+- **Model ghi loại** (nhân vật, nền, đạo cụ, hiệu ứng) và, với file `unseen`, cho biết mặt đã vẽ liền hay không có mặt.
+- **Model không được tự khai số liệu.** Số dáng, số mặt, nguồn mặt `own` và `shared` do code chép từ chỉ mục. `knownAs` chỉ ghi khi tên file hoặc hình cho thấy rõ là ai.
 - **Chặn khi:** số thẻ khác số món, thiếu `looks`, trỏ tới ô không có trong ảnh.
 - **Máy và ngân sách:** `network`. 2 lần gọi, 0,01 USD, 1 phút.
 - **Từ repo cũ:** không có. Đây là phần kho cũ thiếu.

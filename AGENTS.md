@@ -1,0 +1,48 @@
+# Luật làm việc trong repo này
+
+Bản vẽ là [BLUEPRINT.md](BLUEPRINT.md). Mỗi block có một phiếu ở mục 19.
+
+1. Đọc phần liên quan của bản vẽ trước khi sửa. Lệch bản vẽ thì sửa bản vẽ trong cùng thay đổi.
+2. Mỗi việc chỉ có một cách làm. Thêm cách mới thì xóa cách cũ trong cùng thay đổi.
+3. Không import chéo giữa các block. `tests/boundaries.test.ts` phải xanh.
+4. Không thêm phép kiểm thẩm mỹ vào code (mục 10).
+5. Sửa block thì đề thi của block đó phải đạt và ghi lại kết quả. Đổi cách block trả lời thì tăng `version` của nó.
+6. Không gọi model trả phí khi chưa được phép cho lượt đó.
+7. Agent không tự duyệt. Chỉ người dùng duyệt trên UI.
+8. Không copy code từ repo cũ ngoài danh sách ở mục 12.2.
+9. Kho PSD chỉ được đọc. Kết quả nằm trong `data/`, không commit.
+
+## Hai máy
+
+**Máy chính** có kho PSD, giữ phần chung và chấm đề thi. **Máy phụ** kiểm tra block đã viết, hoặc nhận một block riêng.
+
+1. Mỗi block có một máy phụ trách, làm trên một nhánh riêng tên `block/<tên block>`.
+2. Chỉ máy chính sửa `packages/core`, `packages/contracts` và `BLUEPRINT.md`. Máy phụ cần đổi thì ghi yêu cầu trong pull request.
+3. Máy phụ chạy `npm run check` và `npm test`, rồi ghi rõ là chưa chạy đề thi. Máy chính chạy đề thi trước khi gộp vào `main`.
+4. Máy phụ tìm thấy lỗi thì ghi ca gây lỗi cụ thể: file nào, đang ra gì, đúng ra phải là gì.
+5. Code chỉ đi qua GitHub. Không dùng chung thư mục `data/` giữa hai máy.
+
+## Cài đặt
+
+Cần Git, Node từ 22.18 và Python 3.12.
+
+```
+git clone https://github.com/khoatuan2006-eng/reelblocks.git
+cd reelblocks
+npm ci
+python -m pip install -r requirements.txt
+npm run check
+npm test
+```
+
+Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.json` thành `config/paths.local.json` rồi sửa đường dẫn.
+
+## Lệnh
+
+| Lệnh | Việc |
+|---|---|
+| `npm run check` | Kiểm tra kiểu |
+| `npm test` | Test, không cần kho PSD |
+| `npm run exam -- <block>` | Đề thi của một block, ví dụ `asset.index`. Cần kho PSD |
+| `npm run library -- index` | Lập chỉ mục kho. File đã đọc thì bỏ qua |
+| `npm run library -- broken` | Liệt kê file PSD hỏng và lý do |

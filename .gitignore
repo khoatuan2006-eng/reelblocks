@@ -1,0 +1,6 @@
+node_modules/
+data/
+config/paths.local.json
+*.psd
+__pycache__/
+.venv/
