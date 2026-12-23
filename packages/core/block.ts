@@ -1,3 +1,4 @@
+import type { z } from 'zod';
 import type { Ports, Values } from './contract.ts';
 
 /** What a running block may touch: only the tools it declared. */
@@ -5,20 +6,52 @@ export interface BlockContext {
   tool<T = unknown>(name: string, input: unknown): Promise<T>;
 }
 
-/** A `code` block: same input, same output. `agent` and `human` kinds arrive with the first block that needs them. */
-export interface Block<I extends Ports = Ports, O extends Ports = Ports> {
+interface Common<I extends Ports, O extends Ports> {
   readonly id: string;
   readonly version: number;
-  readonly kind: 'code';
   readonly input: I;
   readonly output: O;
   readonly tools: readonly string[];
+}
+
+/** Same input, same output. */
+export interface CodeBlock<I extends Ports = Ports, O extends Ports = Ports> extends Common<I, O> {
+  readonly kind: 'code';
   run(input: Values<I>, context: BlockContext): Promise<Values<O>>;
   /** Objective problems only (BLUEPRINT 10). Any entry rejects the result. */
   check?(input: Values<I>, output: Values<O>): string[];
 }
 
-export function defineBlock<I extends Ports, O extends Ports>(block: Block<I, O>): Block<I, O> {
+/**
+ * Work that takes eyes or judgement. A thinker, a model over the API or an IDE, reads `role` and `brief`, may use the
+ * tools that carry an `offer`, and hands in a `draft`. Everything it must not claim by itself is made by `finish`.
+ */
+export interface AgentBlock<I extends Ports = Ports, O extends Ports = Ports, D = any> extends Common<I, O> {
+  readonly kind: 'agent';
+  /** Ceilings for one job. */
+  readonly budget: { readonly calls: number; readonly usd: number; readonly minutes: number };
+  /** Standing instructions, the same words for every job. */
+  readonly role: string;
+  readonly draft: z.ZodType<D>;
+  brief(input: Values<I>): Part[];
+  /** Objective problems only (BLUEPRINT 10). They go back to the thinker, which may hand in again. */
+  check(input: Values<I>, draft: D, desk: Desk): string[] | Promise<string[]>;
+  finish(input: Values<I>, draft: D, desk: Desk): Values<O> | Promise<Values<O>>;
+}
+
+export type Block<I extends Ports = Ports, O extends Ports = Ports> = CodeBlock<I, O> | AgentBlock<I, O>;
+
+/** What a thinker reads or looks at. `picture` is a name in `Files`. */
+export type Part = { text: string } | { picture: string };
+
+/** What happened so far in one agent job, for its `check` and `finish`. */
+export interface Desk extends BlockContext {
+  readonly calls: readonly { readonly tool: string; readonly input: any }[];
+}
+
+export function defineBlock<I extends Ports, O extends Ports>(block: CodeBlock<I, O>): CodeBlock<I, O>;
+export function defineBlock<I extends Ports, O extends Ports, D>(block: AgentBlock<I, O, D>): AgentBlock<I, O, D>;
+export function defineBlock(block: Block): Block {
   if (!/^[a-z]+\.[a-z]+$/.test(block.id)) throw Error(`Tên block không hợp lệ: ${block.id}`);
   if (!Number.isInteger(block.version) || block.version < 1) throw Error(`${block.id}: version phải là số nguyên từ 1`);
   return block;
@@ -31,11 +64,13 @@ export interface Question<I extends Ports, O extends Ports> {
   mistakes(output: Values<O>): string[];
 }
 
-/** A service handed to blocks. Bump `version` when its answers change, so results built on it are redone. */
+/** A service handed to blocks. Its `version` changes when its answers change, so results built on it are redone. */
 export interface Tool {
   readonly name: string;
-  readonly version: number;
+  readonly version: number | string;
   /** Machine resource held for the length of one call (BLUEPRINT 5.3). */
   readonly needs?: string;
+  /** Present when a thinker may call it too: what it is told, and what it may send. Such a tool answers with `Part[]`. */
+  readonly offer?: { readonly about: string; readonly input: z.ZodType };
   call(input: any): Promise<unknown>;
 }

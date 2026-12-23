@@ -15,6 +15,8 @@ export interface JobRecord {
   run: string;
   inputs: Record<string, string>;
   outputs: Record<string, string>;
+  /** What a thinker handed in, for an agent block. Work that is sent back goes on from it. */
+  draft?: unknown;
 }
 
 /**
@@ -36,6 +38,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, at TEXT NOT NULL, run TEXT NOT NULL,
         kind TEXT NOT NULL, block TEXT NOT NULL, data TEXT NOT NULL);
     `);
+    const columns = this.#db.prepare('PRAGMA table_info(jobs)').all().map(c => c.name);
+    if (!columns.includes('draft')) this.#db.exec('ALTER TABLE jobs ADD COLUMN draft TEXT');
   }
 
   close(): void {
@@ -59,8 +63,8 @@ export class Store {
     try {
       const ids = Object.fromEntries(Object.entries(outputs).map(([port, o]) => [port, this.putArtifact(o.type, o.data)]));
       this.#db
-        .prepare('INSERT OR REPLACE INTO jobs(key, block, run, inputs, outputs, finished) VALUES(?, ?, ?, ?, ?, ?)')
-        .run(job.key, job.block, job.run, canonical(job.inputs), canonical(ids), new Date().toISOString());
+        .prepare('INSERT OR REPLACE INTO jobs(key, block, run, inputs, outputs, finished, draft) VALUES(?, ?, ?, ?, ?, ?, ?)')
+        .run(job.key, job.block, job.run, canonical(job.inputs), canonical(ids), new Date().toISOString(), job.draft === undefined ? null : canonical(job.draft));
       this.#db.exec('COMMIT');
       return { ...job, outputs: ids };
     } catch (error) {
@@ -77,10 +81,11 @@ export class Store {
       run: String(row.run),
       inputs: JSON.parse(String(row.inputs)),
       outputs: JSON.parse(String(row.outputs)),
+      ...(row.draft !== null && { draft: JSON.parse(String(row.draft)) }),
     };
   }
 
-  log(run: string, kind: 'done' | 'reused' | 'failed', block: string, data: unknown): void {
+  log(run: string, kind: 'done' | 'reused' | 'failed' | 'asked', block: string, data: unknown): void {
     this.#db
       .prepare('INSERT INTO events(at, run, kind, block, data) VALUES(?, ?, ?, ?, ?)')
       .run(new Date().toISOString(), run, kind, block, canonical(data));

@@ -15,3 +15,7 @@ export type Of<C> = C extends Contract<infer T> ? T : never;
 
 export type Ports = Readonly<Record<string, Contract<any>>>;
 export type Values<P extends Ports> = { [K in keyof P]: Of<P[K]> };
+
+/** The first few things wrong with a value, each with its place. */
+export const problemsOf = (error: z.ZodError): string =>
+  error.issues.slice(0, 5).map(i => `${i.path.join('.') || '(gốc)'}: ${i.message}`).join('; ');

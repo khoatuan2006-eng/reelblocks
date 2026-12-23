@@ -8,7 +8,8 @@
   "imports": {
     "#core": "./packages/core/index.ts",
     "#contracts": "./packages/contracts/index.ts",
-    "#assets": "./packages/assets/index.ts"
+    "#assets": "./packages/assets/index.ts",
+    "#models": "./packages/models/index.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",

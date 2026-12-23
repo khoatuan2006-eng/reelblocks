@@ -14,6 +14,7 @@ const allowed: Record<string, RegExp> = {
   'packages/core': /^(node:|zod$)/,
   'packages/contracts': /^(zod|#core)$/,
   'packages/assets': /^(node:|#core$|#contracts$)/,
+  'packages/models': /^(node:|#core$|@anthropic-ai\/sdk)/,
   blocks: /^(zod|#core|#contracts)$/,
 };
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { Block, BlockContext, Tool } from './block.ts';
-import type { Ports, Values } from './contract.ts';
+import { AgentJob, type Redo, type Thinker } from './agent.ts';
+import type { AgentBlock, Block, BlockContext, Tool } from './block.ts';
+import { problemsOf, type Ports, type Values } from './contract.ts';
 import { hashOf } from './hash.ts';
 import { Limiter } from './limiter.ts';
 import type { Store } from './store.ts';
@@ -8,6 +9,8 @@ import type { Store } from './store.ts';
 export interface JobResult<O extends Ports> {
   outputs: Values<O>;
   reused: boolean;
+  /** What the thinker handed in, for an agent block. */
+  draft?: unknown;
 }
 
 export type EachResult<O extends Ports> = ({ ok: true } & JobResult<O>) | { ok: false; error: string };
@@ -18,9 +21,11 @@ export class Runner {
   #store: Store;
   #tools: Map<string, Tool>;
   #limiters: Map<string, Limiter>;
+  #thinkerFor?: (block: AgentBlock) => Thinker;
 
-  constructor(options: { store: Store; tools: Tool[]; limits: Record<string, number> }) {
+  constructor(options: { store: Store; tools: Tool[]; limits: Record<string, number>; thinkerFor?: (block: AgentBlock) => Thinker }) {
     this.#store = options.store;
+    this.#thinkerFor = options.thinkerFor;
     this.#tools = new Map(options.tools.map(t => [t.name, t]));
     this.#limiters = new Map(Object.entries(options.limits).map(([name, n]) => [name, new Limiter(n)]));
     for (const t of options.tools) {
@@ -28,34 +33,49 @@ export class Runner {
     }
   }
 
-  async run<I extends Ports, O extends Ports>(block: Block<I, O>, input: Values<I>): Promise<JobResult<O>> {
+  /** `redo` sends finished work of an agent block back with remarks. */
+  async run<I extends Ports, O extends Ports>(block: Block<I, O>, input: Values<I>, redo?: Redo): Promise<JobResult<O>> {
     const name = `${block.id}@${block.version}`, started = Date.now();
     try {
       const tools = block.tools.map(t => this.#toolOf(name, t));
-      const given = parsePorts(name, 'đầu vào', block.input, input);
+      const given = parsePorts(name, 'đầu vào', block.input, input) as Values<I>;
       const inputs = Object.fromEntries(
         Object.entries(block.input).map(([port, c]) => [port, this.#store.putArtifact(c.type, given[port])]),
       );
-      const key = hashOf({ block: name, inputs, tools: tools.map(t => `${t.name}@${t.version}`) });
+      const thinker = block.kind === 'agent' ? this.#thinker(block) : undefined;
+      if (redo && !thinker) throw Error(`${name} không phải block agent nên không nhận góp ý`);
+      const key = hashOf({
+        block: name,
+        inputs,
+        tools: tools.map(t => `${t.name}@${t.version}`),
+        ...(block.kind === 'agent' && { thinker: thinker!.id, role: block.role, redo }),
+      });
 
       const before = this.#store.findJob(key);
       if (before) {
         this.#store.log(this.runId, 'reused', name, { key });
         // Refuses a result saved before its contract or block changed shape without a new version number.
-        return { outputs: parsePorts(name, 'kết quả đã lưu', block.output, this.#load(before.outputs)) as Values<O>, reused: true };
+        return { outputs: parsePorts(name, 'kết quả đã lưu', block.output, this.#load(before.outputs)) as Values<O>, reused: true, draft: before.draft };
       }
 
-      const result = await block.run(given as Values<I>, this.#contextFor(name, tools));
+      const context = this.#contextFor(name, tools);
+      let result: Values<O>, draft: unknown;
+      if (block.kind === 'agent') {
+        const job = new AgentJob(block, given, context, tools, redo);
+        await thinker!.think(job, { hold: (resource, task) => this.#hold(resource, task), log: data => this.#store.log(this.runId, 'asked', name, { key, ...data }) });
+        if (!job.done) throw Error(`${name}: ${thinker!.id} dừng mà chưa nộp bài`);
+        ({ draft, outputs: result } = job.done);
+      } else result = await block.run(given, context);
       const outputs = parsePorts(name, 'đầu ra', block.output, result) as Values<O>;
-      const problems = block.check?.(given as Values<I>, outputs) ?? [];
+      const problems = block.kind === 'code' ? (block.check?.(given, outputs) ?? []) : [];
       if (problems.length) throw Error(`${name} bị từ chối: ${problems.join('; ')}`);
 
       this.#store.finishJob(
-        { key, block: name, run: this.runId, inputs },
+        { key, block: name, run: this.runId, inputs, draft },
         Object.fromEntries(Object.entries(block.output).map(([port, c]) => [port, { type: c.type, data: outputs[port] }])),
       );
       this.#store.log(this.runId, 'done', name, { key, ms: Date.now() - started });
-      return { outputs, reused: false };
+      return { outputs, reused: false, draft };
     } catch (error) {
       this.#store.log(this.runId, 'failed', name, { error: messageOf(error), ms: Date.now() - started });
       throw error;
@@ -97,9 +117,20 @@ export class Runner {
         const tool = tools.find(t => t.name === name);
         if (!tool) throw Error(`${block} gọi công cụ chưa khai báo: ${name}`);
         const call = () => tool.call(input) as Promise<T>;
-        return tool.needs ? this.#limiters.get(tool.needs)!.run(call) : call();
+        return tool.needs ? this.#hold(tool.needs, call) : call();
       },
     };
+  }
+
+  #thinker(block: AgentBlock<any, any>): Thinker {
+    if (!this.#thinkerFor) throw Error(`${block.id} cần model, nhưng lượt chạy này không có model nào`);
+    return this.#thinkerFor(block);
+  }
+
+  #hold<T>(resource: string, task: () => Promise<T>): Promise<T> {
+    const limiter = this.#limiters.get(resource);
+    if (!limiter) throw Error(`limits.json chưa khai "${resource}"`);
+    return limiter.run(task);
   }
 
   #load(ids: Record<string, string>): Record<string, unknown> {
@@ -119,10 +150,7 @@ function parsePorts(block: string, side: string, ports: Ports, values: Record<st
   return Object.fromEntries(
     Object.entries(ports).map(([port, c]) => {
       const parsed = c.schema.safeParse(values[port]);
-      if (!parsed.success) {
-        const why = parsed.error.issues.slice(0, 3).map(i => `${i.path.join('.') || '(gốc)'}: ${i.message}`).join('; ');
-        throw Error(`${block}: ${side} "${port}" không đúng kiểu ${c.type}: ${why}`);
-      }
+      if (!parsed.success) throw Error(`${block}: ${side} "${port}" không đúng kiểu ${c.type}: ${problemsOf(parsed.error)}`);
       return [port, parsed.data];
     }),
   );
