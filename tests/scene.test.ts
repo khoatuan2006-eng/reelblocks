@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { Runner, SentBack, Store, WorkDesk, type Part, type Tool } from '#core';
 import { CutDraft, type CastingLock, type FrameSet, type SceneBrief, type SceneState } from '#contracts';
 import { castSheetTool, framesDrawTool } from '#engine';
+import type { SoundInfo } from '#assets';
 import direct from '../blocks/scene.direct/block.ts';
 import { framed, notesOn, timed, wrongIn, wrongOverall } from '../blocks/scene.direct/rules.ts';
 import packBlock from '../blocks/scene.pack/block.ts';
@@ -11,7 +12,8 @@ import review from '../blocks/scene.review/block.ts';
 import { colorAt, cut, files, pack, role, room, scene, timing } from './helpers/stage.ts';
 
 const read = (id: string, more: object = {}): CutDraft => CutDraft.parse(cut(id, more));
-const wrong = (more: object, sounds: string[] = []) => wrongIn(read('b1.1', more), pack, sounds).join(' | ');
+const sounds: SoundInfo[] = [{ name: 'giấy', kind: 'hit', seconds: 1 }, { name: 'đêm', kind: 'music', seconds: 90 }];
+const wrong = (more: object) => wrongIn(read('b1.1', more), pack, sounds).join(' | ');
 const lan = cut('b1.1').things[0]!;
 
 test('frames of a beat are handed out by share, to the last one', () => {
@@ -31,8 +33,9 @@ test('objective problems of a cut are named, with what would do instead', () => 
   assert.match(wrong({ things: [{ ...lan, on: 'b' }, { ...lan, name: 'b', on: 'lan' }] }), /vòng tròn/);
   assert.match(wrong({ effects: [{ name: 'aura' }] }), /aura phải có "on"/);
   assert.match(wrong({ effects: [{ name: 'rain', on: 'lan' }] }), /rain không gắn vào vật/);
-  assert.match(wrong({ sounds: [{ name: 'mưa' }] }, ['gió']), /không có tiếng động "mưa"/);
-  assert.match(wrongOverall({ cuts: [read('b1.1')], music: [{ name: 'gió', from: 'b1.2', until: null, volume: 1 }] }, pack, ['gió']).join(), /b2 chưa có cut nào,nhạc "gió": không có cut b1.2/);
+  assert.match(wrong({ sounds: [{ name: 'mưa' }] }), /không có âm thanh "mưa"/);
+  assert.match(wrong({ sounds: [{ name: 'đêm' }] }), /đặt bằng plan.set_music/);
+  assert.match(wrongOverall({ cuts: [read('b1.1')], music: [{ name: 'giấy', from: 'b1.2', until: null, volume: 1 }] }, pack, sounds).join(), /b2 chưa có cut nào,"giấy" là tiếng động ngắn.*,nhạc "giấy": không có cut b1.2/);
 });
 
 test('a camera pointed past the edge of the place stops at the edge, and says so', () => {
@@ -57,12 +60,12 @@ test('what changed between cuts of one place is measured, not forbidden', () => 
 
 const fileOf = (name: string) => files.put(Buffer.from(name), 'mp3');
 function studio() {
-  const desk = new WorkDesk('thử'), sounds: Tool[] = [
-    { name: 'sounds.list', version: 1, call: async () => [{ name: 'giấy', kind: 'hit', seconds: 1 }, { name: 'đêm', kind: 'music', seconds: 90 }] },
+  const desk = new WorkDesk('thử'), shelf: Tool[] = [
+    { name: 'sounds.list', version: 1, call: async () => sounds },
     { name: 'sounds.take', version: 1, call: async ({ name }) => fileOf(name) },
   ];
   const tile: Tool = { name: 'pictures.tile', version: 1, call: async () => room.pictures[0]!.picture };
-  const runner = new Runner({ store: new Store(':memory:'), tools: [...sounds, tile, framesDrawTool(files), castSheetTool(files)], limits: { render: 1 }, thinkerFor: () => desk });
+  const runner = new Runner({ store: new Store(':memory:'), tools: [...shelf, tile, framesDrawTool(files), castSheetTool(files)], limits: { render: 1 }, thinkerFor: () => desk });
   const open = async <T>(running: Promise<T>) => {
     running.catch(() => {});
     await new Promise(r => setImmediate(r));

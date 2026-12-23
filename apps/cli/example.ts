@@ -1,20 +1,34 @@
 import { CutDraft, FPS, type CastingLock, type ExampleScene, type Taken, type TimingLock } from '#contracts';
-import { framesOf } from '../../blocks/scene.direct/bench.ts';
+import { framesOf, planOf } from '../../blocks/scene.direct/bench.ts';
 import scenePack from '../../blocks/scene.pack/block.ts';
+import sceneRender from '../../blocks/scene.render/block.ts';
 import example from '../../examples/bookshop.json' with { type: 'json' };
 import type { Services } from './services.ts';
 
-/** Builds the example scene. `voices` are recordings of its beats, in order; without them it is silent. */
+/** Builds the example scene. `voices` are recordings of its beats, in order; without them somebody hums. */
 export async function openExample({ runner, files }: Services, voices: (Uint8Array | undefined)[] = []): Promise<ExampleScene> {
   const { scene, music } = example as Pick<ExampleScene, 'scene' | 'music'>;
   const choices = await Promise.all(
     (example.cast as { need: CastingLock['choices'][number]['need']; card: string }[]).map(async ({ need, card }) => ({ need, asset: await runner.tool<Taken>('assets.cut', { card, faces: null }), why: 'chọn tay cho cảnh mẫu', passed: [] })),
   );
   const casting: CastingLock = { choices, gaps: [], remarks: [] };
-  const beats = example.beats.map((b, i) => ({ ...b, file: files.put(voices[i] ?? Buffer.from(`không có tiếng ${b.beat}`), 'mp3') }));
+  const beats = example.beats.map((b, i) => ({ ...b, file: voices[i] ? files.put(voices[i], 'mp3') : files.put(hum(b.sound / FPS), 'wav') }));
   const timing: TimingLock = { scene: scene.id, fps: FPS, voice: { id: 'none.example', speed: 1, pad: 0 }, beats, frames: beats.reduce((sum, b) => sum + b.frames, 0) };
   const { pack, brief } = (await runner.run(scenePack, { scene, casting, timing })).outputs;
   // A place has one picture, named by whoever described it.
   const cuts = example.cuts.map(c => CutDraft.parse({ ...c, placePicture: choices.find(x => x.need.id === c.place)!.asset.pictures[0]!.name }));
-  return { scene, casting, timing, pack, brief, cuts, music, show: cuts => framesOf(runner, cuts, pack) };
+  const plan = await planOf(runner, { cuts, music }, pack);
+  return { scene, casting, timing, pack, brief, cuts, music, plan, show: cuts => framesOf(runner, cuts, pack), film: async () => (await runner.run(sceneRender, { pack, plan })).outputs.video };
+}
+
+/** Something to hear for as long as a voice would speak: a WAV of a low note that swells with every syllable. */
+export function hum(seconds: number): Uint8Array {
+  const rate = 24000, count = Math.round(seconds * rate), wav = Buffer.alloc(44 + 2 * count);
+  wav.write('RIFF', 0), wav.writeUInt32LE(36 + 2 * count, 4), wav.write('WAVEfmt ', 8), wav.writeUInt32LE(16, 16), wav.writeUInt16LE(1, 20), wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24), wav.writeUInt32LE(2 * rate, 28), wav.writeUInt16LE(2, 32), wav.writeUInt16LE(16, 34), wav.write('data', 36), wav.writeUInt32LE(2 * count, 40);
+  for (let i = 0; i < count; i++) {
+    const t = i / rate, swell = Math.abs(Math.sin(Math.PI * 4 * t));
+    wav.writeInt16LE(Math.round(6000 * swell * (Math.sin(2 * Math.PI * 180 * t) + 0.5 * Math.sin(2 * Math.PI * 720 * t))), 44 + 2 * i);
+  }
+  return wav;
 }

@@ -7,4 +7,5 @@ export { StorySource, StoryFacts, Scene, AssetNeed, NeedId, MustSeeId, SceneId, 
 export { TimingLock, Voice, FPS } from './timing-lock.ts';
 export { ScenePlan, FrameSet, SceneState, Cut, CutDraft, CutId, MusicDraft, VIEW, EFFECTS, COLORS, type Color, type Effect, type Step, type Thing, type Words } from './scene-plan.ts';
 export { ScenePack, SceneBrief, ReviewReport, ReviewDraft } from './scene-pack.ts';
+export { SceneVideo, Video } from './video.ts';
 export type { ExamGiven, ExampleScene } from './exam.ts';

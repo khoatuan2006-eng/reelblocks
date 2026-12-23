@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { defineBlock, maybe, type Part } from '#core';
 import { CutDraft, FPS, FrameSet, MusicDraft, ScenePack, ScenePlan, SceneState } from '#contracts';
-import { framesOf, openBench, soundsOf } from './bench.ts';
+import { framesOf, openBench, planOf, soundsOf } from './bench.ts';
 import { role } from './role.ts';
-import { inOrder, standing, timed, wrongOverall } from './rules.ts';
+import { inOrder, standing, wrongOverall } from './rules.ts';
 
 /** BLUEPRINT 19.10. Stages one scene by looking at what it stages. */
 export default defineBlock({
@@ -22,18 +22,13 @@ export default defineBlock({
   brief: ({ pack, before }) => [...story(pack), ...cast(pack), ...past(pack, before)],
 
   async check({ pack }, draft, desk) {
-    return wrongOverall(draft, pack, (await soundsOf(desk)).map(s => s.name));
+    return wrongOverall(draft, pack, await soundsOf(desk));
   },
 
   async finish({ pack, before }, { cuts: drafts, music }, desk) {
-    const cuts = timed(drafts, pack), scene = pack.scene.id;
-    const takes = new Map<string, Promise<string>>();
-    const take = (name: string) => takes.get(name) ?? takes.set(name, desk.tool<string>('sounds.take', { name })).get(name)!;
-    const withFiles = <T extends { name: string }>(list: T[]) => Promise.all(list.map(async s => ({ ...s, file: await take(s.name) })));
-    const plan = { scene, cuts: await Promise.all(cuts.map(async c => ({ ...c, sounds: await withFiles(c.sounds) }))), music: await withFiles(music) };
-
+    const scene = pack.scene.id;
     const last = new Map([...drafts].sort(inOrder).map(c => [c.place, { place: c.place, scene, things: standing(c) }]));
-    return { plan, frames: await framesOf(desk, drafts, pack), state: { places: [...(before?.places ?? []).filter(p => !last.has(p.place)), ...last.values()] } };
+    return { plan: await planOf(desk, { cuts: drafts, music }, pack), frames: await framesOf(desk, drafts, pack), state: { places: [...(before?.places ?? []).filter(p => !last.has(p.place)), ...last.values()] } };
   },
 });
 

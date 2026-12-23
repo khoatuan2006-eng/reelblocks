@@ -1,3 +1,4 @@
+import type { SoundInfo } from '#assets';
 import { EFFECTS, VIEW, type Cut, type CutDraft, type MusicDraft, type ScenePack, type SceneState, type Taken, type Thing } from '#contracts';
 
 export interface Draft {
@@ -52,7 +53,7 @@ export function framed(cut: CutDraft): { cut: CutDraft; moved: string[] } {
 }
 
 /** Objective problems of one cut: things that do not exist, or that cannot be drawn or were never written. */
-export function wrongIn(cut: CutDraft, { scene, cast, timing }: ScenePack, sounds: readonly string[]): string[] {
+export function wrongIn(cut: CutDraft, { scene, cast, timing }: ScenePack, sounds: readonly SoundInfo[]): string[] {
   const wrong: string[] = [], beat = scene.beats.find(b => b.id === beatOf(cut.id));
   if (!beat) return [`cảnh này không có beat ${beatOf(cut.id)}. Có: ${scene.beats.map(b => b.id).join(', ')}`];
   const find = (need: string) => cast.find(c => c.need.id === need), names = cut.things.map(t => t.name);
@@ -86,7 +87,7 @@ export function wrongIn(cut: CutDraft, { scene, cast, timing }: ScenePack, sound
     if (words.kind !== 'sound' && words.kind !== 'sign' && !bare(beat.quote).includes(bare(words.text))) wrong.push(`bong bóng "${words.text}" không có trong lời truyện của ${beat.id}. Chép đúng nguyên văn`);
     if (words.until <= words.at) wrong.push(`chữ "${words.text}" tắt trước khi hiện`);
   }
-  for (const { name } of cut.sounds) if (!sounds.includes(name)) wrong.push(`không có tiếng động "${name}"`);
+  for (const { name } of cut.sounds) wrong.push(...unheard(name, true, sounds));
   const longest = timing.beats.find(b => b.beat === beat.id)!.frames;
   if (longest < 2) wrong.push(`${beat.id} quá ngắn để dựng`);
   return [...new Set(wrong)];
@@ -107,15 +108,23 @@ function circles(thing: Thing, all: Thing[]): boolean {
   return false;
 }
 
+/** A short noise belongs to a cut, music and the sound of a place run on under several. */
+export function unheard(name: string, inCut: boolean, sounds: readonly SoundInfo[]): string[] {
+  const sound = sounds.find(s => s.name === name);
+  if (!sound) return [`không có âm thanh "${name}". Xem sounds.look`];
+  if ((sound.kind === 'hit') === inCut) return [];
+  return [inCut ? `"${name}" là nhạc hay tiếng nền, đặt bằng plan.set_music` : `"${name}" là tiếng động ngắn, đặt vào sounds của một cut`];
+}
+
 /** Objective problems of the scene as a whole. */
-export function wrongOverall({ cuts, music }: Draft, pack: ScenePack, sounds: readonly string[]): string[] {
+export function wrongOverall({ cuts, music }: Draft, pack: ScenePack, sounds: readonly SoundInfo[]): string[] {
   const ids = new Set(cuts.map(c => c.id));
   return [
     ...pack.scene.beats.filter(b => !cuts.some(c => beatOf(c.id) === b.id)).map(b => `${b.id} chưa có cut nào`),
     ...cuts.flatMap(c => wrongIn(c, pack, sounds).map(w => `${c.id}: ${w}`)),
     ...timed(cuts, pack).filter(c => c.frames < 1).map(c => `${c.id} không còn khung hình nào: tăng share hoặc bỏ bớt cut của ${c.beat}`),
     ...music.flatMap(m => [
-      ...(sounds.includes(m.name) ? [] : [`không có âm thanh "${m.name}"`]),
+      ...unheard(m.name, false, sounds),
       ...[m.from, m.until].filter(id => id !== null && !ids.has(id)).map(id => `nhạc "${m.name}": không có cut ${id}`),
       ...(m.until && inOrder({ id: m.until }, { id: m.from }) < 0 ? [`nhạc "${m.name}" tắt trước khi bật`] : []),
     ]),

@@ -155,7 +155,7 @@ export const Cut = CutDraft.omit({ share: true, sounds: true }).extend({
 export type Cut = z.infer<typeof Cut>;
 
 /** How one scene is staged, cut by cut. */
-export const ScenePlan = contract('ScenePlan', 1, z.object({ scene: SceneId, cuts: z.array(Cut).min(1), music: z.array(Music.extend({ file: FileName })) }));
+export const ScenePlan = contract('ScenePlan', 1, z.object({ scene: SceneId, cuts: z.array(Cut).min(1), music: z.array(Music.extend({ file: FileName, kind: z.enum(['music', 'place']) })) }));
 export type ScenePlan = Of<typeof ScenePlan>;
 
 /** Three moments of every cut, as a viewer sees them. */

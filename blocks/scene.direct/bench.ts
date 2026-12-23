@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { SentBack, type Bench, type Desk, type Part, type Tool } from '#core';
-import { CutDraft, CutId, FPS, MusicDraft, NeedId, type FrameSet, type ScenePack, type SceneState, type Taken } from '#contracts';
+import { CutDraft, CutId, FPS, MusicDraft, NeedId, type FrameSet, type ScenePack, type ScenePlan, type SceneState, type Taken } from '#contracts';
 import type { SoundInfo } from '#assets';
 import type { FrameJob, Frames } from '#engine';
-import { framed, inOrder, notesOn, timed, wrongIn, type Draft } from './rules.ts';
+import { framed, inOrder, notesOn, timed, unheard, wrongIn, type Draft } from './rules.ts';
 
 const Text = z.string().trim().min(1);
 const Moment = z.number().min(0).max(1);
@@ -27,7 +27,19 @@ export async function framesOf(desk: Tools, cuts: CutDraft[], pack: ScenePack): 
   return { scene: pack.scene.id, cuts: film.map((c, i) => ({ cut: c.id, beat: c.beat, seconds: c.frames / FPS, first: pictures[3 * i]!, middle: pictures[3 * i + 1]!, last: pictures[3 * i + 2]! })) };
 }
 
-export const soundsOf = (desk: Desk): Promise<SoundInfo[]> => desk.tool('sounds.list', {});
+/** The plan as others read it: every cut with its length, every sound with its file. */
+export async function planOf(desk: Tools, { cuts, music }: Draft, pack: ScenePack): Promise<ScenePlan> {
+  const known = await soundsOf(desk), taken = new Map<string, Promise<string>>();
+  const fileOf = (name: string) => taken.get(name) ?? taken.set(name, desk.tool<string>('sounds.take', { name })).get(name)!;
+  const withFiles = <T extends { name: string }>(list: T[]) => Promise.all(list.map(async s => ({ ...s, file: await fileOf(s.name) })));
+  return {
+    scene: pack.scene.id,
+    cuts: await Promise.all(timed(cuts, pack).map(async c => ({ ...c, sounds: await withFiles(c.sounds) }))),
+    music: (await withFiles(music)).map(m => ({ ...m, kind: known.find(s => s.name === m.name)?.kind === 'place' ? 'place' : 'music' })),
+  };
+}
+
+export const soundsOf = (desk: Tools): Promise<SoundInfo[]> => desk.tool('sounds.list', {});
 
 /** Where the director works: cuts are written and seen one at a time (BLUEPRINT 9.2). */
 export function openBench({ pack, before }: { pack: ScenePack; before: SceneState | null }, desk: Desk, earlier: Draft | undefined): Bench<Draft> {
@@ -45,7 +57,7 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
   const tools = [
     tool('plan.put_cut', 'Ghi một cut lên bàn, thay cut cùng mã nếu đã có. Nhận lại ảnh đầu, giữa, cuối của cut và ảnh giữa có thước tọa độ của bối cảnh. Có lỗi thì cut không được ghi.', CutDraft, async asked => {
       const { cut, moved } = framed(asked);
-      const wrong = wrongIn(cut, pack, (await soundsOf(desk)).map(s => s.name));
+      const wrong = wrongIn(cut, pack, await soundsOf(desk));
       const next = [...cuts.filter(c => c.id !== cut.id), cut].sort(inOrder);
       const short = timed(next, pack).filter(c => c.frames < 1);
       if (short.length) wrong.push(`không đủ khung hình cho ${short.map(c => c.id).join(', ')}: tăng share hoặc bớt cut`);
@@ -62,8 +74,8 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
       return [{ text: plan() }];
     }),
     tool('plan.set_music', 'Đặt nhạc nền và tiếng nền của cả cảnh, thay toàn bộ danh sách cũ. "until" là cut cuối còn nghe, null là đến hết cảnh. Nhạc tự nhỏ đi khi có lời đọc.', z.object({ music: MusicDraft }), async given => {
-      const known = await soundsOf(desk), strange = given.music.filter(m => !known.some(s => s.name === m.name));
-      if (strange.length) throw Error(`Không có âm thanh ${strange.map(m => `"${m.name}"`).join(', ')}. Xem sounds.look`);
+      const known = await soundsOf(desk), wrong = given.music.flatMap(m => unheard(m.name, false, known));
+      if (wrong.length) throw Error(`Chưa đặt nhạc: ${wrong.join('; ')}`);
       music = given.music;
       return [{ text: `Đã đặt ${music.length} lớp nhạc.` }];
     }, true),
