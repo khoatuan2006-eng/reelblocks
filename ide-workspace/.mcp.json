@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "reelblocks": { "command": "node", "args": ["../apps/mcp/server.ts"] }
+  }
+}

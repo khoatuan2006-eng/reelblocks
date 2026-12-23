@@ -8,7 +8,7 @@ Bản vẽ là [BLUEPRINT.md](BLUEPRINT.md). Mỗi block có một phiếu ở m
 4. Không thêm phép kiểm thẩm mỹ vào code (mục 10).
 5. Sửa block thì đề thi của block đó phải đạt và ghi lại kết quả. Đổi cách block trả lời thì tăng `version` của nó.
 6. Không gọi model trả phí khi chưa được phép cho lượt đó.
-7. Agent không tự duyệt. Chỉ người dùng duyệt trên UI.
+7. Agent không tự duyệt. Chỉ người dùng duyệt trên trang do `npm run film` mở ra.
 8. Không copy code từ repo cũ ngoài danh sách ở mục 12.2.
 9. Kho PSD chỉ được đọc. Kết quả nằm trong `data/`, không commit.
 
@@ -24,7 +24,7 @@ Bản vẽ là [BLUEPRINT.md](BLUEPRINT.md). Mỗi block có một phiếu ở m
 
 ## Cài đặt
 
-Cần Git, Node từ 22.18 và Python 3.12.
+Cần Git, Node từ 22.18, Python 3.12, và `ffmpeg` kèm `ffprobe` trong PATH.
 
 ```
 git clone https://github.com/khoatuan2006-eng/reelblocks.git
@@ -35,7 +35,7 @@ npm run check
 npm test
 ```
 
-Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.json` thành `config/paths.local.json` rồi sửa đường dẫn.
+Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.json` thành `config/paths.local.json` rồi sửa đường dẫn. `sounds` là thư mục nhạc và tiếng động.
 
 ## Lệnh
 
@@ -44,6 +44,8 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 | `npm run check` | Kiểm tra kiểu |
 | `npm test` | Test, không cần kho PSD |
 | `npm run exam -- <block>` | Đề thi của một block, ví dụ `asset.index`. Cần kho PSD. Block agent cần thêm `--usd` hoặc `--ide` |
+| `npm run film -- --example` | Dựng cảnh mẫu từ gói cảnh tới video, dừng ở trang duyệt. Cần `--usd` hoặc `--ide` |
+| `npm run film -- <truyện.txt> --voice=<giọng>` | Làm cả phim. Chạy được khi có `story.facts` và `audio.timing` |
 | `npm run library -- index` | Lập chỉ mục kho. File đã đọc thì bỏ qua |
 | `npm run library -- broken` | Liệt kê file PSD hỏng và lý do |
 | `npm run library -- sheet <tên hoặc mã>` | Vẽ ảnh xem thử của file và in ra chỗ lưu ảnh |
@@ -53,4 +55,4 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 **Hai lựa chọn cho mọi lệnh cần model.** Không có lựa chọn nào thì không tiêu tiền.
 
 - `--usd=0.5`: dùng model API ghi trong `config/models.json`, dừng trước khi vượt 0,5 USD. SDK tự tìm khóa: biến `ANTHROPIC_API_KEY`, hoặc tài khoản đã đăng nhập bằng `ant auth login`.
-- `--ide=<tên model>`: lệnh chờ một IDE trên cùng máy nhận việc qua `127.0.0.1:4310`.
+- `--ide=<tên model>`: lệnh chờ một IDE trên cùng máy nhận việc. Mở IDE tại `ide-workspace/`, ở đó đã khai sẵn cửa MCP. Giữ nguyên tên model giữa các lần chạy, vì đổi tên là làm lại từ đầu.

@@ -24,6 +24,7 @@ try {
   // The browser gets the way in directly. Printing it would show it to whoever reads this window, an IDE too.
   showUser(room.door);
   console.log('Trang duyệt đã mở trong trình duyệt. Ctrl+C để dừng, chạy lại lệnh này thì đi tiếp từ chỗ đang dở.');
+  if (values.usd === undefined && values.ide === undefined) console.log('Không có --usd hay --ide: chỉ dùng lại việc đã làm, không gọi model nào.');
   for (;;) {
     const sofar = new Map<string, Step>();
     const { done, steps } = await flow.run(runner, given, step => {

@@ -76,36 +76,33 @@ flowchart TB
   BLK -->|"công cụ được cấp"| DV
 ```
 
-### 3.1 Bố cục thư mục **[đề xuất]**
+### 3.1 Bố cục thư mục
 
 ```
 reelblocks/
-  BLUEPRINT.md
-  AGENTS.md                 ngắn, xem mục 14
+  BLUEPRINT.md, AGENTS.md, TASKS.md
   packages/
-    core/                   bộ chạy, sổ đăng ký, kho kết quả, ngân sách
+    core/                   bộ chạy, flow, cổng duyệt, kho kết quả, ngân sách, bàn việc cho IDE
     contracts/              kiểu dữ liệu giữa các block (zod)
-    engine/                 compiler + renderer, mang từ repo cũ
-    assets/                 đọc, vẽ, xem và trích PSD
-    knowledge/              tìm kiếm ba kho
+    engine/                 vẽ khung hình, trộn tiếng, xuất video
+    assets/                 đọc, vẽ, xem và trích PSD; đọc thư mục âm thanh
+    knowledge/              tìm kiếm
     models/                 bộ nối từng nhà cung cấp model
   blocks/
-    story.facts/
-      block.ts              khai báo
-      run.ts                phần chạy (block code) hoặc chuẩn bị ngữ cảnh (block agent)
-      prompt.md             chỉ có ở block agent
-      check.ts              kiểm tra khách quan
-      finish.ts             code chạy sau khi bài nộp đạt, ví dụ render (nếu cần)
-      exam/                 đề thi và đáp án
-    asset.cast/ ...
+    scene.direct/
+      block.ts              khai báo và phần chạy
+      role.ts, rules.ts…    tách ra khi block.ts dài
+      exam/exam.ts          đề thi và đáp án
+    asset.cast/ …
   flows/
-    film.flow.json
+    film.flow.json          cả phim
+    scene.flow.json         một cảnh, để thử
   apps/
-    cli/                    lệnh chạy trên máy: lập chỉ mục kho, đề thi
-    server/                 HTTP trên 127.0.0.1
-    ui/                     React
+    cli/                    các lệnh, và shelf.ts: danh sách block mà flow được gọi tên
+    ui/                     trang duyệt trên 127.0.0.1
     mcp/                    bốn công cụ cho IDE
-  ide-workspace/            thư mục trống, chỉ có cấu hình MCP
+  examples/                 cảnh mẫu tự đặt, dùng cho đề thi và lệnh thử
+  ide-workspace/            nơi mở IDE, chỉ có cấu hình MCP và lời dặn
   config/                   models.json, limits.json, paths.local.json (không commit)
 ```
 
@@ -123,11 +120,12 @@ reelblocks/
 
 | Phần | Chọn | Lý do |
 |---|---|---|
-| Ngôn ngữ | TypeScript chạy thẳng trên Node 22 | Node 22.19 trên máy chạy được `.ts` không cần build **[đo]**. Engine mang sang vẫn để `.mjs` |
+| Ngôn ngữ | TypeScript chạy thẳng trên Node 22 | Node 22.19 trên máy chạy được `.ts` không cần build **[đo]** |
 | Kiểu dữ liệu | zod 4 | Một khai báo dùng cho cả kiểm tra lẫn mô tả công cụ cho model |
 | Lưu trữ | SQLite + thư mục file theo mã băm | Đã quen ở repo cũ, không cần cài máy chủ |
-| UI | React + Vite. Sơ đồ dùng React Flow khi tới mốc 4 | Repo cũ đã dùng React |
-| Ảnh | `@napi-rs/canvas`, `sharp` | Engine đang dùng |
+| UI | Một trang HTML và JS thường, không có bước build | Ba khung xem và hai nút là đủ để duyệt. Tới lúc cần sơ đồ hay kéo thả (mốc 5) thì mới xét React |
+| Hình | `@napi-rs/canvas` | Vẽ cả ở luồng phụ, không cần trình duyệt |
+| Tiếng, video | `ffmpeg` và `ffprobe` trong PATH | Đọc file tiếng, nén video. Phần trộn tiếng viết bằng TypeScript để đo và thử được |
 | PSD, giọng đọc | Python: `psd_tools`, `edge_tts`, CapCut TTS | Đang chạy trên máy |
 
 Bộ chạy tự viết và giữ nhỏ. Nếu phần `core` vượt khoảng 2.000 dòng, hãy xem lại Mastra hoặc LangGraph trước khi viết tiếp.
@@ -153,6 +151,8 @@ export default defineBlock({
   brief: input => [{ text }, { picture }],
   check: (input, draft, desk) => [],   // lỗi khách quan, trả lại cho người làm để sửa
   finish: (input, draft, desk) => …,   // tạo đầu ra từ bài đã đạt
+  bench: (input, desk, before) => …,   // tùy chọn: bàn làm việc giữ bản nháp, xem mục 9.2
+  sendBack: (input, output) => [],     // tùy chọn: trả việc cho node khác, xem mục 5.5
 });
 ```
 
@@ -236,6 +236,8 @@ Bảng `jobs` ghi block nào, ở lượt chạy nào, đã biến những kết
 - **Đổi một thứ chỉ làm cũ phần phụ thuộc vào nó.** Đổi diễn viên của Minh thì chỉ các cảnh có Minh phải dựng lại. Điều này đúng nhờ `scene.pack` (mục 8.1): nó cắt riêng phần của từng cảnh. Gói của cảnh không có Minh giữ nguyên mã băm, nên phía sau không chạy lại.
 - **Sổ sự kiện chỉ ghi thêm:** ai làm, model nào, token, tiền, thời gian, lỗi.
 
+Việc bị agent trả lại cũng được lưu ở `jobs.sent_back`, để chạy lại flow thì không phải hỏi lại model.
+
 Các bảng: `jobs`, `artifacts`, `approvals`, `events`. Tiền đã tiêu tính từ `events`, nơi ghi từng lượt gọi model. Chỉ tiến trình bộ chạy được ghi.
 
 ### 5.3 Chạy song song
@@ -256,24 +258,26 @@ Trong hai lượt API có chụp ảnh ở repo cũ, chờ model chiếm 82% và
 
 ### 5.4 Ngân sách
 
-- Có trần cho mỗi việc (ghi trong block) và cho cả lượt chạy (`--usd`). **Không ghi `--usd` thì trần là 0,** nên không lượt nào tiêu tiền khi bạn chưa cho phép. Trần của cảnh và của tập sẽ thêm cùng bộ chạy flow.
+- Có trần cho mỗi việc (ghi trong block) và cho cả lượt chạy (`--usd`). **Không ghi `--usd` thì trần là 0,** nên không lượt nào tiêu tiền khi bạn chưa cho phép. Trần riêng của từng cảnh **chưa làm**: hiện một lượt chạy có một trần chung.
 - Giữ chỗ theo **giá cao nhất có thể** trước khi gọi, quyết toán theo số thật sau khi gọi. Độ dài câu trả lời bị giới hạn theo số tiền còn lại, nên các việc chạy song song cũng không vượt trần.
 - Lượt gọi đứt giữa chừng, không biết có bị tính tiền không, thì ghi theo giá cao nhất.
-- Chạm trần thì dừng ở `cho_nguoi` và giữ bản tốt nhất đang có.
+- Chạm trần mà việc có bàn nháp, như `scene.direct`, thì thứ đang nằm trên bàn được nộp luôn nếu không còn lỗi khách quan. Không nộp được thì việc hỏng, và trang duyệt cho biết lý do kèm nút chạy lại.
 
 ### 5.5 Trả lại việc
 
 Flow không vẽ vòng lặp. Khi reviewer hoặc bạn thấy chưa đạt, việc được **trả lại**:
 
-1. Block nộp `sendBack`, gồm hướng trả (`author`, `scene` hoặc `asset`), mã của thứ cần sửa và ghi chú nguyên văn (`Feedback`).
-2. Flow cho biết mỗi hướng ứng với node nào (mục 8.4).
-3. Bộ chạy thêm ghi chú vào đầu vào `notes` của node đó. Đầu vào đổi nên node đó thành `cu` rồi chạy lại, đúng vòng đời ở 5.1.
-4. Block nhận ghi chú **kèm kết quả lần trước**, nên nó sửa tiếp trên bản cũ chứ không làm lại từ đầu.
+1. Có ba cách trả lại. Agent làm xong rồi trả từ kết quả của mình: hàm `sendBack(input, output)` của block, như reviewer. Agent không làm tiếp được: ném `SentBack`, như đạo diễn gặp tranh không dùng được. Bạn bấm trả lại ở cổng duyệt. Cả ba đều ghi hướng trả (`author`, `scene` hoặc `asset`) và các ghi chú nguyên văn (`Feedback`), mỗi ghi chú có người nói (`user`, `reviewer`, `director`) và mã của thứ cần sửa.
+2. Flow cho biết mỗi hướng ứng với node nào (mục 8.4). Reviewer trả về hướng mà flow không ghi thì việc đi tiếp tới bạn, kèm báo cáo.
+3. Node đó chạy lại với ghi chú **kèm bài lần trước**, nên nó sửa tiếp trên bản cũ chứ không làm lại từ đầu.
+
+**Bộ chạy flow không nhớ gì giữa các lượt.** Lượt nào cũng đi từ đầu và lấy lại kết quả đã có trong kho. Dừng ở cổng nghĩa là lượt chạy kết thúc; bạn duyệt xong thì chạy lại. Việc trả lại cũng được dựng lại theo đúng thứ tự cũ từ kho, nên tắt máy giữa chừng không mất gì.
 
 Quy tắc:
 
 - Trong lúc một việc đang bị trả lại, các node phía sau chờ.
-- Reviewer chỉ được trả lại `max` lần cho mỗi cảnh. Hết lượt thì cảnh vẫn tới tay bạn, kèm báo cáo chưa đạt.
+- Reviewer chỉ được trả lại `max` lần cho mỗi cảnh. Hết lượt thì cảnh vẫn tới tay bạn, kèm báo cáo chưa đạt. Bạn góp ý thì reviewer được đếm lại từ đầu.
+- Trả lại cùng một lời mà bài vẫn y như cũ thì dừng và báo, không quay vòng mãi.
 - Bạn được trả lại không giới hạn số lần. Giới hạn duy nhất là ngân sách của cảnh.
 - `Feedback` là kiểu dữ liệu duy nhất do `core` giữ, vì bộ chạy phải hiểu nó. Mọi block `agent` đều có sẵn đầu vào `notes`.
 
@@ -294,13 +298,13 @@ Cùng block, cùng công cụ, cùng kiểm tra. Chỉ khác người suy nghĩ.
 | `work_submit` | Nộp bài. Bộ chạy tự gọi `check` và `finish`, gồm cả render |
 | `work_status` | Xem tiến độ và lý do bị trả lại |
 
-**Đã viết:** `WorkDesk` trong `core` giữ các việc đang chờ, và lệnh đang chạy mở một cổng chỉ dùng được trên máy này (`127.0.0.1:4310`). Lệnh nào cần người suy nghĩ thì nhận `--usd=<trần>` để dùng model API, hoặc `--ide=<tên model>` để chờ IDE. **Chưa viết:** máy chủ MCP bọc bốn công cụ trên quanh cổng đó.
+`WorkDesk` trong `core` giữ các việc đang chờ, và lệnh đang chạy mở một cổng chỉ dùng được trên máy này (`127.0.0.1:4310`). Lệnh nào cần người suy nghĩ thì nhận `--usd=<trần>` để dùng model API, hoặc `--ide=<tên model>` để chờ IDE. `apps/mcp/server.ts` bọc bốn công cụ trên quanh cổng đó. IDE tự bật nó theo `ide-workspace/.mcp.json`, và ảnh được gửi thẳng vào khung nhìn của model.
 
 Ba lớp chống đi tắt:
 
 1. **Không có công cụ nào khác.** MCP không cho ghi thẳng kế hoạch, ảnh hay trạng thái.
 2. **Lời khai không có giá trị.** "Đã xem, đạt" không làm việc chuyển trạng thái. Reviewer là một lượt gọi riêng, không thấy lời giải thích của đạo diễn.
-3. **Duyệt chỉ đến từ UI.** Mã phiên của UI không bao giờ đưa cho MCP hay block.
+3. **Duyệt chỉ đến từ UI.** Mỗi lần chạy, lệnh `film` tạo một mã ngẫu nhiên và tự mở trình duyệt với mã đó. Mã không in ra màn hình, không ghi sổ, không đưa cho MCP hay block. Trang duyệt từ chối mọi yêu cầu không có mã, đến từ tên miền khác, hoặc không gửi từ chính trang đó.
 
 Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
 
@@ -328,12 +332,15 @@ Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
 | `TimingLock@1` | Giọng, file âm thanh, độ dài từng beat của một cảnh | `timing-lock.json` |
 | `ScenePack@1` | Mọi thứ đạo diễn cần cho **một** cảnh: beat, tài nguyên, thời lượng | Mới |
 | `SceneBrief@1` | Phần reviewer được thấy: lời đọc, điều phải thấy, ảnh nhận dạng từng vai và đạo cụ | Mới |
-| `ScenePlan@1` | Kế hoạch dựng mà compiler đọc | Kế hoạch trong `scenes/_composed/` |
-| `FrameSet@1` | Khung hình đã render, mã kế hoạch, phiên bản renderer | Ảnh trong `boards/` |
-| `SceneState@1` | Bố trí cuối cảnh: vật gì, ở đâu, ai cầm gì | Ý tưởng từ `cũ:agent/src/continuity/world.mjs` |
-| `ReviewReport@1` | Trả lời từng điều phải thấy, danh sách lỗi | Viết lại từ `*.review.json` |
+| `ScenePlan@1` | Một cảnh theo từng cut: máy quay, đồ vật và bước chuyển động, chữ, hiệu ứng, tiếng động; và nhạc | Kế hoạch trong `scenes/_composed/` |
+| `FrameSet@1` | Ba khung hình đầu, giữa, cuối của mỗi cut | Ảnh trong `boards/` |
+| `SceneState@1` | Bố trí cuối ở **mọi** nơi chốn đã qua: vật gì, ở đâu, gắn vào ai | Ý tưởng từ `cũ:agent/src/continuity/world.mjs` |
+| `ReviewReport@1` | Trả lời từng điều phải thấy, danh sách lỗi, và cảnh đạt hay chưa do code tính | Viết lại từ `*.review.json` |
 | `Feedback@1` | Nguyên văn góp ý của bạn hoặc lỗi reviewer tìm ra, gắn với cảnh, cut hoặc tài nguyên | Mới |
-| `Video@1` | File video, thông số | Mới |
+| `SceneVideo@1` | Video của một cảnh, số khung hình, độ to | Mới |
+| `Video@1` | File phim, thời lượng, độ to, mỗi cảnh bắt đầu ở khung nào | Mới |
+
+Hệ tọa độ dùng chung: nơi chốn rộng 1280 × 720 đơn vị, và ảnh cho đạo diễn, reviewer xem cũng đúng cỡ đó. Máy quay ở giữa và zoom 1 thì tọa độ trong cảnh bằng tọa độ điểm ảnh. Phim xuất ra 1920 × 1080.
 
 ### 7.1 "Điều phải thấy"
 
@@ -447,7 +454,8 @@ flowchart LR
   G2 --> P
   T --> P
   R -.->|"trả lại: lỗi tài nguyên"| C
-  G3 --> V["video.render"]
+  G3 --> SR["scene.render<br/>mỗi cảnh một việc"]
+  SR --> V["video.render"]
 ```
 
 Mũi tên nét đứt là việc bị trả lại (mục 5.5).
@@ -466,7 +474,8 @@ Cách làm việc, điều kiện chặn và ngân sách của từng block nằ
 | `scene.pack` | code | một cảnh, `CastingLock`, `TimingLock` → `ScenePack`, `SceneBrief` | – |
 | `scene.direct` | agent | `ScenePack`, `SceneState` của cảnh trước → `ScenePlan`, `FrameSet`, `SceneState` | series, craft |
 | `scene.review` | agent | `SceneBrief`, `FrameSet` → `ReviewReport` | craft (chỉ tiêu chí) |
-| `video.render` | code | các `ScenePlan` đã duyệt, các `TimingLock` → `Video` | – |
+| `scene.render` | code | `ScenePack`, `ScenePlan` đã duyệt → `SceneVideo` | – |
+| `video.render` | code | các `SceneVideo` theo thứ tự → `Video` | – |
 
 ### 8.2 Block chuẩn bị kho, chạy trước và độc lập
 
@@ -476,7 +485,9 @@ Cách làm việc, điều kiện chặn và ngân sách của từng block nằ
 | `asset.sheet` | code | `AssetIndex` → `AssetSheet`, nhân vật phải **đã ghép mặt** |
 | `asset.describe` | agent | `AssetIndex`, `AssetSheet` → các `AssetCard` |
 
-Ba block này chạy bằng flow riêng, `flows/library.flow.json`. Chạy lại khi bạn thêm PSD mới.
+Ba block này chạy bằng `npm run library`, vì chúng đi theo cả kho chứ không theo một truyện. Chạy lại khi bạn thêm PSD mới.
+
+Tổng cộng 13 block: 10 ở mục 8.1 và 3 ở đây.
 
 ### 8.3 Block mở rộng về sau
 
@@ -506,15 +517,15 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
     "timing":    { "block": "audio.timing@1",  "each": "okStory.item.scenes", "in": { "scene": "$each", "voice": "$run.voice" } },
     "scene": {
       "each": "okStory.item.scenes",
-      "order": "sequence",
       "nodes": {
         "pack":    { "block": "scene.pack@1",   "in": { "scene": "$each", "casting": "okCasting.item", "timing": "timing[$key].timing" } },
-        "direct":  { "block": "scene.direct@1", "in": { "pack": "pack.pack", "before": "$prev.direct.state" }, "sendBack": { "asset": "cast", "max": 2 } },
-        "review":  { "block": "scene.review@1", "in": { "brief": "pack.brief", "frames": "direct.frames" }, "sendBack": { "scene": "direct", "asset": "cast", "max": 2 } },
-        "okScene": { "block": "gate.approve@1", "in": { "item": "direct.plan", "show": ["direct.frames", "review.report"] }, "sendBack": { "scene": "direct", "asset": "cast" } }
+        "direct":  { "block": "scene.direct@1", "in": { "pack": "pack.pack", "before": "$prev.direct.state" }, "sendBack": { "asset": "cast" }, "max": 2 },
+        "review":  { "block": "scene.review@1", "in": { "brief": "pack.brief", "frames": "direct.frames" }, "sendBack": { "scene": "direct", "asset": "cast" }, "max": 2 },
+        "okScene": { "block": "gate.approve@1", "in": { "item": "direct.plan", "frames": "direct.frames", "brief": "pack.brief", "report": "review.report" }, "sendBack": { "scene": "direct", "asset": "cast" } }
       }
     },
-    "video":     { "block": "video.render@1",  "in": { "plans": "scene[*].okScene.item", "timings": "timing[*].timing" } }
+    "render":    { "block": "scene.render@1",  "each": "okStory.item.scenes", "in": { "pack": "scene[$key].pack.pack", "plan": "scene[$key].okScene.item" } },
+    "video":     { "block": "video.render@1",  "in": { "scenes": "render[*].video" } }
   }
 }
 ```
@@ -522,11 +533,14 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
 Cách đọc:
 
 - `each` tạo một việc cho mỗi phần tử. Phần tử phải có `id`. `$each` là phần tử, `$key` là `id` của nó, `cast[*]` gom kết quả của mọi phần tử theo thứ tự.
-- `scene` là một **nhóm**: các node bên trong chạy lại cho từng cảnh. `order: "sequence"` nghĩa là cảnh sau chỉ bắt đầu khi cảnh trước đã được duyệt.
+- `scene` là một **nhóm**: các node bên trong chạy lại cho từng cảnh, luôn lần lượt. Cảnh sau chỉ bắt đầu khi cảnh trước đã được duyệt. `render` nằm ngoài nhóm, nên cảnh sau không phải chờ cảnh trước xuất xong.
+- `gate.approve` nhận `item` và bất kỳ đầu vào nào khác. Mọi thứ nối vào đều hiện ra và đều được ký.
 - `$prev` là kết quả của cảnh ngay trước. Ở cảnh đầu nó trống, nên đầu vào `before` phải là tùy chọn.
-- `sendBack` nối mỗi hướng trả lại với một node (mục 5.5).
+- `sendBack` nối mỗi hướng trả lại với một node `agent` (mục 5.5). `max` là số lần một agent được trả lại.
 
-Bộ chạy từ chối flow ngay khi nạp, trước khi tốn tiền, nếu: đầu nối sai kiểu, node trỏ tới thứ không tồn tại, thiếu đầu vào bắt buộc, có vòng lặp ngoài `sendBack`, hoặc block `agent` có `sendBack` mà thiếu `max`.
+Bộ chạy từ chối flow ngay khi nạp, trước khi tốn tiền, nếu: đầu nối sai kiểu, node trỏ tới thứ không tồn tại, thiếu đầu vào bắt buộc, có vòng lặp ngoài `sendBack`, hoặc block `agent` có `sendBack` mà thiếu `max`. Lỗi của một node chỉ kể một lần, không kể lại ở mọi node phía sau.
+
+Block mà flow gọi tên được khai ở `apps/cli/shelf.ts`. Lệnh `npm run film -- --example` chạy `scene.flow.json` với cảnh mẫu, chưa cần `story.facts` và `audio.timing`.
 
 ---
 
@@ -568,13 +582,21 @@ Vòng lặp trong một cảnh:
 4. Sửa đúng các cut đó, render lại, so với bản trước.
 5. Lặp tới khi đạt, hết lượt, hoặc hai vòng liền không khá hơn. Luôn giữ bản tốt nhất.
 
-Công cụ: `plan.edit_cut`, `frames.render`, `frames.view`, `assets.sheet`, `assets.request`, `sounds.list`.
+Đạo diễn làm việc trên một **bàn dựng**. Bàn giữ bản nháp giữa các lần gọi công cụ, và bài nộp chính là thứ đang nằm trên bàn. Mỗi lần ghi một cut là nhận lại ngay khung đầu, giữa, cuối của cut đó và một khung có thước tọa độ, nên không có cách nào dựng mà không nhìn.
 
-- `plan.edit_cut` sửa từng cut. Model không phải viết lại cả cục JSON, nên một trường sai không làm hỏng cả cảnh.
-- `assets.request` báo một tài nguyên đã chọn không dùng được. Yêu cầu đi về `asset.cast`, đạo diễn không tự thay vai. Nếu thứ cần chưa có trong `needs` thì hỏi bạn, vì thêm nhu cầu là đổi phần truyện đã duyệt.
-- `sounds.list` cho danh sách nhạc nền và tiếng động có sẵn. Code cũ đoán tiếng động bằng regex trên lời kể. Đạo diễn thấy hình nên chọn sát hơn.
-- Lỗi cú pháp trả lại ngay trong vòng lặp, không tính là một lượt dựng hỏng.
-- Khi đạo diễn nộp bài, `finish` render `FrameSet` và tính `SceneState` từ kế hoạch. Đạo diễn không tự khai hai thứ này.
+| Công cụ | Việc làm |
+|---|---|
+| `plan.put_cut` | Ghi hoặc thay **một** cut, trả về bốn khung hình và số đo so với cut trước. Có lỗi thì không ghi và nói rõ lỗi |
+| `plan.drop_cut`, `plan.set_music` | Bỏ một cut, đặt nhạc và tiếng nền |
+| `plan.view`, `plan.overview` | Xem lớn một thời điểm, có thể kèm thước tọa độ; xem mỗi cut một khung trên một ảnh |
+| `cast.look` | Xem mọi dáng hoặc mọi mặt của một thứ, có tên từng ô |
+| `cast.refuse` | Báo tài nguyên đã chọn không dùng được. Việc đi về `asset.cast`, đạo diễn không tự thay vai |
+| `sounds.look` | Danh sách nhạc nền, tiếng nền và tiếng động có trong máy |
+
+- Model không phải viết lại cả cục JSON, nên một trường sai không làm hỏng cả cảnh. Lỗi trả lại ngay trong vòng lặp.
+- Máy quay chĩa ra ngoài mép tranh thì được kéo về mép và báo lại.
+- `finish` vẽ `FrameSet` và tính `SceneState` từ kế hoạch. Đạo diễn không tự khai hai thứ này.
+- Nếu thứ cần chưa có trong `needs` thì để bạn quyết, vì thêm nhu cầu là đổi phần truyện đã duyệt.
 
 ### 9.3 Reviewer
 
@@ -583,14 +605,14 @@ Công cụ: `plan.edit_cut`, `frames.render`, `frames.view`, `assets.sheet`, `as
 - Sau đó mới xét chất lượng chung: khuôn mặt, chồng lấn, chữ che mặt, lặp khung, hướng nhìn, mạch giữa các cut.
 - Mỗi lỗi có hướng trả lại: `scene` (dựng), `asset` (tài nguyên), hoặc để bạn quyết.
 - **Reviewer không tự kết luận đạt hay không.** Code tính từ câu trả lời: một mục `must` bị `không thấy` là cảnh chưa đạt, dù các phần khác đẹp. Ở EP09 S03, reviewer đã ghi đúng là tay trống mà vẫn cho qua.
-- Mục `must` bị `không chắc` thì reviewer phải xem lại khung đó ở cỡ lớn trước khi nộp.
-- Gửi ảnh rộng 1280px. Repo cũ gửi 640px ở đường mặc định, chi tiết nhỏ dễ mất.
+- Mục `must` bị `không chắc` thì cảnh cũng chưa đạt.
+- Gửi **mọi** khung hình (đầu, giữa, cuối của từng cut) ở cỡ 1280px, nên không cần công cụ xem thêm. Repo cũ gửi 640px ở đường mặc định, chi tiết nhỏ dễ mất.
 
 ### 9.4 Duyệt và góp ý
 
-- Bạn thấy bảng cảnh, kết quả từng điều phải thấy và khác biệt so với bản trước.
+- Bạn thấy ba khung hình của từng cut dưới lời đọc của nó, kết quả từng điều phải thấy và lỗi reviewer nêu.
 - Góp ý bằng chữ, gắn vào cảnh hoặc cut. Góp ý đi **nguyên văn** vào lượt dựng kế tiếp.
-- Có nút "nhớ cho các cảnh sau". Bấm thì góp ý vào kho tay nghề, không bấm thì chỉ dùng cho cảnh này.
+- **Chưa làm:** tô phần khác so với bản trước, xem thử có tiếng trước khi duyệt, và nút "nhớ cho các cảnh sau" (góp ý đi vào kho tay nghề).
 
 ---
 
@@ -614,7 +636,7 @@ Vài sở thích đã chốt ở repo cũ cần có trong tiêu chí từ đầu
 
 ## 11. Kho kiến thức (RAG)
 
-**Hạ tầng chung, góc nhìn riêng.** Có ba kho và một hàm tìm kiếm. Mỗi block khai báo được đọc kho nào.
+**Hạ tầng chung, góc nhìn riêng.** Có ba kho và một hàm tìm kiếm. Hiện mới có kho `assets`; `series` làm khi có tập thứ hai, `craft` làm khi có góp ý đầu tiên đáng nhớ. Mỗi block khai báo được đọc kho nào.
 
 | Kho | Chứa | Nguồn ban đầu |
 |---|---|---|
@@ -631,6 +653,8 @@ Vài sở thích đã chốt ở repo cũ cần có trong tiêu chí từ đầu
 
 ## 12. Mang gì từ repo cũ
 
+**Quyết định ngày 2026-12-24: không mang engine cũ sang, viết mới.** Lý do: kế hoạch dựng của repo cũ rộng tới mức model hay viết sai, nhiều luật thẩm mỹ nằm lẫn trong compiler, và nó cần danh mục tài nguyên đọc mất 81 giây. Engine mới dài khoảng 1.200 dòng, chỉ biết thứ có trong `ScenePlan`, và vẽ khung hình lẫn video bằng cùng một hàm, nên hình đã duyệt đúng là hình xuất ra. Mục 12.1 và 12.2 giữ lại để tra số đo.
+
 ### 12.1 Đã thử tách engine
 
 Tôi đã copy riêng compiler và renderer sang một thư mục trống rồi dựng lại các cảnh EP09 thật, không cần Studio và không cần trình duyệt **[đo]**:
@@ -645,7 +669,9 @@ Tôi đã copy riêng compiler và renderer sang một thư mục trống rồi 
 - Vẽ một khung Full HD mất 0,3–0,6 giây khi chạy một mình. 30 giây phim (900 khung) mất khoảng 4,5–8,5 phút trên máy hiện tại **[ước từ số đo]**.
 - **Chưa thử:** âm thanh hiệu ứng (tôi đã bỏ tiếng động khỏi kế hoạch khi chạy thử), xuất video và so từng điểm ảnh với bản Studio cũ. S03 có một hiệu ứng `lottieFx` nên cut đó chưa vẽ đủ.
 
-### 12.2 Mang sang
+### 12.2 Được mang sang
+
+Hai dòng compiler, renderer và dòng test của engine **không còn áp dụng**, theo quyết định ở đầu mục 12.
 
 | Phần | Từ | Cần sửa |
 |---|---|---|
@@ -659,18 +685,11 @@ Tôi đã copy riêng compiler và renderer sang một thư mục trống rồi 
 | Ngân sách | `cũ:agent/src/agent-runtime/budget.mjs` | Tách trần theo cảnh |
 | Test của engine | Trong `cũ:story_workflow_ui/visual-editor/tests/`: nhóm `scene-compiler-*`, `compiler-snapshot*`, `canvas-renderer`, `bubble-solver`, `camera-*` | Sửa đường dẫn |
 
-Việc phải làm khi mang engine sang:
-
-- Sáu file đang đọc đường dẫn cứng: `node-backend`, `pose-anchors`, `semantic-catalog`, `audio-presets`, `data-paths`, `audio-runtime`. Chuyển hết sang một đối tượng cấu hình.
-- Cắt `gemini.service.mjs` đang bị kéo theo qua phần giọng đọc.
-- Đọc danh mục tài nguyên từ chỉ mục. Code cũ đọc lại 14.689 ảnh mỗi lần khởi động, mất 81 giây trên máy này **[đo]**.
-- Font hệ thống đang lấy từ `C:\Windows\Fonts`. Muốn chạy ở máy khác thì phải đóng gói font.
-
 ### 12.3 Lấy ý tưởng, viết lại
 
 - Phân biệt "cảnh cũ" khi đầu vào đổi.
 - Tính bố trí cuối cảnh từ kế hoạch: hàm `recordLocations` trong `cũ:agent/src/continuity/world.mjs`.
-- Trộn tiếng và ghép video. Code cũ giao việc này cho Remotion (`cũ:story_workflow_ui/visual-editor/export-worker.mjs`), nên engine tách ra **chưa có phần xuất video**. Viết mới bằng ffmpeg. Bản ffmpeg trên máy có đủ bộ lọc cần dùng: `adelay`, `amix`, `afade`, `sidechaincompress`, `loudnorm` **[đo]**.
+- Trộn tiếng và ghép video. Code cũ giao việc này cho Remotion (`cũ:story_workflow_ui/visual-editor/export-worker.mjs`), nên đã viết mới: trộn bằng TypeScript, đo độ to theo chuẩn BS.1770, nén bằng ffmpeg.
 - Các tiêu chí trong `cũ:agent/src/ontology/rules.json`, sau khi lọc theo mục 10.
 - Bảng cảnh ghép nhiều cut để xem nhanh.
 
@@ -695,7 +714,7 @@ Việc phải làm khi mang engine sang:
 
 ## 13. Đề thi
 
-Đề thi là thứ cho phép nâng cấp từng block mà không sợ hỏng. Mỗi lỗi thật gặp phải trở thành một câu mới.
+Đề thi là thứ cho phép nâng cấp từng block mà không sợ hỏng. Mỗi lỗi thật gặp phải trở thành một câu mới. Các câu lấy từ EP09 cần truyện và tranh riêng nên không nằm trong repo; cảnh mẫu tự đặt ở `examples/bookshop.json` thay cho chúng.
 
 ### 13.1 Bộ đề ban đầu, lấy từ lỗi thật
 
@@ -718,7 +737,9 @@ Việc phải làm khi mang engine sang:
 | `scene.review` | EP09 S03, cut b11.2 và b11.3 | Phải báo không thấy Samehada |
 | `scene.review` | EP09 S04, câu "Samehada và kunai va chạm vào nhau" | Phải báo không thấy vũ khí nào trong tay hai người |
 | `scene.review` | 5–10 cut bạn đã khen | Không được báo lỗi nặng. Câu này đo báo động giả |
-| `engine` | EP09 S01–S04 | Khung hình khớp ảnh mẫu đã lưu |
+| `scene.review` | Cảnh mẫu ở `examples/`, bản tốt và bảy bản cài sẵn một lỗi | Bản tốt phải đạt. Bản có lỗi phải trượt và nêu đúng lỗi |
+| `scene.direct` | Cảnh mẫu, dựng tự do và dựng tiếp bố trí cho trước | Mọi điều phải thấy có đủ thứ cần trong khung hình; giữ chỗ đứng của cảnh trước |
+| `scene.render`, `video.render` | Cảnh mẫu | Đủ khung, đúng độ to, không có đoạn mất tiếng |
 
 ### 13.2 Cách chấm
 
@@ -766,39 +787,39 @@ Chi phí một cảnh có vòng nhìn và sửa: khoảng 0,5–1,5 USD **[ướ
 
 ## 16. Lộ trình
 
-Mỗi mốc có điều kiện xong. Chưa đạt thì chưa sang mốc sau.
+Mỗi mốc có điều kiện xong. **"Đã viết" nghĩa là code, test và đề thi chạy được, chưa có nghĩa là model thật làm tốt.** Block `agent` chỉ được coi là xong khi đạt đề thi bằng model API.
 
 **Mốc 0: nền**
-- [ ] Repo cũ: commit phần đang dở, gắn tag để làm mốc đối chiếu.
-- [x] Tạo repo mới, chép file này, dựng khung thư mục, test phụ thuộc.
-- [ ] Mang engine sang theo mục 12.2. Phần đọc lớp PSD đã xong. Phần dựng cảnh làm sau được, vì mốc 1 chưa cần tới.
-- **Xong khi:** một lệnh dựng được EP09 S01–S04 ra ảnh, khớp ảnh mẫu, không cần Studio.
+- [x] Tạo repo mới, dựng khung thư mục, test phụ thuộc.
+- [x] Engine vẽ khung hình và xuất video, viết mới (mục 12).
 
-**Mốc 1: bộ chạy và chọn tài nguyên.** Làm theo thứ tự dưới đây, mỗi bước dùng kết quả của bước trước.
-- [ ] `core`: việc, kho kết quả, dùng lại kết quả, giới hạn chạy song song (đã xong); ngân sách, trả lại việc, kiểm tra flow khi nạp (làm cùng block đầu tiên cần tới).
+**Mốc 1: bộ chạy và chọn tài nguyên**
+- [x] `core`: việc, kho kết quả, chạy song song, ngân sách, trả lại việc, kiểm tra flow khi nạp.
 - [x] `asset.index` cho cả kho.
-- [ ] `asset.sheet` và `asset.describe` cho 100 nhân vật (gồm mọi nhân vật có trong đề thi) và toàn bộ đạo cụ.
-- [ ] `story.facts` và `gate.approve`, kèm UI tối thiểu để xem và duyệt truyện.
-- [ ] `asset.cast`, `casting.join`, UI duyệt casting và chỗ còn thiếu.
-- [ ] Cửa MCP bốn công cụ.
-- [ ] `asset.sheet` và `asset.describe` cho phần còn lại của kho, sau khi bạn chấm lô đầu.
+- [ ] `asset.sheet` và `asset.describe` (đã viết): viết thẻ cho 100 nhân vật và toàn bộ đạo cụ, bạn chấm, rồi mới chạy phần còn lại. **Cần model API.**
+- [ ] `story.facts`: phần code do máy phụ viết, sau đó mới tới `block.ts`.
+- [x] `gate.approve` và trang duyệt cho truyện, casting, cảnh.
+- [ ] `asset.cast` (đã viết), `casting.join`. **Cần model API.**
+- [x] Cửa MCP bốn công cụ.
 - **Xong khi:** các câu của `story.facts`, `asset.index`, `asset.describe`, `asset.cast` và `casting.join` ở mục 13 đạt, chạy được bằng cả API và IDE qua cùng block.
 
 **Mốc 2: mắt của reviewer**
-- [ ] `scene.review` chạy trên ảnh có sẵn của repo cũ, chưa cần đạo diễn. `SceneBrief` của các đề này viết tay một lần.
-- **Xong khi:** bắt được Minh trống mặt và thiếu Samehada (S03 và S04) ở cả ba lần chạy, và không báo lỗi nặng trên các cut tốt. Chưa đạt thì đổi model, cỡ ảnh hoặc cách hỏi, chưa làm mốc 3.
+- [ ] `scene.review` (đã viết). **Cần model API.**
+- **Xong khi:** đạt cả tám câu của đề ở cả ba lần chạy. Chưa đạt thì đổi model hoặc cách hỏi, chưa làm mốc 3.
 
 **Mốc 3: một cảnh trọn vẹn**
-- [ ] `audio.timing`, `scene.pack`, `scene.direct`, nhóm `scene` trong flow, góp ý của bạn quay lại đạo diễn.
+- [x] `scene.pack`, nhóm `scene` trong flow, góp ý của bạn quay lại đạo diễn, `scene.render`.
+- [ ] `scene.direct` (đã viết). **Cần model API.**
+- [ ] `audio.timing`: máy phụ.
 - **Xong khi:** một cảnh đi từ chữ tới lúc bạn duyệt mà không ai sửa file bằng tay, và bạn chọn nó hơn bản cũ của cùng cảnh.
 
 **Mốc 4: một tập**
-- [ ] `video.render` gồm trộn tiếng bằng ffmpeg, `SceneState` nối giữa các cảnh, sơ đồ flow để xem trên UI.
+- [x] `video.render`, `SceneState` nối giữa các cảnh.
 - **Xong khi:** xuất được một tập ngắn từ 3 cảnh trở lên, bối cảnh giữ nhất quán.
 
 **Mốc 5: mở rộng**
-- [ ] Block mới ở mục 8.3, worker riêng, Docker, kéo thả.
-- Chỉ đóng gói Docker khi render thành chỗ chậm nhất, cần xuất nhiều tập cùng lúc, hoặc có người khác cần chạy. Block đầu tiên nên đóng gói là `video.render`, kèm font.
+- [ ] Block mới ở mục 8.3, worker riêng, Docker, sơ đồ flow trên UI, kéo thả.
+- Chỉ đóng gói Docker khi render thành chỗ chậm nhất, cần xuất nhiều tập cùng lúc, hoặc có người khác cần chạy. Block đầu tiên nên đóng gói là `scene.render`. Font đã nằm trong repo.
 
 ---
 
@@ -821,8 +842,8 @@ Mỗi mốc có điều kiện xong. Chưa đạt thì chưa sang mốc sau.
 |---|---|
 | Chế độ của repo `reelblocks`? Hiện đang công khai | Riêng tư, vì có tài nguyên của bên thứ ba |
 | Có cần chỉnh keyframe bằng tay ngay trong hệ thống mới? | Chưa. Cần thì đẩy sang Studio cũ |
-| Có giữ hiệu ứng `lottieFx`? | Bỏ ở bản đầu, thay bằng hiệu ứng canvas có sẵn |
 | Truyện nào dùng cho cảnh đầu tiên ở mốc 3? | `smoke-api-demo` S01, vì ngắn và có lỗi đã biết để so |
+| Model nào đỡ khi Claude từ chối trả lời một đề bài? | Để trống. API có sẵn tham số `fallbacks`, nhưng `config/models.json` là nơi gán model nên chưa bật |
 | Trần tiền cho đề thi và cảnh đầu? | Bạn đặt trước khi chạy model lần đầu |
 
 ---
@@ -921,16 +942,17 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Máy và ngân sách:** `network`. 4 lần gọi, 0,40 USD, 5 phút. EP09 có 71 đoạn, chia thành 9 cảnh và 39 beat **[đo]**.
 - **Từ repo cũ:** `splitParagraphs`, `extractDialogue`, `verifyStoryBeats` trong `cũ:agent/src/pipeline/stage1-beats.mjs`.
 
-### 19.5 `gate.approve` · human · mốc 1 · đã viết, chưa có UI
+### 19.5 `gate.approve` · human · mốc 1 · đã viết
 
 - **Nhận:** `item` cần duyệt và `show`, những thứ hiện kèm để bạn xem.
 - **Trả:** `item` đã duyệt, hoặc `sendBack` kèm góp ý nguyên văn.
 - **Bạn sửa được ngay tại cổng** hai loại: truyện (mọi thứ trừ lời truyện) và casting (chỉ các câu trả lời cho chỗ còn thiếu). Bản sửa là một kết quả mới. Cổng tự kiểm lại những điều mà block tạo ra nó đã bảo đảm (`blocks/gate.approve/edits.ts`). Loại khác thì duyệt hoặc trả lại.
-- **Chữ ký gắn với mã băm của mọi thứ đã hiện ra,** gồm cả `show`. Khung hình đổi mà kế hoạch không đổi thì vẫn phải duyệt lại. UI chỉ tô phần đã đổi.
+- **Chữ ký gắn với mã băm của mọi thứ đã hiện ra,** gồm cả `show`. Khung hình đổi mà kế hoạch không đổi thì vẫn phải duyệt lại.
 - **Chờ duyệt không phải là lỗi.** Block dừng với `Waiting`. Bạn quyết xong thì chạy lại flow, phần đã làm được dùng lại. Quyết định nằm trong bảng `approvals`, bạn đổi ý lúc nào cũng được.
 - **Chặn khi:** lệnh duyệt không đến từ phiên UI.
 - **Máy:** `human`. Không tốn tiền.
 - **Mỗi loại dữ liệu có một khung xem riêng:** truyện, casting, cảnh. Loại chưa có khung thì hiện JSON.
+- **Trang duyệt ở `apps/ui/`,** do lệnh `npm run film` tự mở. Việc đã duyệt vẫn bấm vào lại được để đổi ý. Còn chỗ thiếu chưa trả lời mà bấm duyệt thì trang hỏi lại.
 
 ### 19.6 `asset.cast` · agent · mốc 1 · đã viết, chưa chạy với model thật
 
@@ -943,7 +965,7 @@ Cách làm việc: mục 9.1.
 - **Mượn mặt chung:** nhân vật `shared` phải chọn thêm một bộ mặt của thẻ loại `faces`. Code canh bộ đó theo tâm và bề rộng của mặt mẫu.
 - **Chặn khi:** mã không có trong kho; chọn thứ chưa mở bằng `assets.view`; loại bằng `passed` thứ chưa từng xem; vai mà đầu trống không ghép mặt được; thiếu hoặc thừa bộ mặt mượn; không chọn gì mà kèm ít hơn 2 thẻ gần nhất.
 - **Máy và ngân sách:** `network`, `psd`. 12 lần gọi, 0,30 USD, 5 phút. Trích một nhân vật khoảng 100 lớp mất 3–8 giây **[đo]**.
-- **Đề thi:** 7 câu, chạy trên kho thẻ thật. Tôi đã tự làm qua đường IDE và đạt 7/7, nhưng người viết đề tự làm bài thì chỉ chứng minh đường ống chạy đúng. **Chưa chạy với model API.**
+- **Đề thi:** 7 câu, chạy trên kho thẻ thật. Agent viết block đã tự làm qua đường IDE và đạt 7/7, nhưng người viết đề tự làm bài thì chỉ chứng minh đường ống chạy đúng. **Chưa chạy với model API.**
 - **Chưa làm:** vai đã chốt ở tập trước thì lấy lại, không gọi model. Làm cùng kho `series` khi có tập thứ hai.
 
 ### 19.7 `casting.join` · code · mốc 1 · đã viết
@@ -966,46 +988,55 @@ Cách làm việc: mục 9.1.
 - **Máy:** `tts`, qua công cụ `voice.speak`. Mỗi dịch vụ giọng là một file riêng gắn vào công cụ này. EP09 dài 315 giây tiếng và khoảng nghỉ **[đo]**.
 - **Từ repo cũ:** `cũ:agent/src/pipeline/stage3-timing.mjs`, `cũ:studio/src/audio/narration-cache.mjs`.
 
-### 19.9 `scene.pack` · code · mốc 3
+### 19.9 `scene.pack` · code · mốc 3 · đã viết
 
 - **Nhận:** một cảnh, `CastingLock` và `TimingLock` của cảnh đó.
-- **Trả:** `ScenePack` cho đạo diễn và `SceneBrief` cho reviewer.
-- **Các bước:** lấy đúng vai, nơi chốn, đạo cụ mà cảnh dùng → áp quyết định của bạn về chỗ thiếu vào điều phải thấy → tách phần reviewer được xem.
-- **Chặn khi:** cảnh còn chỗ thiếu mức `must` mà bạn chưa quyết; số beat trong `TimingLock` không khớp cảnh.
+- **Trả:** `ScenePack` cho đạo diễn và `SceneBrief` cho reviewer. `SceneBrief` có một ảnh "ai là ai": mọi thứ cảnh dùng, đánh số, vẽ đúng như khi lên hình.
+- **Các bước:** lấy đúng vai, nơi chốn, đạo cụ mà cảnh dùng → áp quyết định của bạn về chỗ thiếu vào điều phải thấy → tách phần reviewer được xem. Thứ thiếu được ghi vào `absent`, để đạo diễn không lấy thứ khác lấp vào.
+- **Chặn khi:** cảnh còn chỗ thiếu mức `must` mà bạn chưa quyết; cảnh không có nơi chốn nào; lời đọc là của cảnh khác hoặc thiếu beat.
 - **Không ghi mã của cả `CastingLock` vào gói.** Nếu ghi, đổi một vai bất kỳ sẽ làm cũ mọi cảnh.
-- **Máy:** không cần gì đặc biệt.
+- **Đề thi:** 4 câu.
 
-### 19.10 `scene.direct` · agent · mốc 3
+### 19.10 `scene.direct` · agent · mốc 3 · đã viết, chưa chạy với model thật
 
 Cách làm việc: mục 9.2.
 
 - **Nhận:** `ScenePack`, `SceneState` của cảnh trước (cảnh đầu thì trống), góp ý và bản dựng lần trước nếu bị trả lại.
-- **Agent nộp:** `ScenePlan`. **`finish` tạo:** `FrameSet` và `SceneState`.
-- **`FrameSet`:** mỗi cut ba khung đầu, giữa, cuối, rộng 1280px. Cảnh 15 cut là 45 khung, mất khoảng 15–30 giây để vẽ **[ước từ số đo]**.
-- **Mở đầu cảnh phải nối với cảnh trước.** Chỗ nào khác bố trí cũ mà kế hoạch không khai là cố ý dời thì `finish` ghi thành số đo, gửi kèm cho reviewer.
-- **Chặn khi:** kế hoạch không biên dịch được; dùng tài nguyên ngoài gói; tổng khung lệch `TimingLock`; nộp bản mà đạo diễn chưa xem khung hình nào.
+- **Agent nộp:** các cut đang nằm trên bàn. **`finish` tạo:** `ScenePlan`, `FrameSet` và `SceneState`.
+- **Một cut** gồm nơi chốn, máy quay, các vật xếp từ sau ra trước, chữ, hiệu ứng và tiếng động. Độ dài cut ghi bằng tỉ phần của beat, code chia ra số khung nên tổng luôn khớp lời đọc.
+- **Vật đứng sau đồ đạc của bối cảnh:** tranh nền là một ảnh phẳng, nên `covers` khoanh phần nền phải vẽ đè lên vật, ví dụ quầy hàng trước người bán.
+- **Số đo gửi kèm, không chặn:** so với cut trước ở cùng nơi, vật nào biến mất, đổi chỗ hay đổi cỡ; so với bố trí cuối của cảnh trước.
+- **Chặn khi:** dùng tài nguyên, dáng, mặt, tiếng ngoài danh sách; vật gắn vào nhau thành vòng; bong bóng ghi lời không có trong truyện; chữ bị mép khung cắt; còn beat chưa có cut.
 - **Trả lại:** `asset`, khi tài nguyên đã chọn không dùng được.
 - **Máy và ngân sách:** `network`, `render`. 40 lần gọi, 1,20 USD, 20 phút.
-- **Từ repo cũ:** compiler, renderer, và ý tưởng `recordLocations`.
+- **Đề thi:** 2 câu. Đạt đề mới là đủ điều kiện, chưa phải là hay: đổi model hay lời dặn thì phải xem khung hình.
 
-### 19.11 `scene.review` · agent · mốc 2
+### 19.11 `scene.review` · agent · mốc 2 · đã viết, chưa chạy với model thật
 
 Cách làm việc: mục 9.3.
 
-- **Nhận:** `SceneBrief` và `FrameSet`.
-- **Trả:** `ReviewReport`. `finish` tính cảnh đạt hay chưa từ các câu trả lời, rồi tạo `sendBack` theo từng lỗi.
-- **Ảnh gửi đi:** khung giữa của mọi cut. Cut có điều phải thấy loại `action` thì gửi cả ba khung. Muốn xem kỹ khung nào thì dùng `frames.view`.
-- **Chặn khi:** bỏ sót một điều phải thấy; trỏ tới khung không có thật; trả lời "thấy" mà không nói thấy ở khung nào.
-- **Máy và ngân sách:** `network`. 3 lần gọi, 0,25 USD, 3 phút.
-- **Chạy riêng với đạo diễn:** phiên gọi model khác, không chung lịch sử. Khi đạo diễn là IDE thì reviewer nên chạy bằng API.
+- **Nhận:** `SceneBrief` và `FrameSet`. Không thấy kế hoạch.
+- **Trả:** `ReviewReport`. `finish` tính cảnh đạt hay chưa từ các câu trả lời.
+- **Trả lại:** điều `must` không thấy và lỗi dựng thì về `scene`. Tranh sai thì về `asset`. Chỉ có lỗi nhẹ thì không trả, bạn đọc trong báo cáo.
+- **Ảnh gửi đi:** cả ba khung của mọi cut. Cảnh mẫu 8 cut là 25 ảnh, khoảng 30.000 token.
+- **Chặn khi:** bỏ sót hoặc trả lời hai lần một điều phải thấy; trỏ tới cut không có thật; trả lời "thấy" mà không nói thấy ở cut nào.
+- **Máy và ngân sách:** `network`. 3 lần gọi, 0,50 USD, 5 phút.
+- **Chạy riêng với đạo diễn:** phiên gọi model khác, không chung lịch sử. Khi đạo diễn là IDE thì reviewer nên chạy bằng API. **Lệnh `film` chưa cho chọn riêng,** nên với `--ide` thì một model làm cả hai vai.
+- **Đề thi:** 8 câu. Câu "Minh biến mất" lấy từ chính cảnh mẫu: bản dựng được coi là tốt đã có lỗi đó, và lần soát thật đầu tiên bắt được.
 
-### 19.12 `video.render` · code · mốc 4
+### 19.12 `scene.render` · code · mốc 4 · đã viết
 
-Phiếu này chỉ chốt đầu nối. Chi tiết viết sau khi cảnh đầu tiên chạy xong.
+- **Nhận:** `ScenePack` và `ScenePlan` đã duyệt. **Trả:** `SceneVideo`, 1920 × 1080, 30 khung mỗi giây, có tiếng.
+- **Hình:** cùng hàm vẽ với khung hình bạn đã duyệt. Các luồng phụ chia nhau vẽ, ffmpeg nén.
+- **Tiếng:** mọi lời đọc được đưa về cùng độ to, −15 LUFS. Nhạc nền ở −25, lùi về −31 khi có lời và không nhấp nhô ở quãng lấy hơi. Tiếng nền ở −29 và −34, tiếng động ở −17 và −21.
+- **Mỗi cảnh có khóa dùng lại riêng.** Sửa một cảnh thì chỉ xuất lại cảnh đó.
+- **Chặn khi:** kế hoạch là của cảnh khác; hình không dài bằng lời đọc; video ra thiếu khung hoặc không có tiếng.
+- **Máy:** `render`. Cảnh 13,9 giây mất khoảng 35 giây **[đo]**, tức khoảng 2,5 giây máy cho một giây phim. Chỗ chậm là nén video, không phải vẽ.
+- **Đề thi:** 2 câu. Độ to được so với bộ lọc `ebur128` của ffmpeg và khớp. Chưa có người nghe thử.
 
-- **Nhận:** các `ScenePlan` đã duyệt và các `TimingLock`, theo thứ tự cảnh.
-- **Trả:** `Video`.
-- **Các bước:** vẽ từng cảnh thành một đoạn hình → trộn lời đọc, nhạc nền, tiếng động bằng ffmpeg, hạ nhạc khi có lời → nối các đoạn.
-- **Mỗi cảnh là một đoạn có khóa dùng lại riêng.** Sửa một cảnh thì không phải vẽ lại cả tập.
-- **Chặn khi:** thiếu bản duyệt của một cảnh; số khung khác tổng thời lượng; file ra không có tiếng.
-- **Máy:** `render`. Tập dài như EP09 mất khoảng 45–90 phút trên máy hiện tại **[ước từ số đo ở mục 12.1]**. Đây là ứng viên đầu tiên để đưa sang máy khác.
+### 19.13 `video.render` · code · mốc 4 · đã viết
+
+- **Nhận:** các `SceneVideo` theo thứ tự cảnh. **Trả:** `Video`.
+- **Ghép không nén lại hình,** nên nhanh và không giảm chất lượng. Tiếng trong từng cảnh để nguyên không nén, tới lúc ghép mới nén một lần.
+- **Chặn khi:** không có cảnh nào; một cảnh ghép hai lần; tổng khung sai; tiếng nhỏ đi sau khi ghép. Cảnh chưa duyệt không thể tới đây, vì `scene.render` lấy kế hoạch từ cổng duyệt.
+- **Đề thi:** 1 câu.
