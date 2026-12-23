@@ -2,23 +2,30 @@
 // npm run library -- broken                  the same, then list the damaged files and why
 // npm run library -- sheet <name or id>      draw the preview of matching files and say where the pictures are
 // npm run library -- sheets [--shape=sheet,single] [--limit=200]   draw previews for the whole library, or for some shapes
+// npm run library -- cards [--shape=…] [--limit=100] --usd=0.5     write asset cards, never spending more than that
+//                                                    --ide=<model>  the same, done by the model of an IDE
 import { parseArgs } from 'node:util';
 import type { EachResult } from '#core';
+import type { AssetIndex, AssetSheet } from '#contracts';
+import assetDescribe from '../../blocks/asset.describe/block.ts';
 import assetIndex from '../../blocks/asset.index/block.ts';
 import assetSheet from '../../blocks/asset.sheet/block.ts';
-import { openServices } from './services.ts';
+import { openServices, thinkingFrom, thinkingOptions } from './services.ts';
 
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string' }, shape: { type: 'string' } } });
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { ...thinkingOptions, limit: { type: 'string' }, shape: { type: 'string' } } });
 const command = positionals[0];
 const wanted = positionals[1];
-if (!(command === 'index' || command === 'broken' || command === 'sheets' || (command === 'sheet' && wanted))) {
-  throw Error('Cách dùng: npm run library -- index [--limit=200], hoặc: broken, hoặc: sheet <tên hay mã file>, hoặc: sheets [--shape=sheet,single] [--limit=200]');
+const shapes = values.shape?.split(','), limit = values.limit ? Number(values.limit) : undefined;
+if (!(['index', 'broken', 'sheets', 'cards'].includes(command ?? '') || (command === 'sheet' && wanted))) {
+  throw Error('Cách dùng: npm run library -- index | broken | sheet <tên hay mã file> | sheets | cards. Hai lệnh cuối nhận [--shape=sheet,single] [--limit=200]');
 }
+if (command === 'cards' && values.usd === undefined && values.ide === undefined) throw Error('Viết thẻ cần model: thêm --usd=<trần chi phí> hoặc --ide=<tên model trong IDE>');
 
-const services = openServices();
+const services = await openServices(thinkingFrom(values));
 try {
   if (command === 'sheet') await showSheets(wanted!);
-  else if (command === 'sheets') await drawSheets(values.shape?.split(','), values.limit ? Number(values.limit) : undefined);
+  else if (command === 'sheets') await drawSheets();
+  else if (command === 'cards') await writeCards();
   else await indexLibrary();
 } finally {
   services.close();
@@ -40,31 +47,44 @@ async function showSheets(wanted: string): Promise<void> {
   }
 }
 
-async function drawSheets(shapes: string[] | undefined, limit: number | undefined): Promise<void> {
+/** Indexes the library, picks the files asked for and draws them. A file that cannot be drawn is reported and left out. */
+async function drawSheets(): Promise<{ index: AssetIndex; sheet: AssetSheet }[]> {
   const indexed = await services.runner.runEach(assetIndex, services.library.files.map(file => ({ file })));
-  const all = indexed.flatMap(r => (r.ok && r.outputs.index.status === 'ok' && (!shapes || shapes.includes(r.outputs.index.shape)) ? [r.outputs.index] : []));
+  const all = indexed.flatMap(r => (r.ok && r.outputs.index.status === 'ok' && r.outputs.index.shape !== 'empty' && (!shapes || shapes.includes(r.outputs.index.shape)) ? [r.outputs.index] : []));
   // Spread over the library: its folders keep similar files together, so the first ones would be one kind.
   const chosen = limit && limit < all.length ? Array.from({ length: limit }, (_, i) => all[Math.floor((i * all.length) / limit)]!) : all;
+  const results = await services.runner.runEach(assetSheet, chosen.map(index => ({ index })), { onDone: progress(200) });
+  reportFailures('Ảnh xem thử', results, chosen);
+  return results.flatMap((r, i) => (r.ok ? [{ index: chosen[i]!, sheet: r.outputs.sheet }] : []));
+}
+
+async function writeCards(): Promise<void> {
+  const looked = await drawSheets();
+  const results = await services.runner.runEach(assetDescribe, looked, { onDone: progress(20) });
+  reportFailures('Thẻ', results, looked.map(l => l.index));
+  const cards = results.flatMap(r => (r.ok ? r.outputs.cards.cards : [])), fresh = results.filter(r => r.ok && !r.reused).length;
+  console.log(`${cards.length} thẻ. Mới làm ${fresh} file${services.purse.spent ? `, tốn ${services.purse.spent.toFixed(4)} USD, trung bình ${(services.purse.spent / Math.max(fresh, 1)).toFixed(5)} USD mỗi file` : ''}`);
+}
+
+function progress(every: number): (done: number, total: number) => void {
   const started = Date.now();
-  const results = await services.runner.runEach(assetSheet, chosen.map(index => ({ index })), {
-    onDone: (done, total) => {
-      if (done % 200 === 0 || done === total) console.log(`${done}/${total} file, ${Math.round((Date.now() - started) / 1000)} giây`);
-    },
-  });
-  const failed = results.flatMap((r, i) => (r.ok ? [] : [`${chosen[i]!.name} (${chosen[i]!.id}): ${r.error}`]));
-  console.log(`Ảnh xem thử: ${chosen.length - failed.length} file vẽ được, ${failed.length} file lỗi`);
-  for (const line of failed) console.error(line);
+  return (done, total) => {
+    if (done % every === 0 || done === total) console.log(`${done}/${total} file, ${Math.round((Date.now() - started) / 1000)} giây`);
+  };
+}
+
+function reportFailures(what: string, results: EachResult<any>[], of: AssetIndex[]): void {
+  const failed = results.flatMap((r, i) => (r.ok ? [] : [`${of[i]!.name} (${of[i]!.id}): ${r.error}`]));
+  console.log(`${what}: ${results.length - failed.length} file xong, ${failed.length} file lỗi`);
+  // When the money runs out every remaining file says the same thing.
+  for (const line of failed.slice(0, 20)) console.error(line);
+  if (failed.length > 20) console.error(`… và ${failed.length - 20} file nữa`);
   if (failed.length) process.exitCode = 1;
 }
 
 async function indexLibrary(): Promise<void> {
-  const files = services.library.files.slice(0, values.limit ? Number(values.limit) : undefined);
-  const started = Date.now();
-  const results = await services.runner.runEach(assetIndex, files.map(file => ({ file })), {
-    onDone: (done, total) => {
-      if (done % 500 === 0 || done === total) console.log(`${done}/${total} file, ${Math.round((Date.now() - started) / 1000)} giây`);
-    },
-  });
+  const files = services.library.files.slice(0, limit);
+  const results = await services.runner.runEach(assetIndex, files.map(file => ({ file })), { onDone: progress(500) });
   report(files.map(f => f.id), results);
   if (command === 'broken') {
     for (const r of results) if (r.ok && r.outputs.index.status === 'unreadable') console.log(`${r.outputs.index.name} (${r.outputs.index.id}): ${r.outputs.index.reason}`);

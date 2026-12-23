@@ -43,7 +43,14 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 |---|---|
 | `npm run check` | Kiểm tra kiểu |
 | `npm test` | Test, không cần kho PSD |
-| `npm run exam -- <block>` | Đề thi của một block, ví dụ `asset.index`. Cần kho PSD |
+| `npm run exam -- <block>` | Đề thi của một block, ví dụ `asset.index`. Cần kho PSD. Block agent cần thêm `--usd` hoặc `--ide` |
 | `npm run library -- index` | Lập chỉ mục kho. File đã đọc thì bỏ qua |
 | `npm run library -- broken` | Liệt kê file PSD hỏng và lý do |
 | `npm run library -- sheet <tên hoặc mã>` | Vẽ ảnh xem thử của file và in ra chỗ lưu ảnh |
+| `npm run library -- sheets [--shape=…] [--limit=…]` | Vẽ ảnh xem thử hàng loạt |
+| `npm run library -- cards [--shape=…] [--limit=…]` | Viết thẻ tài nguyên. Cần `--usd` hoặc `--ide` |
+
+**Hai lựa chọn cho mọi lệnh cần model.** Không có lựa chọn nào thì không tiêu tiền.
+
+- `--usd=0.5`: dùng model API ghi trong `config/models.json`, dừng trước khi vượt 0,5 USD. SDK tự tìm khóa: biến `ANTHROPIC_API_KEY`, hoặc tài khoản đã đăng nhập bằng `ant auth login`.
+- `--ide=<tên model>`: lệnh chờ một IDE trên cùng máy nhận việc qua `127.0.0.1:4310`.

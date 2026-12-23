@@ -28,6 +28,8 @@ export interface CodeBlock<I extends Ports = Ports, O extends Ports = Ports> ext
  */
 export interface AgentBlock<I extends Ports = Ports, O extends Ports = Ports, D = any> extends Common<I, O> {
   readonly kind: 'agent';
+  /** Who may think: a model over the API, or an IDE (BLUEPRINT 6). */
+  readonly executors: readonly ('api' | 'ide')[];
   /** Ceilings for one job. */
   readonly budget: { readonly calls: number; readonly usd: number; readonly minutes: number };
   /** Standing instructions, the same words for every job. */

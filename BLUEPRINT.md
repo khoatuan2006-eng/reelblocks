@@ -143,19 +143,22 @@ export default defineBlock({
   id: 'asset.cast',
   version: 1,
   kind: 'agent',                       // 'code' | 'agent' | 'human'
+  executors: ['api', 'ide'],           // ai được làm phần suy nghĩ
   input:  { need: AssetNeed },         // một vai, một nơi chốn hoặc một đạo cụ
   output: { choice: CastChoice },
-  sendBack: [],                        // các hướng được trả lại việc, xem 5.5
-  executors: ['api', 'ide'],           // ai được làm phần suy nghĩ
   tools: ['assets.search', 'assets.view', 'assets.compare'],
-  knowledge: { stores: ['assets', 'series'], limit: 12 },
-  needs: ['network', 'psd'],           // loại tài nguyên máy, xem 5.3
   budget: { calls: 12, usd: 0.30, minutes: 5 },
-  check: './check.ts',
-  finish: './finish.ts',               // ở đây: trích tài nguyên đã chọn khỏi PSD
-  exam: './exam',
+  role: '…',                           // lời dặn cố định, giống nhau cho mọi việc
+  draft: z.object({ … }),              // hình dạng bài phải nộp
+  brief: input => [{ text }, { picture }],
+  check: (input, draft, desk) => [],   // lỗi khách quan, trả lại cho người làm để sửa
+  finish: (input, draft, desk) => …,   // tạo đầu ra từ bài đã đạt
 });
 ```
+
+Đề thi nằm ở `exam/exam.ts` cạnh block. Kho kiến thức và tài nguyên máy đi theo **công cụ**: công cụ khai nó cần `network`, `psd` hay `render`, và công cụ tìm kiếm mang phiên bản của kho nó đọc. Block không khai lại hai thứ đó.
+
+Một công cụ có mục `offer` thì người làm gọi được. Không có mục đó thì chỉ code của block (`check`, `finish`) dùng.
 
 `finish` tạo những đầu ra mà agent **không được tự khai**: khung hình đã render, nguyên văn lời kể, bố trí cuối cảnh. Nhờ vậy API và IDE nộp bài giống hệt nhau.
 
@@ -228,11 +231,11 @@ Mọi đầu ra là một bản ghi không sửa được:
 
 Bảng `jobs` ghi block nào, ở lượt chạy nào, đã biến những kết quả nào thành kết quả nào. Tách ra như vậy thì hai lượt cho cùng nội dung sẽ dùng chung một bản ghi.
 
-- **Khóa dùng lại** gồm: block, phiên bản, phiên bản từng công cụ, cấu hình, prompt, model, phiên bản kho kiến thức và mã đầu vào. Trùng khóa thì không chạy lại.
+- **Khóa dùng lại** gồm: block, phiên bản, mã đầu vào, phiên bản từng công cụ (công cụ tìm kiếm mang phiên bản kho kiến thức). Block `agent` thêm: model và mức suy nghĩ, lời dặn `role`, góp ý và bài cũ nếu bị trả lại. Trùng khóa thì không chạy lại.
 - **Đổi một thứ chỉ làm cũ phần phụ thuộc vào nó.** Đổi diễn viên của Minh thì chỉ các cảnh có Minh phải dựng lại. Điều này đúng nhờ `scene.pack` (mục 8.1): nó cắt riêng phần của từng cảnh. Gói của cảnh không có Minh giữ nguyên mã băm, nên phía sau không chạy lại.
 - **Sổ sự kiện chỉ ghi thêm:** ai làm, model nào, token, tiền, thời gian, lỗi.
 
-Các bảng: `runs`, `jobs`, `artifacts`, `approvals`, `events`, `budget`. Chỉ tiến trình bộ chạy được ghi.
+Các bảng: `jobs`, `artifacts`, `approvals`, `events`. Tiền đã tiêu tính từ `events`, nơi ghi từng lượt gọi model. Chỉ tiến trình bộ chạy được ghi.
 
 ### 5.3 Chạy song song
 
@@ -252,8 +255,9 @@ Trong hai lượt API có chụp ảnh ở repo cũ, chờ model chiếm 82% và
 
 ### 5.4 Ngân sách
 
-- Có trần cho mỗi việc, mỗi cảnh và mỗi tập. Trần của cảnh tính theo **cảnh đó**, không cộng dồn các cảnh trước.
-- Giữ chỗ tiền trước khi gọi, quyết toán sau khi có số thật.
+- Có trần cho mỗi việc (ghi trong block) và cho cả lượt chạy (`--usd`). **Không ghi `--usd` thì trần là 0,** nên không lượt nào tiêu tiền khi bạn chưa cho phép. Trần của cảnh và của tập sẽ thêm cùng bộ chạy flow.
+- Giữ chỗ theo **giá cao nhất có thể** trước khi gọi, quyết toán theo số thật sau khi gọi. Độ dài câu trả lời bị giới hạn theo số tiền còn lại, nên các việc chạy song song cũng không vượt trần.
+- Lượt gọi đứt giữa chừng, không biết có bị tính tiền không, thì ghi theo giá cao nhất.
 - Chạm trần thì dừng ở `cho_nguoi` và giữ bản tốt nhất đang có.
 
 ### 5.5 Trả lại việc
@@ -288,6 +292,8 @@ Cùng block, cùng công cụ, cùng kiểm tra. Chỉ khác người suy nghĩ.
 | `work_tool` | Gọi một công cụ mà block đó được phép dùng |
 | `work_submit` | Nộp bài. Bộ chạy tự gọi `check` và `finish`, gồm cả render |
 | `work_status` | Xem tiến độ và lý do bị trả lại |
+
+**Đã viết:** `WorkDesk` trong `core` giữ các việc đang chờ, và lệnh đang chạy mở một cổng chỉ dùng được trên máy này (`127.0.0.1:4310`). Lệnh nào cần người suy nghĩ thì nhận `--usd=<trần>` để dùng model API, hoặc `--ide=<tên model>` để chờ IDE. **Chưa viết:** máy chủ MCP bọc bốn công cụ trên quanh cổng đó.
 
 Ba lớp chống đi tắt:
 
@@ -354,17 +360,25 @@ Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
 
 ```json
 {
-  "assetId": "psd_0d8580d685549e4d99ee",
-  "name": "大圣",
-  "type": "character",
-  "looks": "Khỉ mặc giáp vàng, đội mão lông trĩ đỏ",
-  "knownAs": ["Tôn Ngộ Không", "Tề Thiên Đại Thánh"],
+  "id": "psd_0d8580d685549e4d99ee",
+  "file": "psd_0d8580d685549e4d99ee",
+  "fileName": "大圣",
+  "kind": "character",
+  "name": "Tôn Ngộ Không giáp vàng",
+  "looks": "Người khỉ trẻ mặc giáp vàng, đội mão cắm hai lông trĩ đỏ",
+  "era": "cổ trang Trung Hoa",
+  "art": "hoạt hình viền đen tô mảng phẳng",
+  "knownAs": ["Tôn Ngộ Không", "孙悟空"],
+  "words": ["khỉ", "giáp vàng", "西游记"],
+  "layers": [],
+  "seen": [{ "picture": "3f9a….jpg", "cells": [1, 2, 3] }],
   "poses": 28,
   "faces": 73,
-  "faceSource": "own",
-  "describedBy": { "model": "...", "sheet": "mã ảnh đã xem" }
+  "faceSource": "own"
 }
 ```
+
+`kind` là `character`, `faces`, `place`, `prop`, `effect` hoặc `graphic`. Một món trong file nhiều món có mã `psd_…#7`, với 7 là ô đầu tiên của nó, và `layers` ghi các lớp thuộc về nó. Model nào đã viết thẻ thì xem trong sổ sự kiện.
 
 `faceSource` nhận một trong bốn giá trị:
 
@@ -372,8 +386,8 @@ Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
 |---|---|---|
 | `own` | PSD có nhóm mặt riêng | `asset.index` đọc từ lớp |
 | `shared` | PSD chỉ có một mặt mẫu, `sampleFace`. Dùng thêm bộ mặt chung, đặt vào đúng chỗ của mặt mẫu | `asset.index` đọc từ lớp |
-| `baked` | Mặt vẽ liền vào dáng | `asset.describe` nhìn hình |
-| `none` | Không có mặt | `asset.describe` nhìn hình |
+| `baked` | Mặt vẽ liền vào dáng, hoặc bị mặt nạ, khăn che nên không cần ghép | `asset.describe` nhìn hình |
+| `none` | Đầu để trống mà file không cho biết đặt mặt vào đâu | `asset.describe` nhìn hình |
 
 File không có lớp mặt thì chỉ mục ghi `unseen`. **File có nhóm mặt vẫn có thể là `baked`:** khoảng 8 trong 120 nhân vật xem thử có mắt vẽ sẵn trong dáng, ghép thêm mặt là thành bốn mắt. Vì vậy `asset.describe` xem ô "đầu chưa ghép mặt" của mọi nhân vật, và được sửa `own` thành `baked`.
 
@@ -877,7 +891,7 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Đề thi chỉ đếm được ô, không biết hình có đúng không.** Đổi cách vẽ thì phải soi lại bằng mắt: `npm run library -- sheet <tên>`. Mắt nằm trên tóc và nhân vật bốn mắt đều chỉ lộ ra khi nhìn.
 - **Từ repo cũ:** `cũ:story_workflow_ui/visual-editor/scripts/extract-one-psd.py`. Phần ghép mặt là viết mới.
 
-### 19.3 `asset.describe` · agent · mốc 1
+### 19.3 `asset.describe` · agent · mốc 1 · đã viết, chưa chạy với model thật
 
 - **Nhận:** `AssetIndex` và `AssetSheet` của một PSD.
 - **Trả:** một `AssetCard` cho mỗi nhân vật, hoặc mỗi thứ nếu PSD gộp nhiều món. Thẻ ghi các ô thuộc về nó, vì một thứ có thể được vẽ nhiều lần.
@@ -885,8 +899,10 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Model ghi loại** (nhân vật, nền, đạo cụ, hiệu ứng). Với nhân vật, model nhìn ô đầu chưa ghép mặt và cho biết mặt đã vẽ liền hay chưa.
 - **Tên file là manh mối tốt cho file nhiều món.** Nhiều file ghi đủ tên từng món, ví dụ `地球北极，地球南极，地球全貌…`, nhưng thứ tự chưa chắc trùng thứ tự lớp.
 - **Model không được tự khai số liệu.** Số dáng, số mặt, nguồn mặt `own` và `shared` do code chép từ chỉ mục. `knownAs` chỉ ghi khi tên file hoặc hình cho thấy rõ là ai.
-- **Chặn khi:** có ô món không thuộc đúng một thẻ, thiếu `looks`, trỏ tới ô không có trong ảnh.
-- **Máy và ngân sách:** `network`. 2 lần gọi, 0,01 USD, 1 phút.
+- **Chặn khi:** có ô món không thuộc đúng một thẻ, thiếu `looks`, trỏ tới ô không có trong ảnh, nhân vật mà không trả lời mục mặt.
+- **Máy và ngân sách:** `network`. 3 lần gọi, 0,02 USD, 4 phút. File 40 món cần khoảng 6.000–8.000 token trả lời **[ước]**.
+- **Lệnh:** `npm run library -- cards --shape=sheet,single --usd=0.5`.
+- **Đề thi:** 15 câu, đáp án soi bằng mắt.
 - **Từ repo cũ:** không có. Đây là phần kho cũ thiếu.
 
 ### 19.4 `story.facts` · agent · mốc 1

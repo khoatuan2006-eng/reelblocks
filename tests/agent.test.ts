@@ -18,6 +18,7 @@ const rhyme = defineBlock({
   id: 'word.rhyme',
   version: 1,
   kind: 'agent',
+  executors: ['api', 'ide'],
   input: { word: Word },
   output: { rhyme: Rhyme },
   tools: ['words.look_up'],

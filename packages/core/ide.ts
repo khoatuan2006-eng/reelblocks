@@ -1,0 +1,87 @@
+import { z } from 'zod';
+import type { AgentJob, Reply, Thinker } from './agent.ts';
+import type { Part } from './block.ts';
+
+/** What an IDE is told about one job. */
+export interface Work {
+  id: string;
+  block: string;
+  role: string;
+  parts: Part[];
+  tools: { name: string; about: string; input: object }[];
+}
+
+/**
+ * Agent jobs waiting for an IDE. The runner puts them here; the IDE takes one, uses the tools of its block and hands
+ * in. It has no other way to change anything (BLUEPRINT 6).
+ */
+export class WorkDesk implements Thinker {
+  readonly id: string;
+  readonly executor = 'ide';
+  #open = new Map<string, { job: AgentJob; taken: boolean; refused: number; finish: () => void; fail: (error: Error) => void }>();
+  #count = 0;
+
+  /** `who` names the model in the IDE, because its work is not another model's work. */
+  constructor(who: string) {
+    this.id = `ide/${who}`;
+  }
+
+  think(job: AgentJob): Promise<void> {
+    return new Promise((finish, fail) => this.#open.set(`viec-${++this.#count}`, { job, taken: false, refused: 0, finish, fail }));
+  }
+
+  /** The oldest job nobody took. Taking it again after losing it is done with `read`. */
+  next(): Work | undefined {
+    for (const [id, work] of this.#open) {
+      if (work.taken) continue;
+      work.taken = true;
+      return this.read(id);
+    }
+  }
+
+  read(id: string): Work {
+    const { job } = this.#find(id);
+    return {
+      id,
+      block: job.block.id,
+      role: job.block.role,
+      parts: job.opening,
+      tools: job.offers.map(({ name, about, input }) => ({ name, about, input: z.toJSONSchema(input, { io: 'input' }) })),
+    };
+  }
+
+  /** `submit` is one of the tools. */
+  async use(id: string, tool: string, input: unknown): Promise<Reply> {
+    const work = this.#find(id);
+    try {
+      const reply = await work.job.use(tool, input);
+      if (reply.failed) work.refused++;
+      if (work.job.done) {
+        this.#open.delete(id);
+        work.finish();
+      }
+      return reply;
+    } catch (error) {
+      // The block itself broke: that is no mistake of the thinker, so the job ends.
+      this.#open.delete(id);
+      work.fail(error as Error);
+      throw error;
+    }
+  }
+
+  giveUp(id: string, why: string): void {
+    const work = this.#find(id);
+    this.#open.delete(id);
+    work.fail(Error(why));
+  }
+
+  status(): { id: string; block: string; taken: boolean; refused: number }[] {
+    return [...this.#open].map(([id, { job, taken, refused }]) => ({ id, block: job.block.id, taken, refused }));
+  }
+
+  #find(id: string) {
+    const work = this.#open.get(id);
+    if (!work) throw Error(`Không có việc ${id} đang mở`);
+    return work;
+  }
+}

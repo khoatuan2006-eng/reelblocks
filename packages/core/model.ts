@@ -52,6 +52,7 @@ export class Unbilled extends Error {}
 /** Lets a model do an agent job: ask, run the tools it wants, give back the results, until the work is accepted. */
 export class ModelThinker implements Thinker {
   readonly id: string;
+  readonly executor = 'api';
   readonly #model: Model;
   readonly #purse: Purse;
 

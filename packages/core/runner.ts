@@ -22,6 +22,8 @@ export class Runner {
   #tools: Map<string, Tool>;
   #limiters: Map<string, Limiter>;
   #thinkerFor?: (block: AgentBlock) => Thinker;
+  /** Work under way, so that two askers of the same thing wait for one answer instead of paying for two. */
+  #running = new Map<string, Promise<JobResult<any>>>();
 
   constructor(options: { store: Store; tools: Tool[]; limits: Record<string, number>; thinkerFor?: (block: AgentBlock) => Thinker }) {
     this.#store = options.store;
@@ -55,31 +57,46 @@ export class Runner {
       if (before) {
         this.#store.log(this.runId, 'reused', name, { key });
         // Refuses a result saved before its contract or block changed shape without a new version number.
-        return { outputs: parsePorts(name, 'kết quả đã lưu', block.output, this.#load(before.outputs)) as Values<O>, reused: true, draft: before.draft };
+        return { outputs: parsePorts(name, 'kết quả đã lưu', block.output, this.#load(before.outputs)) as Values<O>, reused: true, ...('draft' in before && { draft: before.draft }) };
       }
-
-      const context = this.#contextFor(name, tools);
-      let result: Values<O>, draft: unknown;
-      if (block.kind === 'agent') {
-        const job = new AgentJob(block, given, context, tools, redo);
-        await thinker!.think(job, { hold: (resource, task) => this.#hold(resource, task), log: data => this.#store.log(this.runId, 'asked', name, { key, ...data }) });
-        if (!job.done) throw Error(`${name}: ${thinker!.id} dừng mà chưa nộp bài`);
-        ({ draft, outputs: result } = job.done);
-      } else result = await block.run(given, context);
-      const outputs = parsePorts(name, 'đầu ra', block.output, result) as Values<O>;
-      const problems = block.kind === 'code' ? (block.check?.(given, outputs) ?? []) : [];
-      if (problems.length) throw Error(`${name} bị từ chối: ${problems.join('; ')}`);
-
-      this.#store.finishJob(
-        { key, block: name, run: this.runId, inputs, draft },
-        Object.fromEntries(Object.entries(block.output).map(([port, c]) => [port, { type: c.type, data: outputs[port] }])),
-      );
-      this.#store.log(this.runId, 'done', name, { key, ms: Date.now() - started });
-      return { outputs, reused: false, draft };
+      const same = this.#running.get(key);
+      if (same) return { ...(await same), reused: true };
+      const work = this.#work(block, { key, name, inputs }, given, tools, thinker, redo);
+      this.#running.set(key, work);
+      return await work.finally(() => this.#running.delete(key));
     } catch (error) {
       this.#store.log(this.runId, 'failed', name, { error: messageOf(error), ms: Date.now() - started });
       throw error;
     }
+  }
+
+  async #work<I extends Ports, O extends Ports>(
+    block: Block<I, O>,
+    { key, name, inputs }: { key: string; name: string; inputs: Record<string, string> },
+    given: Values<I>,
+    tools: Tool[],
+    thinker?: Thinker,
+    redo?: Redo,
+  ): Promise<JobResult<O>> {
+    const started = Date.now();
+    const context = this.#contextFor(name, tools);
+    let result: Values<O>, draft: unknown;
+    if (block.kind === 'agent') {
+      const job = new AgentJob(block, given, context, tools, redo);
+      await thinker!.think(job, { hold: (resource, task) => this.#hold(resource, task), log: data => this.#store.log(this.runId, 'asked', name, { key, ...data }) });
+      if (!job.done) throw Error(`${name}: ${thinker!.id} dừng mà chưa nộp bài`);
+      ({ draft, outputs: result } = job.done);
+    } else result = await block.run(given, context);
+    const outputs = parsePorts(name, 'đầu ra', block.output, result) as Values<O>;
+    const problems = block.kind === 'code' ? (block.check?.(given, outputs) ?? []) : [];
+    if (problems.length) throw Error(`${name} bị từ chối: ${problems.join('; ')}`);
+
+    this.#store.finishJob(
+      { key, block: name, run: this.runId, inputs, draft },
+      Object.fromEntries(Object.entries(block.output).map(([port, c]) => [port, { type: c.type, data: outputs[port] }])),
+    );
+    this.#store.log(this.runId, 'done', name, { key, ms: Date.now() - started });
+    return { outputs, reused: false, ...(draft !== undefined && { draft }) };
   }
 
   /** One job per item, results in the order given. A failed item does not stop the others. */
@@ -124,7 +141,9 @@ export class Runner {
 
   #thinker(block: AgentBlock<any, any>): Thinker {
     if (!this.#thinkerFor) throw Error(`${block.id} cần model, nhưng lượt chạy này không có model nào`);
-    return this.#thinkerFor(block);
+    const thinker = this.#thinkerFor(block);
+    if (!block.executors.includes(thinker.executor)) throw Error(`${block.id} không cho ${thinker.id} làm`);
+    return thinker;
   }
 
   #hold<T>(resource: string, task: () => Promise<T>): Promise<T> {

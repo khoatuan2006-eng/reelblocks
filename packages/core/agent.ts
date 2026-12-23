@@ -99,5 +99,6 @@ const recall = ({ notes, draft }: Redo): Part[] => [
 export interface Thinker {
   /** Part of the reuse key: another model, or the same one set differently, is other work. */
   readonly id: string;
+  readonly executor: 'api' | 'ide';
   think(job: AgentJob, help: { hold<T>(resource: string, task: () => Promise<T>): Promise<T>; log(data: object): void }): Promise<void>;
 }

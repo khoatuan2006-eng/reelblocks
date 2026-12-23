@@ -1,31 +1,52 @@
-// npm run exam -- <block>     run a block on its exam with nothing reused, print every mistake
+// npm run exam -- <block> [--usd=0.5 | --ide=<model name>] [--tries=3] [--only=<text>]
+// Runs a block on its exam with nothing reused and prints every mistake. A block with a thinker is asked each question
+// several times, because its answers differ (BLUEPRINT 13.2).
 import { globSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import type { Block, Ports, Question } from '#core';
-import type { Library } from '#assets';
-import { openServices } from './services.ts';
+import type { ExamGiven } from '#contracts';
+import assetIndex from '../../blocks/asset.index/block.ts';
+import assetSheet from '../../blocks/asset.sheet/block.ts';
+import { openServices, thinkingFrom, thinkingOptions } from './services.ts';
 
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { ...thinkingOptions, tries: { type: 'string' }, only: { type: 'string' } } });
 const blocks = new URL('../../blocks/', import.meta.url);
 const known = globSync('*/exam/exam.ts', { cwd: fileURLToPath(blocks) }).map(p => p.split(/[\\/]/)[0]!);
-const id = process.argv[2] ?? '';
+const id = positionals[0] ?? '';
 if (!known.includes(id)) throw Error(`Cách dùng: npm run exam -- <block>. Block có đề thi: ${known.join(', ')}`);
 
 const block: Block<Ports, Ports> = (await import(new URL(`${id}/block.ts`, blocks).href)).default;
-const exam: (library: Library) => Question<Ports, Ports>[] = (await import(new URL(`${id}/exam/exam.ts`, blocks).href)).default;
+const exam: (given: ExamGiven) => Question<Ports, Ports>[] | Promise<Question<Ports, Ports>[]> = (await import(new URL(`${id}/exam/exam.ts`, blocks).href)).default;
+if (block.kind === 'agent' && values.usd === undefined && values.ide === undefined) throw Error(`${id} cần model: thêm --usd=<trần chi phí> hoặc --ide=<tên model trong IDE>`);
 
-const services = openServices({ fresh: true });
+const services = await openServices({ fresh: true, ...thinkingFrom(values) });
 try {
-  const questions = exam(services.library);
-  const results = await services.runner.runEach(block, questions.map(q => q.input));
+  const { files } = services.library;
+  const questions = (
+    await exam({
+      files,
+      async look(fileId) {
+        const file = files.find(f => f.id === fileId);
+        if (!file) throw Error(`Kho PSD không có ${fileId}`);
+        const { index } = (await services.runner.run(assetIndex, { file })).outputs;
+        return { index, sheet: (await services.runner.run(assetSheet, { index })).outputs.sheet };
+      },
+    })
+  ).filter(q => q.about.includes(values.only ?? ''));
+
+  const tries = Number(values.tries ?? (block.kind === 'agent' && !values.ide ? 3 : 1)), started = Date.now();
+  const rounds = await Promise.all(Array.from({ length: tries }, () => services.forgetfulRunner().runEach(block, questions.map(q => q.input))));
   let passed = 0;
   for (const [i, q] of questions.entries()) {
-    const r = results[i]!;
-    const mistakes = r.ok ? q.mistakes(r.outputs) : [r.error];
-    if (!mistakes.length) passed++;
-    else console.log(`TRƯỢT  ${q.about}\n       ${mistakes.join('\n       ')}`);
+    const mistakes = rounds.map(r => r[i]!).map(r => (r.ok ? q.mistakes(r.outputs) : [r.error]));
+    const good = mistakes.filter(m => !m.length).length;
+    passed += good;
+    if (good < tries) console.log(`${good ? `${good}/${tries}  ` : 'TRƯỢT'}  ${q.about}\n       ${[...new Set(mistakes.flat())].join('\n       ')}`);
   }
-  console.log(`${id}: đạt ${passed}/${questions.length} câu`);
-  if (passed < questions.length) process.exitCode = 1;
+  const total = questions.length * tries;
+  console.log(`${id}: đạt ${passed}/${total}${tries > 1 ? ` lượt (${questions.length} câu, mỗi câu ${tries} lần)` : ' câu'}, ${Math.round((Date.now() - started) / 1000)} giây${services.purse.spent ? `, ${services.purse.spent.toFixed(4)} USD` : ''}`);
+  if (passed < total) process.exitCode = 1;
 } finally {
   services.close();
 }

@@ -1,5 +1,4 @@
-import type { Library } from '#assets';
-import type { AssetIndex, LibraryFile } from '#contracts';
+import type { AssetIndex, ExamGiven, LibraryFile } from '#contracts';
 import type { Question } from '#core';
 import sampleFaces from './sample-faces.json' with { type: 'json' };
 
@@ -88,8 +87,8 @@ const cases: Case[] = [
   built('psd_29b264714e886c79e465', 'Xe cứu thương trên phông trắng: một món, không phải bối cảnh', 'single', 1),
 ];
 
-export default function exam(library: Library): Question<{ file: typeof LibraryFile }, { index: typeof AssetIndex }>[] {
-  const byId = new Map(library.files.map(f => [f.id, f]));
+export default function exam({ files }: ExamGiven): Question<{ file: typeof LibraryFile }, { index: typeof AssetIndex }>[] {
+  const byId = new Map(files.map(f => [f.id, f]));
   const missing = cases.filter(c => !byId.has(c.file));
   if (missing.length) throw Error(`Kho thiếu file của đề thi: ${missing.map(c => `${c.about} (${c.file})`).join('; ')}`);
   return cases.map(c => ({
