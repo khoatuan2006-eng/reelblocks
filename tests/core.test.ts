@@ -43,6 +43,13 @@ test('same input is not worked on twice; a new block or tool version is', async 
   assert.equal(seen.calls, 3);
 });
 
+test('a saved result that no longer fits its contract is an error, not an answer', async () => {
+  const { runner } = setup(), input = { word: { text: 'chào' } };
+  await runner.run(measure, input);
+  const grown = contract('Size', 1, z.object({ n: z.number().int(), unit: z.string() }));
+  await assert.rejects(runner.run(defineBlock({ ...measure, output: { size: grown }, run: async () => ({ size: { n: 4, unit: 'chữ' } }), check: () => [] }), input), /kết quả đã lưu "size" không đúng kiểu Size@1/);
+});
+
 test('a result that breaks its type or its check is refused, logged and not kept', async () => {
   const { store, runner } = setup();
   const wrong = defineBlock({ ...measure, id: 'word.wrong', run: async () => ({ size: { n: 1.5 } }) });

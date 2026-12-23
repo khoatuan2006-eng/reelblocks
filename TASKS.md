@@ -4,8 +4,8 @@
 
 | Việc | Máy | Nhánh | Tình trạng |
 |---|---|---|---|
-| Block `asset.sheet` | chính | `block/asset.sheet` | sắp làm |
-| Nền gọi model, block `asset.describe` | chính | – | chờ |
+| Block `asset.sheet` | chính | `block/asset.sheet` | đã viết |
+| Nền gọi model, block `asset.describe` | chính | `block/asset.describe` | sắp làm |
 | **Việc 1.** Kiểm tra độc lập `asset.index` | phụ | `review/asset.index` | chưa làm |
 | **Việc 2.** Block `audio.timing` | phụ | `block/audio.timing` | chưa làm |
 | **Việc 3.** Phần code của `story.facts` | phụ | `block/story.facts` | chưa làm |
@@ -44,7 +44,7 @@ Code cũ chỉ để đọc tham khảo: https://github.com/khoatuan2006-eng/2om
 
 **Mục đích:** đọc từng beat của một cảnh thành tiếng, đo độ dài thật, và tính số khung hình cho từng beat.
 
-**Đọc:** `BLUEPRINT.md` mục 5.2, 5.3, 19.8. Hợp đồng `packages/contracts/timing-lock.ts` và `story-facts.ts`. Mẫu để làm theo: `blocks/asset.index/` cho block, `packages/assets/psd-reader.ts` cho công cụ có bộ nhớ đệm và tiến trình Python.
+**Đọc:** `BLUEPRINT.md` mục 5.2, 5.3, 19.8. Hợp đồng `packages/contracts/timing-lock.ts` và `story-facts.ts`. Mẫu để làm theo: `blocks/asset.index/` cho block, `packages/assets/psd-read.ts` cho công cụ có bộ nhớ đệm, `packages/assets/python.ts` cho tiến trình Python.
 
 **Cài thêm:** `ffmpeg` (kèm `ffprobe`) trong PATH, và gói Python `edge-tts`, ghi phiên bản vào `requirements.txt`.
 

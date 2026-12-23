@@ -1,16 +1,44 @@
 // npm run library -- index [--limit=200]     index the PSD library; files already indexed are skipped
 // npm run library -- broken                  the same, then list the damaged files and why
+// npm run library -- sheet <name or id>      draw the preview of matching files and say where the pictures are
 import { parseArgs } from 'node:util';
 import type { EachResult } from '#core';
 import assetIndex from '../../blocks/asset.index/block.ts';
+import assetSheet from '../../blocks/asset.sheet/block.ts';
 import { openServices } from './services.ts';
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string' } } });
 const command = positionals[0];
-if (command !== 'index' && command !== 'broken') throw Error('Cách dùng: npm run library -- index [--limit=200], hoặc: npm run library -- broken');
+const wanted = positionals[1];
+if (!(command === 'index' || command === 'broken' || (command === 'sheet' && wanted))) {
+  throw Error('Cách dùng: npm run library -- index [--limit=200], hoặc: broken, hoặc: sheet <tên hay mã file>');
+}
 
 const services = openServices();
 try {
+  if (command === 'sheet') await showSheets(wanted!);
+  else await indexLibrary();
+} finally {
+  services.close();
+}
+
+async function showSheets(wanted: string): Promise<void> {
+  const found = services.library.files.filter(f => f.id === wanted || f.name.includes(wanted));
+  if (!found.length) throw Error(`Kho không có file nào tên hay mã chứa "${wanted}"`);
+  if (found.length > 20) console.log(`Có ${found.length} file khớp, chỉ vẽ 20 file đầu`);
+  for (const file of found.slice(0, 20)) {
+    try {
+      const { index } = (await services.runner.run(assetIndex, { file })).outputs;
+      const { sheet } = (await services.runner.run(assetSheet, { index })).outputs;
+      for (const page of sheet.pages) console.log(`${file.name} (${file.id}), ô ${page.cells[0]!.n}-${page.cells.at(-1)!.n}: ${services.files.pathOf(page.picture)}`);
+    } catch (error) {
+      console.error(`${file.name} (${file.id}): ${(error as Error).message}`);
+      process.exitCode = 1;
+    }
+  }
+}
+
+async function indexLibrary(): Promise<void> {
   const files = services.library.files.slice(0, values.limit ? Number(values.limit) : undefined);
   const started = Date.now();
   const results = await services.runner.runEach(assetIndex, files.map(file => ({ file })), {
@@ -22,8 +50,6 @@ try {
   if (command === 'broken') {
     for (const r of results) if (r.ok && r.outputs.index.status === 'unreadable') console.log(`${r.outputs.index.name} (${r.outputs.index.id}): ${r.outputs.index.reason}`);
   }
-} finally {
-  services.close();
 }
 
 function report(ids: string[], results: EachResult<typeof assetIndex.output>[]): void {

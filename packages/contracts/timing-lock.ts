@@ -1,12 +1,9 @@
 import { z } from 'zod';
-import { contract, type Of } from '#core';
+import { contract, FileName, type Of } from '#core';
 import { BeatId, SceneId } from './story-facts.ts';
 
 /** Every film runs at this rate, so lengths can be counted in frames. */
 export const FPS = 30;
-
-/** A stored picture or sound: see `Files` in #core. */
-export const FileName = z.string().regex(/^[0-9a-f]{64}\.[a-z0-9]+$/);
 
 const frames = z.number().int().nonnegative();
 

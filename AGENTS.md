@@ -46,3 +46,4 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 | `npm run exam -- <block>` | Đề thi của một block, ví dụ `asset.index`. Cần kho PSD |
 | `npm run library -- index` | Lập chỉ mục kho. File đã đọc thì bỏ qua |
 | `npm run library -- broken` | Liệt kê file PSD hỏng và lý do |
+| `npm run library -- sheet <tên hoặc mã>` | Vẽ ảnh xem thử của file và in ra chỗ lưu ảnh |

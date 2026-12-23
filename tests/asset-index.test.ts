@@ -39,11 +39,26 @@ test('poses are found when their group is missing or named otherwise', () => {
   assert.deepEqual(names(...inside), ['character', '站立', 2, 0], 'nhóm mặt nằm trong nhóm dáng');
 });
 
+test('faces lying loose with no pose at all are a shared set, not a pile of items', () => {
+  const i = read(stage, layer('1', '微笑'), layer('2', '生气'), layer('3', '大哭'));
+  assert.deepEqual([i.shape, i.faces.map(f => f.set), i.items.length], ['character', ['表情', '表情', '表情'], 0]);
+  assert.equal(read(stage, layer('1', '微笑'), layer('2', '贴纸')).shape, 'sheet', 'một cái tên thì chưa đủ');
+});
+
+test('a second set left at its template spot is lined up with the main one; one placed by hand is not moved', () => {
+  const at = (path: string, name: string, x: number, y: number) => layer(path, name, { box: [x, y, x + 100, y + 80] });
+  const sets = (main: string, x = 363) =>
+    read(group('0', '动作'), layer('0/0', '站立'), group('1', '表情豆豆眼'), at('1/0', '微笑', x, 162), at('1/1', '生气', x, 160), group('2', main), at('2/0', '生气', 351, 222), at('2/1', '微笑', 351, 224)).faceSets;
+  assert.deepEqual(sets('表情'), [{ name: '表情', shift: [0, 0] }, { name: '表情豆豆眼', shift: [-12, 62] }]);
+  assert.deepEqual(sets('表情', 300)[1]!.shift, [0, 0], 'họa sĩ đã đặt tay');
+  assert.ok(sets('蓝色表情').every(s => s.shift.join() === '0,0'), 'không có bộ chính thì không biết dời về đâu');
+});
+
 test('one sample face means shared faces, anchored on its ink; no face layer stays an open question', () => {
   const ink: PsdLayer['box'] = [399, 148, 582, 291];
   const shared = read(group('0', '动作'), layer('0/0', '站立'), layer('1', '表情_通用', { ink }));
   assert.equal(shared.faceSource, 'shared');
-  assert.deepEqual(shared.faceAnchor, ink);
+  assert.deepEqual(shared.sampleFace, { path: '1', name: '表情_通用', box: ink });
   assert.deepEqual(shared.items, [], 'mặt mẫu không phải là một món');
   assert.equal(read(group('0', '动作'), layer('0/0', '站立')).faceSource, 'unseen');
 });

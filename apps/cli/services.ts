@@ -1,7 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Runner, Store } from '#core';
-import { openLibrary, psdReadTool, type Library } from '#assets';
+import { Files, Runner, Store } from '#core';
+import { openLibrary, psdDrawTool, psdReadTool, PsdWorkers, type Library } from '#assets';
 
 const fromRoot = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 
@@ -13,6 +15,7 @@ function config(name: string): any {
 
 export interface Services {
   library: Library;
+  files: Files;
   runner: Runner;
   close(): void;
 }
@@ -23,13 +26,19 @@ export function openServices({ fresh = false } = {}): Services {
   const paths = config('paths.local.json'), limits = config('limits.json');
   const library = openLibrary(paths.psdLibrary);
   const store = new Store(saved('reelblocks.sqlite'));
-  const psd = psdReadTool({ library, cachePath: saved('psd-trees.sqlite'), python: paths.python, workers: limits.psd });
+  const folder = fresh ? mkdtempSync(join(tmpdir(), 'reelblocks-')) : fromRoot('data/files'), files = new Files(folder);
+  const workers = new PsdWorkers(limits.psd, paths.python);
+  const psdRead = psdReadTool({ library, workers, cachePath: saved('psd-trees.sqlite') });
+  const tools = [psdRead, psdDrawTool({ library, workers, files })];
   return {
     library,
-    runner: new Runner({ store, tools: [psd], limits }),
+    files,
+    runner: new Runner({ store, tools, limits }),
     close() {
-      psd.close();
+      workers.close();
+      psdRead.close();
       store.close();
+      if (fresh) rmSync(folder, { recursive: true, force: true });
     },
   };
 }

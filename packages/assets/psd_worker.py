@@ -1,19 +1,24 @@
-"""Reads the layer tree of PSD files. Long-lived worker: one JSON job per stdin line, one JSON answer per stdout line.
+"""Opens PSD files for the tools psd.read and psd.draw. Long-lived: one JSON job per stdin line, one JSON answer per stdout line.
 
-job:    {"id": "...", "path": "..."}
-answer: {"id", "canvas": [w, h], "truncated": bool, "layers": [{"path", "name", "kind", "box", "visible", ...}]}
-     or {"id", "error": "..."}
+read:   {"do": "read", "id", "path"}
+        {"id", "canvas": [w, h], "truncated": bool, "layers": [{"path", "name", "kind", "box", "visible", ...}]}
+draw:   {"do": "draw", "id", "path", "width", "height", "cells": [{"n", "at", "layers", "crop"}]}
+        {"id", "jpeg": base64, "blank": [n, ...]}
+either: {"id", "error": "..."}
 
-It only reports what is in the file. Deciding what a layer means belongs to the asset.index block.
-Pixels are decoded for two kinds of top-level layer only:
+It only reports and draws what is in the file. Deciding what a layer means belongs to the blocks.
+Reading decodes the pixels of two kinds of top-level layer only:
   - one that fills the canvas:   "opaque" (share of solid pixels) and "flat" (one single colour, i.e. an empty stage)
   - a single layer named 表情…:   "ink", the box of the sample face without the guide frame drawn around it
 """
+import base64
+import io
 import json
 import os
 import struct
 import sys
 
+from PIL import Image, ImageDraw, ImageFont
 from psd_tools import PSDImage
 
 FULL = 0.97          # a layer covering this share of the canvas fills it
@@ -23,6 +28,8 @@ FAINT_ALPHA = 3      # alpha this low cannot be seen
 INK_ALPHA = 120      # the solid strokes of a face, without its soft shadows
 GUIDE_MAX_PX = 6     # a guide frame is a thin line (3 px on small faces, 4 on large ones) ...
 GUIDE_COVER = 0.9    # ... running along at least 90% of each side
+BACKDROP = (153, 170, 187)  # neither black outlines nor white clothes vanish on it
+MARGIN = 4
 
 
 def coverage(box, w, h):
@@ -85,20 +92,26 @@ def clear_guide_frame(im):
                 px[p] = (0, 0, 0, 0)
 
 
-def face_ink(layer):
+def is_sample_face(layer, top_level):
+    return top_level and not layer.is_group() and '表情' in layer.name
+
+
+def sample_face(layer):
+    """The sample face without its guide frame, and where it sits on the canvas."""
     im = layer.topil()
-    if im is None:
-        return {}
-    im = im.convert('RGBA')
-    seen = alpha_box(im, FAINT_ALPHA)
+    seen = im and alpha_box(im.convert('RGBA'), FAINT_ALPHA)
     if not seen:
-        return {}
-    im = im.crop(seen)
+        return None, 0, 0
+    im = im.convert('RGBA').crop(seen)
     clear_guide_frame(im)
-    ink = alpha_box(im, INK_ALPHA)
+    return im, layer.left + seen[0], layer.top + seen[1]
+
+
+def face_ink(layer):
+    im, dx, dy = sample_face(layer)
+    ink = im and alpha_box(im, INK_ALPHA)
     if not ink:
         return {}
-    dx, dy = layer.left + seen[0], layer.top + seen[1]
     return {'ink': [ink[0] + dx, ink[1] + dy, ink[2] + dx, ink[3] + dy]}
 
 
@@ -139,7 +152,7 @@ def read(path):
                 walk(layer, entry['path'] + '/')
             elif not prefix:
                 try:
-                    if '表情' in layer.name:
+                    if is_sample_face(layer, True):
                         entry.update(face_ink(layer))
                     elif decodes < MAX_FULL_DECODES and coverage(entry['box'], w, h) >= FULL:
                         decodes += 1
@@ -151,6 +164,73 @@ def read(path):
     return {'canvas': [w, h], 'truncated': truncated, 'layers': layers}
 
 
+def layer_at(psd, path):
+    layer = psd
+    for i in path.split('/'):
+        layer = layer[int(i)]
+    return layer
+
+
+def leaves(layer):
+    """The layers to draw. A group shows what is switched on inside it; whether it is itself switched on does not matter."""
+    if not layer.is_group():
+        return [layer]
+    return [leaf for child in layer if child.visible for leaf in leaves(child)]
+
+
+def pixels(layer, top_level):
+    im, x, y = sample_face(layer) if is_sample_face(layer, top_level) else (layer.topil(), layer.left, layer.top)
+    if im is None:
+        return None, x, y
+    im = im.convert('RGBA')
+    if layer.opacity < 255:
+        im.putalpha(im.getchannel('A').point(lambda a: a * layer.opacity // 255))
+    return im, x, y
+
+
+def draw(path, width, height, cells):
+    psd, decoded, blank = PSDImage.open(path), {}, []
+    sheet, font = Image.new('RGB', (width, height), BACKDROP), ImageFont.load_default(20)
+
+    def picture(layers, crop):
+        if layers is None:
+            im = psd.topil()
+            return im and im.convert('RGBA')
+        parts = []
+        for p, (dx, dy) in ((l['path'], l['shift']) for l in layers):
+            if p not in decoded:
+                decoded[p] = [pixels(leaf, '/' not in p) for leaf in leaves(layer_at(psd, p))]
+            parts += [(im, x + dx, y + dy) for im, x, y in decoded[p] if im]
+        if not parts:
+            return None
+        l, t, r, b = crop or (min(x for _, x, _ in parts), min(y for _, _, y in parts),
+                              max(x + im.width for im, x, _ in parts), max(y + im.height for im, _, y in parts))
+        out = Image.new('RGBA', (r - l, b - t), (0, 0, 0, 0))
+        for im, x, y in parts:
+            placed = Image.new('RGBA', out.size, (0, 0, 0, 0))
+            placed.paste(im, (x - l, y - t))
+            out = Image.alpha_composite(out, placed)
+        return out
+
+    for cell in cells:
+        im = picture(cell['layers'], cell['crop'])
+        seen = im and alpha_box(im, FAINT_ALPHA)
+        if not seen:
+            blank.append(cell['n'])
+            continue
+        if cell['crop'] is None:
+            im = im.crop(seen)
+        l, t, r, b = cell['at']
+        room = (r - l - 2 * MARGIN, b - t - 2 * MARGIN)
+        scale = min(room[0] / im.width, room[1] / im.height)
+        im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS)
+        sheet.paste(im, ((l + r - im.width) // 2, (t + b - im.height) // 2), im)
+        ImageDraw.Draw(sheet).text((l + 6, t + 4), str(cell['n']), font=font, fill='white', stroke_width=3, stroke_fill='black')
+    out = io.BytesIO()
+    sheet.save(out, 'JPEG', quality=88)
+    return {'jpeg': base64.b64encode(out.getvalue()).decode(), 'blank': blank}
+
+
 if __name__ == '__main__':
     sys.stdin.reconfigure(encoding='utf-8')
     sys.stdout.reconfigure(encoding='utf-8')
@@ -159,7 +239,8 @@ if __name__ == '__main__':
             continue
         job = json.loads(line)
         try:
-            answer = {'id': job['id'], **read(job['path'])}
+            result = read(job['path']) if job['do'] == 'read' else draw(job['path'], job['width'], job['height'], job['cells'])
+            answer = {'id': job['id'], **result}
         except Exception as e:  # a corrupt file is an answer, not a crash
             answer = {'id': job['id'], 'error': why_unreadable(job['path'], e)}
         print(json.dumps(answer, ensure_ascii=False), flush=True)

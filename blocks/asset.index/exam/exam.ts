@@ -42,9 +42,9 @@ const cases: Case[] = [
       about: `${name}: có một mặt mẫu, dùng mặt chung`,
       mistakes: i => [
         ...same('nguồn mặt', i.faceSource, 'shared'),
-        ...(i.faceAnchor?.every((v, k) => Math.abs(v - anchor[k]!) <= TOLERANCE)
+        ...(i.sampleFace?.box.every((v, k) => Math.abs(v - anchor[k]!) <= TOLERANCE)
           ? []
-          : [`điểm neo: cần khoảng ${anchor}, nhận ${i.faceAnchor}`]),
+          : [`điểm neo: cần khoảng ${anchor}, nhận ${i.sampleFace?.box}`]),
       ],
     }),
   ),
@@ -61,6 +61,24 @@ const cases: Case[] = [
   },
   character('psd_370e50cf5369ee60b89e', '一柠: nhóm mặt nằm trong nhóm dáng', 28, 122),
   character('psd_5d513860b0ff4054b7c5', '新表情（张嘴闭嘴）: bộ mặt dùng chung, không có dáng', 0, 1353),
+  character('psd_e61134ecbbdf13208531', '【新表情】豆豆眼: bộ mặt dùng chung, 73 mặt để rời không có nhóm', 0, 73),
+  {
+    file: 'psd_4885696c16cc6390e0cd',
+    about: '齐天大圣: bộ 表情豆豆眼 còn nằm ở vị trí mặc định, lệch lên trán',
+    mistakes: i => {
+      const [main, dots] = i.faceSets;
+      const [x, y] = dots?.shift ?? [0, 0];
+      return [
+        ...same('bộ chính', main, { name: '表情', shift: [0, 0] }),
+        ...(Math.abs(x + 12) <= TOLERANCE && Math.abs(y - 62) <= TOLERANCE ? [] : [`độ dời: cần khoảng -12,62, nhận ${dots?.shift}`]),
+      ];
+    },
+  },
+  {
+    file: 'psd_4d1080e9a0b786fa0c17',
+    about: 'Q版白卫衣男: bộ mắt chấm được đặt tay, không được dời',
+    mistakes: i => same('độ dời', i.faceSets.map(s => s.shift), [[0, 0], [0, 0]]),
+  },
   built('psd_ce434a6d55bca4559a37', 'Tám món trong một file, có phong thư, lớp không có tên thật', 'sheet', 8),
   built('psd_a4879872da707f211a5a', 'Đấu trường vẽ bằng hai mươi mấy lớp, không lớp nào tự phủ kín', 'scene'),
   built('psd_e6345fafa419569e831c', 'Phòng mổ: tranh nền thường gặp nhất, một lớp đặc phủ kín', 'scene', 1),

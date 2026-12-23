@@ -313,7 +313,7 @@ Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
 | `AssetNeed@1` | Một thứ truyện cần có hình: vai, nơi chốn hoặc đạo cụ | Mới |
 | `Voice@1` | Giọng đọc, tốc độ, số khung đệm sau mỗi beat | Phần đầu của `timing-lock.json` |
 | `LibraryFile@1` | Một file PSD đang có trong kho: mã, tên, dung lượng, ngày sửa | `psd-archive.sqlite` |
-| `AssetIndex@1` | Một PSD qua các lớp của nó: dạng file, dáng, mặt, từng món, nguồn mặt. Hoặc lý do file hỏng | `psd-archive.sqlite` |
+| `AssetIndex@2` | Một PSD qua các lớp của nó: dạng file, dáng, mặt, độ dời từng bộ mặt, từng món, nguồn mặt. Hoặc lý do file hỏng | `psd-archive.sqlite` |
 | `AssetSheet@1` | Ảnh xem thử của một PSD và chú thích ô nào là gì | Mới |
 | `AssetCard@1` | Mô tả từ ảnh, loại (nhân vật, nền, đạo cụ, hiệu ứng), dáng, mặt, nguồn mặt, phong cách | Mới |
 | `CastChoice@1` | Kết quả cho một `AssetNeed`: tài nguyên được chọn hoặc `none`, lý do, ứng viên bị loại | Mới |
@@ -366,9 +366,20 @@ Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
 }
 ```
 
-`faceSource` nhận một trong bốn giá trị: `own` (PSD có nhóm mặt riêng), `shared` (PSD chỉ có một mặt mẫu, dùng thêm bộ mặt chung), `baked` (mặt vẽ liền vào dáng), `none`. Hai giá trị đầu do `asset.index` đọc từ lớp. File không có lớp mặt thì chỉ mục ghi `unseen`, và `asset.describe` nhìn hình để chọn `baked` hoặc `none`. Loại `shared` lưu thêm `faceAnchor`: vị trí và bề rộng của mặt mẫu. Mục 9.1 giải thích vì sao cần trường này.
+`faceSource` nhận một trong bốn giá trị:
 
-Với đạo cụ, bối cảnh và hiệu ứng, **mỗi món trong PSD có một thẻ riêng**, kèm `itemId`. Một PSD đạo cụ thường gộp nhiều món không liên quan nhau.
+| Giá trị | Nghĩa | Ai xác định |
+|---|---|---|
+| `own` | PSD có nhóm mặt riêng | `asset.index` đọc từ lớp |
+| `shared` | PSD chỉ có một mặt mẫu, `sampleFace`. Dùng thêm bộ mặt chung, đặt vào đúng chỗ của mặt mẫu | `asset.index` đọc từ lớp |
+| `baked` | Mặt vẽ liền vào dáng | `asset.describe` nhìn hình |
+| `none` | Không có mặt | `asset.describe` nhìn hình |
+
+File không có lớp mặt thì chỉ mục ghi `unseen`. **File có nhóm mặt vẫn có thể là `baked`:** khoảng 8 trong 120 nhân vật xem thử có mắt vẽ sẵn trong dáng, ghép thêm mặt là thành bốn mắt. Vì vậy `asset.describe` xem ô "đầu chưa ghép mặt" của mọi nhân vật, và được sửa `own` thành `baked`.
+
+**Bộ mặt thứ hai thường nằm sai chỗ.** Họa sĩ đặt bộ chính `表情` lên đầu, nhưng quên bộ `表情豆豆眼` ở vị trí mặc định trong 768 trên 1.098 file có hai bộ. `faceSets` ghi độ dời `shift` của từng bộ. Ai ghép mặt cũng phải cộng `shift`, kể cả engine dựng phim.
+
+Với đạo cụ, bối cảnh và hiệu ứng, **mỗi thứ trong PSD có một thẻ riêng**, kèm các món thuộc về nó. Một PSD đạo cụ thường gộp nhiều thứ không liên quan nhau, nhưng cũng có file vẽ một thứ nhiều lần: con báo ba dáng, nhân vật ba góc nhìn, hoạt hình 95 khung.
 
 ### 7.3 Nhu cầu tài nguyên và chỗ còn thiếu
 
@@ -523,7 +534,7 @@ Vì vậy:
 
 **Bài học về đạo cụ: tên không đủ để tìm.**
 
-- 299 PSD chứa nhiều món rời, tổng cộng 2.313 món, trong đó 1.952 món chỉ có tên máy đặt như `元件 90001` **[đo]**. Muốn tìm được thì mỗi món phải có thẻ do model nhìn mà viết.
+- 298 PSD chứa nhiều món rời, tổng cộng 2.240 món, trong đó 1.952 món chỉ có tên máy đặt như `元件 90001` **[đo]**. Muốn tìm được thì mỗi món phải nằm trong một thẻ do model nhìn mà viết.
 - Ở EP09 S03, bộ tìm cũ khớp chữ `刀` với `刀气` (luồng đao khí) rồi ghi nhu cầu "đao / kiếm" là có trong thư viện. Khóa casting của tập không có Samehada, cảnh vẫn được dựng, và Kisame ra đòn tay không **[đo]**.
 - Tìm theo tên file và tên lớp trong cả kho cũng không thấy Samehada **[đo]**. Nó có thể nằm trong số món không tên, hoặc kho không có. Phải viết thẻ xong mới biết chắc.
 
@@ -808,8 +819,10 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 
 - **Nhận:** một `LibraryFile`. Công cụ `psd.read` đổi mã thành đường dẫn, block không thấy đường dẫn.
 - **Trả:** `AssetIndex`.
-- **Các bước:** đọc cây lớp → nhận nhóm dáng `动作…` và các nhóm mặt `…表情…`, `…瞳孔`, kể cả khi nhóm mặt nằm trong nhóm dáng → bỏ phông trơn → liệt kê từng món còn lại → xác định `faceSource`, đo điểm neo.
+- **Các bước:** đọc cây lớp → nhận nhóm dáng `动作…` và các nhóm mặt `…表情…`, `…瞳孔`, kể cả khi nhóm mặt nằm trong nhóm dáng → bỏ phông trơn → liệt kê từng món còn lại → xác định `faceSource`, đo chỗ của mặt mẫu, tính độ dời của từng bộ mặt.
 - **Dáng để sai chỗ vẫn phải nhận ra.** Vài file, trong đó có `卡卡西` và `大筒木舍人`, để dáng rời hoặc đặt tên nhóm khác. File có nhóm mặt, hoặc có lớp `站立`, mà không có nhóm dáng thì phần còn lại là dáng.
+- **Bộ mặt để rời.** `【新表情】豆豆眼` có 73 mặt không nằm trong nhóm nào. File không có dáng mà có cả lớp `微笑` và `生气` là một bộ mặt.
+- **Bộ mặt bị bỏ quên.** Bộ thứ hai có `微笑` nằm đúng một trong hai vị trí mặc định (363,162 hoặc 385,179) thì được dời theo bộ chính, lấy trung vị độ lệch của các biểu cảm trùng tên. Bộ họa sĩ đã đặt tay thì **không** dời: dời hết mọi bộ từng làm hỏng các nhân vật Q版.
 - **Chỉ nói điều mà cấu trúc lớp chứng minh được.** Block ghi *dạng file*, không đoán đó là đạo cụ hay hiệu ứng, và không dùng tên file. Loại do `asset.describe` nhìn hình mà ghi vào thẻ.
 
 | Dạng | Nghĩa |
@@ -822,18 +835,18 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 | `empty` | Không có gì dùng được |
 
 - **File hỏng là một kết quả,** kèm lý do, không phải lỗi của block. Lượt quét vẫn đi tiếp.
-- **Chặn khi:** mã trả về khác mã file; một lớp bị dùng cho hai vai trò; có điểm neo mà không phải mặt dùng chung, hoặc ngược lại.
+- **Chặn khi:** mã trả về khác mã file; một lớp bị dùng cho hai vai trò; có mặt mẫu mà không phải mặt dùng chung, hoặc ngược lại.
 - **Máy:** `psd`. Không gọi model. Cây lớp được giữ trong `data/psd-trees.sqlite`, nên sửa cách phân loại không phải đọc lại 64 GB. Chỉ file đổi dung lượng hoặc ngày sửa mới bị đọc lại.
-- **Khung viền đỏ quanh mặt mẫu dày 3–4 điểm ảnh.** Code cũ chỉ xóa tới 3 nên giữ sót khung ở mặt lớn, làm sai điểm neo.
+- **Khung viền đỏ quanh mặt mẫu dày 3–4 điểm ảnh.** Code cũ chỉ xóa tới 3 nên giữ sót khung ở mặt lớn, làm sai chỗ đặt mặt.
 - **Kết quả đo ngày 2026-12-23:** 7.696 file trong 14 phút, không việc nào lỗi. Chạy lại khi không có gì đổi mất 10 giây. Lập lại từ cây lớp đã lưu mất khoảng 45 giây.
 
 | Dạng | Số file | | Nguồn mặt | Số file |
 |---|---|---|---|---|
-| `character` | 2.477 | | `own` | 2.398 |
+| `character` | 2.478 | | `own` | 2.399 |
 | `scene` | 2.166 | | `shared` | 24 |
 | `merged` | 1.086 | | `unseen` | 55 |
 | `single` | 1.571 | | | |
-| `sheet` | 299 | | | |
+| `sheet` | 298 | | | |
 | hỏng | 97 | | | |
 
 - **97 file hỏng đều là tải dở:** 17 file rỗng, 80 file bị cụt. Tải lại là dùng được. `npm run library -- broken` liệt kê đủ tên.
@@ -844,26 +857,35 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
   3. Cố ý phá từng luật, xem đề thi có bắt được không.
 - **Từ repo cũ:** cách nhận phông trơn và khung viền trong `cũ:assets/src/psd-archive.mjs`, `cũ:story_workflow_ui/visual-editor/scripts/extract-one-psd.py`. Bỏ phần đoán loại theo tên.
 
-### 19.2 `asset.sheet` · code · mốc 1
+### 19.2 `asset.sheet` · code · mốc 1 · đã viết
 
 - **Nhận:** một `AssetIndex`.
-- **Trả:** `AssetSheet`: một ảnh rộng 1280px chia ô, và chú thích ô nào là dáng, mặt hay món nào.
-- **Các bước:**
-  - Nhân vật: 6 dáng cơ bản đã ghép mặt, cộng 6 mặt phóng to.
-  - Đạo cụ, hiệu ứng: mỗi món một ô có đánh số.
-  - Bối cảnh: mỗi lớp cảnh một ô.
-- **Chặn khi:** ảnh ra trống hoàn toàn, hoặc nhân vật có nguồn mặt mà mặt không nằm trong vùng đầu.
-- **Máy:** `psd`. Không gọi model.
+- **Trả:** `AssetSheet`: ảnh rộng 1280px chia ô có đánh số, và chú thích ô nào là gì. Hầu hết file chỉ cần một ảnh.
+- **Các ô:**
+
+| Dạng file | Trong ảnh |
+|---|---|
+| Nhân vật | Một dáng đứng lớn, 5 dáng khác, **đầu chưa ghép mặt**, 5 mặt phóng to. Bộ mặt nào cũng có ít nhất một ô |
+| Chỉ có mặt | 20 mặt, lấy đều các bộ |
+| Nhiều món | Mỗi món một ô, 20 ô mỗi ảnh. Quá 40 món thì luôn là khung hình của một đoạn hoạt hình, nên chỉ lấy 20 khung trải đều |
+| Bối cảnh | Toàn cảnh đúng như họa sĩ lưu, rồi 12 lớp lớn nhất |
+| Một món, ảnh đã gộp | Một ô |
+
+- **Lớp rời của nhân vật là thứ nhân vật đeo:** mặt nạ, kính, mũ, có khi cả mái tóc. Cả 12 file đều vậy **[đo]**. Dáng nào cũng đeo nó, riêng ô mặt thì không, để mặt không bị che.
+- **Chặn khi:** ảnh ra trống hoàn toàn, hoặc nhân vật có nguồn mặt mà mặt không nằm trong vùng đầu. Đã thử luật này với cả 7.599 file đọc được, không file nào bị chặn oan.
+- **Máy:** `psd`, qua công cụ `psd.draw`. Không gọi model. Trung bình 0,7 giây một file khi chạy hai tiến trình.
+- **Đề thi chỉ đếm được ô, không biết hình có đúng không.** Đổi cách vẽ thì phải soi lại bằng mắt: `npm run library -- sheet <tên>`. Mắt nằm trên tóc và nhân vật bốn mắt đều chỉ lộ ra khi nhìn.
 - **Từ repo cũ:** `cũ:story_workflow_ui/visual-editor/scripts/extract-one-psd.py`. Phần ghép mặt là viết mới.
 
 ### 19.3 `asset.describe` · agent · mốc 1
 
 - **Nhận:** `AssetIndex` và `AssetSheet` của một PSD.
-- **Trả:** một `AssetCard` cho mỗi nhân vật, hoặc mỗi món nếu PSD gộp nhiều món.
+- **Trả:** một `AssetCard` cho mỗi nhân vật, hoặc mỗi thứ nếu PSD gộp nhiều món. Thẻ ghi các ô thuộc về nó, vì một thứ có thể được vẽ nhiều lần.
 - **Các bước:** nhìn ảnh → tả ngoại hình, trang phục, thời đại, phong cách vẽ → ghi các tên gọi có thể dùng để tìm, cả tiếng Việt lẫn tiếng Trung.
-- **Model ghi loại** (nhân vật, nền, đạo cụ, hiệu ứng) và, với file `unseen`, cho biết mặt đã vẽ liền hay không có mặt.
+- **Model ghi loại** (nhân vật, nền, đạo cụ, hiệu ứng). Với nhân vật, model nhìn ô đầu chưa ghép mặt và cho biết mặt đã vẽ liền hay chưa.
+- **Tên file là manh mối tốt cho file nhiều món.** Nhiều file ghi đủ tên từng món, ví dụ `地球北极，地球南极，地球全貌…`, nhưng thứ tự chưa chắc trùng thứ tự lớp.
 - **Model không được tự khai số liệu.** Số dáng, số mặt, nguồn mặt `own` và `shared` do code chép từ chỉ mục. `knownAs` chỉ ghi khi tên file hoặc hình cho thấy rõ là ai.
-- **Chặn khi:** số thẻ khác số món, thiếu `looks`, trỏ tới ô không có trong ảnh.
+- **Chặn khi:** có ô món không thuộc đúng một thẻ, thiếu `looks`, trỏ tới ô không có trong ảnh.
 - **Máy và ngân sách:** `network`. 2 lần gọi, 0,01 USD, 1 phút.
 - **Từ repo cũ:** không có. Đây là phần kho cũ thiếu.
 

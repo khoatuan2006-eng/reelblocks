@@ -41,7 +41,8 @@ export class Runner {
       const before = this.#store.findJob(key);
       if (before) {
         this.#store.log(this.runId, 'reused', name, { key });
-        return { outputs: this.#load(before.outputs) as Values<O>, reused: true };
+        // Refuses a result saved before its contract or block changed shape without a new version number.
+        return { outputs: parsePorts(name, 'kết quả đã lưu', block.output, this.#load(before.outputs)) as Values<O>, reused: true };
       }
 
       const result = await block.run(given as Values<I>, this.#contextFor(name, tools));
