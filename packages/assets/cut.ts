@@ -18,13 +18,15 @@ interface Cut {
   ink: Box;
 }
 
-/** A calm face, to measure where a set of shared faces sits. */
+/** A calm face, best first: how someone usually looks, and what tells where a set of shared faces sits. */
 const CALM = ['微笑', '平静', '正常', '冷漠'];
+const calmest = <T extends { name: string }>(faces: T[]): T => CALM.map(name => faces.find(f => f.name === name)).find(f => f !== undefined) ?? faces[0]!;
+const first = <T>(one: T, all: T[]): T[] => [one, ...all.filter(x => x !== one)];
 
 /** Tool `assets.cut`: takes one asset out of the library as separate pictures. Answers with `Taken`. */
 export const assetsCutTool = (options: AssetTools): Tool => ({
   name: 'assets.cut',
-  version: 3,
+  version: 4,
   needs: 'psd',
   async call(job: CutJob): Promise<Taken> {
     const { shelf } = options, card = shelf.card(job.card), index = card && shelf.index(card.file);
@@ -53,14 +55,15 @@ export const assetsCutTool = (options: AssetTools): Tool => ({
       : card.faceSource === 'shared' && job.faces && index.sampleFace
         ? await borrow(job.faces, index.sampleFace.box)
         : [];
-    return { card, canvas, pictures: apart(pick(index.poses).map(plain)), faces: apart(faces), worn: pick(index.items).map(plain) };
+    const poses = pick(index.poses).map(plain), usual = poses.find(p => p.name === '站立') ?? poses[0]!;
+    return { card, canvas, pictures: apart(first(usual, poses)), faces: apart(faces.length ? first(calmest(faces.filter(f => f.set === faces[0]!.set)), faces) : []), worn: pick(index.items).map(plain) };
 
     /** Shared faces are drawn on another canvas: the calm one is laid over the sample face, the others keep step. */
     async function borrow({ card: id, set }: { card: string; set: string }, head: Box): Promise<Taken['faces']> {
       const from = shelf.card(id), theirs = from && shelf.index(from.file)?.faces.filter(f => f.set === set);
       if (!theirs?.length) throw Error(`${id} không có bộ mặt "${set}"`);
       const { cuts } = await cut(from!.file, theirs);
-      const calm = (CALM.map(name => cuts.find(c => c.name === name)).find(Boolean) ?? cuts[0]!).ink;
+      const calm = calmest(cuts).ink;
       const scale = (head[2] - head[0]) / (calm[2] - calm[0]);
       const at = (v: number, axis: 0 | 1) => Math.round((head[axis] + head[axis + 2]!) / 2 + (v - (calm[axis] + calm[axis + 2]!) / 2) * scale);
       return cuts.map(c => ({ ...plain(c), set, box: [at(c.box[0], 0), at(c.box[1], 1), at(c.box[2], 0), at(c.box[3], 1)] as Box }));

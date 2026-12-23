@@ -1,0 +1,23 @@
+{
+  "id": "film",
+  "version": 1,
+  "nodes": {
+    "facts": { "block": "story.facts@1", "in": { "source": "$run.source" } },
+    "okStory": { "block": "gate.approve@1", "in": { "item": "facts.story" }, "sendBack": { "author": "facts" } },
+    "cast": { "block": "asset.cast@1", "each": "okStory.item.needs", "in": { "need": "$each" } },
+    "join": { "block": "casting.join@1", "in": { "story": "okStory.item", "choices": "cast[*].choice" } },
+    "okCasting": { "block": "gate.approve@1", "in": { "item": "join.casting" }, "sendBack": { "asset": "cast" } },
+    "timing": { "block": "audio.timing@1", "each": "okStory.item.scenes", "in": { "scene": "$each", "voice": "$run.voice" } },
+    "scene": {
+      "each": "okStory.item.scenes",
+      "nodes": {
+        "pack": { "block": "scene.pack@1", "in": { "scene": "$each", "casting": "okCasting.item", "timing": "timing[$key].timing" } },
+        "direct": { "block": "scene.direct@1", "in": { "pack": "pack.pack", "before": "$prev.direct.state" }, "sendBack": { "asset": "cast" }, "max": 2 },
+        "review": { "block": "scene.review@1", "in": { "brief": "pack.brief", "frames": "direct.frames" }, "sendBack": { "scene": "direct", "asset": "cast" }, "max": 2 },
+        "okScene": { "block": "gate.approve@1", "in": { "item": "direct.plan", "frames": "direct.frames", "brief": "pack.brief", "report": "review.report" }, "sendBack": { "scene": "direct", "asset": "cast" } }
+      }
+    },
+    "render": { "block": "scene.render@1", "each": "okStory.item.scenes", "in": { "pack": "scene[$key].pack.pack", "plan": "scene[$key].okScene.item" } },
+    "video": { "block": "video.render@1", "in": { "scenes": "render[*].video" } }
+  }
+}

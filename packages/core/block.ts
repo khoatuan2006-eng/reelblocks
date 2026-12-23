@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import type { Feedback } from './agent.ts';
 import type { Ports, Values } from './contract.ts';
 
 /** What a running block may touch: only the tools it declared. */
@@ -44,6 +45,8 @@ export interface AgentBlock<I extends Ports = Ports, O extends Ports = Ports, D 
   /** Objective problems only (BLUEPRINT 10). They go back to the thinker, which may hand in again. */
   check(input: Values<I>, draft: D, desk: Desk): string[] | Promise<string[]>;
   finish(input: Values<I>, draft: D, desk: Desk): Values<O> | Promise<Values<O>>;
+  /** Earlier work that has to be done over, judging by this result. Directions are names; the flow knows which node each one is. */
+  sendBack?(input: Values<I>, output: Values<O>): { to: string; notes: Feedback[] }[];
 }
 
 /**

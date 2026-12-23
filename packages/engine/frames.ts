@@ -88,13 +88,13 @@ export const castSheetTool = (files: Files): Tool => {
   const stage = new Theatre(files);
   return {
     name: 'cast.sheet',
-    version: 1,
+    version: 2,
     needs: 'render',
     async call({ asset, show }: { asset: Taken; show: 'pictures' | 'faces' }): Promise<string[]> {
       const cells = asset[show], faces = show === 'faces', columns = faces ? 10 : cells.length <= 4 ? cells.length : cells.length <= 10 ? 5 : 7, rows = faces ? 6 : 4;
       const w = VIEW.width / columns, h = cells.length <= 4 ? 560 : faces ? 124 : 262, sheets: string[] = [];
       const usual = [...asset.faces].map(f => f.box[2] - f.box[0]).sort((a, b) => a - b)[Math.floor(asset.faces.length / 2)] ?? 0;
-      const face = asset.faces.find(f => /微笑|平静|正常/.test(f.name)) ?? asset.faces[0], body = asset.pictures.find(p => /站立|站/.test(p.name)) ?? asset.pictures[0]!;
+      const [face] = asset.faces, body = asset.pictures[0]!;
       for (let from = 0; from < cells.length; from += columns * rows) {
         const shown = cells.slice(from, from + columns * rows), canvas = createCanvas(VIEW.width, h * Math.ceil(shown.length / columns)), ctx = canvas.getContext('2d');
         ctx.fillStyle = '#dfe3ea';

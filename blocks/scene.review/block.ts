@@ -65,4 +65,16 @@ export default defineBlock({
     const passed = answers.every(a => a.verdict === 'seen' || !musts.includes(a.mustSee)) && !faults.some(f => f.weight === 'wrong');
     return { report: { scene: scene.id, answers, faults, passed } };
   },
+
+  /** Nothing goes back from a scene that passed. What only the user can mend goes on to them. */
+  sendBack({ brief: { scene } }, { report: { answers, faults, passed } }) {
+    if (passed) return [];
+    const note = (about: string | null, text: string) => ({ by: 'reviewer' as const, about, text });
+    const asked = new Map(scene.beats.flatMap(b => b.mustSee.map(m => [m.id, m] as const)));
+    const unseen = answers.filter(a => a.verdict !== 'seen' && asked.get(a.mustSee)?.level === 'must').map(a => note(a.cut ?? a.mustSee, `Phải thấy "${asked.get(a.mustSee)!.what}" (${a.mustSee}) nhưng ${a.verdict === 'unsure' ? 'không chắc là có' : 'không thấy'}. Trên hình là: ${a.sees}`));
+    const staging = [...unseen, ...faults.filter(f => f.mend === 'scene').map(f => note(f.cut, f.weight === 'better' ? `Nên đẹp hơn: ${f.what}` : f.what))];
+    const assets = faults.filter(f => f.mend === 'asset' && f.weight === 'wrong').map(f => note(f.need, f.what));
+    const mendable = unseen.length > 0 || faults.some(f => f.mend === 'scene' && f.weight === 'wrong');
+    return [...(assets.length ? [{ to: 'asset', notes: assets }] : []), ...(mendable ? [{ to: 'scene', notes: staging }] : [])];
+  },
 });

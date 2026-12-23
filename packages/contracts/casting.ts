@@ -14,7 +14,7 @@ export type Cutout = z.infer<typeof Cutout>;
 export const Taken = z.object({
   card: AssetCard,
   canvas: z.tuple([z.number().int().positive(), z.number().int().positive()]),
-  /** The poses of a character, the views of a thing, or the one picture of a place. Names differ, also among `faces`. */
+  /** The poses of a character, the views of a thing, or the one picture of a place. Names differ, also among `faces`. In both lists the usual one comes first. */
   pictures: z.array(Cutout).min(1),
   /** Faces that go over any pose, already moved to where the head is. */
   faces: z.array(Cutout.extend({ set: z.string() })),

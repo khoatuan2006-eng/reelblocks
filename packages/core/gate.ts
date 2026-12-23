@@ -26,9 +26,12 @@ export class Waiting extends Error {
 export class SentBack extends Error {
   readonly to: string;
   readonly notes: Feedback[];
-  constructor(to: string, notes: Feedback[]) {
+  /** The gate that said so, if it was one. */
+  readonly pending?: Pending;
+  constructor(to: string, notes: Feedback[], pending?: Pending) {
     super(`Bị trả lại (${to}): ${notes.map(n => n.text).join('; ')}`);
     this.to = to;
     this.notes = notes;
+    this.pending = pending;
   }
 }

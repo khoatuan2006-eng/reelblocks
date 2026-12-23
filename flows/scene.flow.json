@@ -1,0 +1,11 @@
+{
+  "id": "scene",
+  "version": 1,
+  "nodes": {
+    "pack": { "block": "scene.pack@1", "in": { "scene": "$run.scene", "casting": "$run.casting", "timing": "$run.timing" } },
+    "direct": { "block": "scene.direct@1", "in": { "pack": "pack.pack", "before": "$run.before" } },
+    "review": { "block": "scene.review@1", "in": { "brief": "pack.brief", "frames": "direct.frames" }, "sendBack": { "scene": "direct" }, "max": 2 },
+    "okScene": { "block": "gate.approve@1", "in": { "item": "direct.plan", "frames": "direct.frames", "brief": "pack.brief", "report": "review.report" }, "sendBack": { "scene": "direct" } },
+    "render": { "block": "scene.render@1", "in": { "pack": "pack.pack", "plan": "okScene.item" } }
+  }
+}

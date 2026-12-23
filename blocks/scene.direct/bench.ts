@@ -79,7 +79,7 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
       music = given.music;
       return [{ text: `Đã đặt ${music.length} lớp nhạc.` }];
     }, true),
-    tool('plan.view', 'Xem một thời điểm của một cut ở cỡ lớn. moment từ 0 đến 1. ruler: vẽ thêm thước tọa độ của bối cảnh.', z.object({ cut: CutId, moment: Moment, ruler: z.boolean() }), async ({ cut, moment, ruler }) => {
+    tool('plan.view', 'Xem một thời điểm của một cut ở cỡ lớn. moment từ 0 đến 1. ruler: vẽ thêm thước tọa độ của bối cảnh.', z.object({ cut: CutId, moment: Moment, ruler: z.boolean().default(false) }), async ({ cut, moment, ruler }) => {
       need(cut);
       return (await draw(desk, cuts, pack, [{ cut, moment, ruler }], false)).pictures.map(picture => ({ picture }));
     }),

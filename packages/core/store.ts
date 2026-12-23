@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { Feedback } from './agent.ts';
 import type { Decision } from './gate.ts';
 import { canonical, hashOf } from './hash.ts';
 
@@ -18,6 +19,8 @@ export interface JobRecord {
   outputs: Record<string, string>;
   /** What a thinker handed in, for an agent block. Work that is sent back goes on from it. */
   draft?: unknown;
+  /** An agent found that it cannot be done with what it was given. There are no outputs then. */
+  sentBack?: { to: string; notes: Feedback[] };
 }
 
 /**
@@ -42,7 +45,7 @@ export class Store {
         kind TEXT NOT NULL, block TEXT NOT NULL, data TEXT NOT NULL);
     `);
     const columns = this.#db.prepare('PRAGMA table_info(jobs)').all().map(c => c.name);
-    if (!columns.includes('draft')) this.#db.exec('ALTER TABLE jobs ADD COLUMN draft TEXT');
+    for (const later of ['draft', 'sent_back']) if (!columns.includes(later)) this.#db.exec(`ALTER TABLE jobs ADD COLUMN ${later} TEXT`);
   }
 
   close(): void {
@@ -66,8 +69,8 @@ export class Store {
     try {
       const ids = Object.fromEntries(Object.entries(outputs).map(([port, o]) => [port, this.putArtifact(o.type, o.data)]));
       this.#db
-        .prepare('INSERT OR REPLACE INTO jobs(key, block, run, inputs, outputs, finished, draft) VALUES(?, ?, ?, ?, ?, ?, ?)')
-        .run(job.key, job.block, job.run, canonical(job.inputs), canonical(ids), new Date().toISOString(), job.draft === undefined ? null : canonical(job.draft));
+        .prepare('INSERT OR REPLACE INTO jobs(key, block, run, inputs, outputs, finished, draft, sent_back) VALUES(?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(job.key, job.block, job.run, canonical(job.inputs), canonical(ids), new Date().toISOString(), job.draft === undefined ? null : canonical(job.draft), job.sentBack ? canonical(job.sentBack) : null);
       this.#db.exec('COMMIT');
       return { ...job, outputs: ids };
     } catch (error) {
@@ -85,6 +88,7 @@ export class Store {
       inputs: JSON.parse(String(row.inputs)),
       outputs: JSON.parse(String(row.outputs)),
       ...(row.draft !== null && { draft: JSON.parse(String(row.draft)) }),
+      ...(row.sent_back !== null && { sentBack: JSON.parse(String(row.sent_back)) }),
     };
   }
 
@@ -120,7 +124,7 @@ export class Store {
     return JSON.stringify(this.#db.prepare('SELECT count(*) AS n, max(finished) AS last FROM jobs WHERE block GLOB ?').get(`${block}@*`));
   }
 
-  log(run: string, kind: 'done' | 'reused' | 'failed' | 'asked' | 'waiting' | 'decided', block: string, data: unknown): void {
+  log(run: string, kind: 'done' | 'reused' | 'failed' | 'asked' | 'waiting' | 'decided' | 'sent back', block: string, data: unknown): void {
     this.#db
       .prepare('INSERT INTO events(at, run, kind, block, data) VALUES(?, ?, ?, ?, ?)')
       .run(new Date().toISOString(), run, kind, block, canonical(data));

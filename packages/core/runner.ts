@@ -12,6 +12,8 @@ export interface JobResult<O extends Ports> {
   reused: boolean;
   /** What the thinker handed in, for an agent block. */
   draft?: unknown;
+  /** The gate that let it through. */
+  pending?: Pending;
 }
 
 export type EachResult<O extends Ports> = ({ ok: true } & JobResult<O>) | { ok: false; error: string; thrown: unknown };
@@ -60,6 +62,7 @@ export class Runner {
       const before = this.#store.findJob(key);
       if (before) {
         this.#store.log(this.runId, 'reused', name, { key });
+        if (before.sentBack) throw new SentBack(before.sentBack.to, before.sentBack.notes);
         // Refuses a result saved before its contract or block changed shape without a new version number.
         return { outputs: parsePorts(name, 'kết quả đã lưu', block.output, this.#load(before.outputs)) as Values<O>, reused: true, ...('draft' in before && { draft: before.draft }) };
       }
@@ -109,8 +112,8 @@ export class Runner {
     const decision = this.#store.decision(key), pending = { key, block: name, given };
     const known = this.#gates.has(key);
     this.#gates.set(key, { block, pending });
-    if (decision?.verdict === 'approved') return { outputs: parsePorts(name, 'bản đã duyệt', block.output, this.#load(decision.outputs)) as Values<O>, reused: true };
-    if (decision) throw new SentBack(decision.to, decision.notes);
+    if (decision?.verdict === 'approved') return { outputs: parsePorts(name, 'bản đã duyệt', block.output, this.#load(decision.outputs)) as Values<O>, reused: true, pending };
+    if (decision) throw new SentBack(decision.to, decision.notes, pending);
     if (!known) this.#store.log(this.runId, 'waiting', name, { key });
     throw new Waiting(pending);
   }
@@ -128,7 +131,17 @@ export class Runner {
     let result: Values<O>, draft: unknown;
     if (block.kind === 'agent') {
       const job = new AgentJob(block, given, context, tools, redo);
-      await thinker!.think(job, { hold: (resource, task) => this.#hold(resource, task), log: data => this.#store.log(this.runId, 'asked', name, { key, ...data }) });
+      try {
+        await thinker!.think(job, { hold: (resource, task) => this.#hold(resource, task), log: data => this.#store.log(this.runId, 'asked', name, { key, ...data }) });
+      } catch (error) {
+        if (error instanceof SentBack) {
+          // Kept like a result, or the next run would pay for hearing the same again.
+          const sentBack = { to: error.to, notes: error.notes };
+          this.#store.finishJob({ key, block: name, run: this.runId, inputs, sentBack }, {});
+          this.#store.log(this.runId, 'sent back', name, { key, ...sentBack });
+        }
+        throw error;
+      }
       if (!job.done) throw Error(`${name}: ${thinker!.id} dừng mà chưa nộp bài`);
       ({ draft, outputs: result } = job.done);
     } else result = await block.run(given, context);

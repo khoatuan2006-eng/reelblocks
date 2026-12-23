@@ -17,7 +17,8 @@
     "check": "tsc --noEmit",
     "test": "node --disable-warning=ExperimentalWarning --test \"tests/*.test.ts\"",
     "exam": "node --disable-warning=ExperimentalWarning apps/cli/exam.ts",
-    "library": "node --disable-warning=ExperimentalWarning apps/cli/library.ts"
+    "library": "node --disable-warning=ExperimentalWarning apps/cli/library.ts",
+    "film": "node --disable-warning=ExperimentalWarning apps/cli/film.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
