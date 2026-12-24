@@ -21,7 +21,8 @@ interface Trouble {
   wait: number | null;
 }
 
-const TRIES = 5;
+/** Asking again without being told when. Waits that Google itself asks for do not count: the time limit of the job ends them. */
+const TRIES = 8;
 /** A job has a time limit of its own, so a longer wait helps nobody. */
 const LONGEST_WAIT = 60_000;
 
@@ -69,8 +70,8 @@ export class GeminiLine {
         this.#refusal = message;
         continue;
       }
-      const wait = got.wait === null ? null : got.wait || this.#step * 2 ** (tries - 1);
-      if (wait === null || wait > LONGEST_WAIT || tries++ === TRIES) throw new Unbilled(`${model}: ${message}`);
+      const wait = got.wait === null ? null : got.wait || this.#step * Math.min(30, 2 ** (tries - 1));
+      if (wait === null || wait > LONGEST_WAIT || (!got.wait && tries++ === TRIES)) throw new Unbilled(`${model}: ${message}`);
       await pause(wait, undefined, { signal }).catch(() => {
         throw new Unbilled(`hết giờ khi đang chờ ${model}: ${message}`);
       });

@@ -834,6 +834,8 @@ Từ 2026-12-24 chỉ dùng Gemini, để rẻ. Bộ nối Claude vẫn còn: đ
 
 Mỗi câu mới thi một lần nên điểm còn dao động. `asset.cast`, `scene.review` và `scene.direct` chưa thi lại sau khi bộ nối được sửa trong cùng ngày. Hai block cuối cần model mạnh hơn, hoặc cần thử mức suy nghĩ cao hơn trước.
 
+**Gói miễn phí không đủ để dùng Gemini 3.8 Flash [đo]:** 20 lượt mỗi ngày, 5 lượt mỗi phút, mỗi lượt chờ 78–122 giây, lượt bị báo quá tải cũng tính vào hạn mức. Một lần thi `scene.direct` cần khoảng 60 lượt. Mới chấm được một câu `scene.review` (cây bút không có trên hình): 3.8 Flash nhìn đúng, 3.5 Flash-Lite nhìn sai. Muốn thi trọn phải bật thanh toán cho dự án.
+
 Giá mỗi triệu token vào/ra, tra ngày 2026-12-24: Gemini 3.8 Flash 1,50/7,50 USD (tới hết 2026-12-31 chỉ một nửa; cấu hình ghi sẵn giá mới để trần chi phí không bị vượt), Gemini 3.5 Flash-Lite 0,30/2,50 USD, Gemini 3.1 Flash-Lite 0,25/1,50 USD. Để so: Haiku 5.5 0,10/0,50 USD, Sonnet 5.6 2/10 USD. Một ảnh là 1.120 token với Gemini 3, cỡ nào cũng vậy.
 
 Chọn 3.5 Flash-Lite thay vì 3.1 rẻ hơn vì 3.1 có thể ngừng từ 2027-05-07, còn 3.5 chưa có ngày ngừng. Không dùng tên có đuôi `-latest` hay `-preview`: model phía sau có thể bị đổi hoặc ngừng, chỉ báo trước hai tuần.

@@ -156,7 +156,7 @@ test('a used-up quota is waited out with the same key', async () => {
   };
   assert.equal(await tries(full([{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel' }] }]), /trong ngày/), 1);
   assert.equal(await tries(full([{ retryDelay: '3600s' }]), /429/), 1);
-  assert.equal(await tries(full([]), /429/), 5);
+  assert.equal(await tries(full([]), /429/), 8);
   assert.equal(await tries({ status: 400, error: { message: 'sai yêu cầu' } }, /400: sai yêu cầu/), 1);
   assert.equal(await tries({ status: 402, error: { message: 'hết tiền' } }, /402: hết tiền/), 1);
 });
