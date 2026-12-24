@@ -1,6 +1,6 @@
 import { createCanvas, loadImage, Path2D, type Canvas, type Image, type SKRSContext2D as Context } from '@napi-rs/canvas';
 import type { Files } from '#core';
-import { EFFECTS, FPS, lettersBy, VIEW, type Beat, type Cutout, type Effect } from '#contracts';
+import { EFFECTS, entryOf, FPS, lettersBy, VIEW, type Beat, type Cutout, type Effect } from '#contracts';
 import { HEX, mix, seeThrough } from './colors.ts';
 import {
   buildMoodFilterCss, compileLightingOverlay, compileMoodOverlay, drawEmote, drawForeground, drawImpact, drawLighting, drawLightning,
@@ -12,9 +12,6 @@ import { captionAt, drawCaption, drawWords } from './words.ts';
 /** The carried-over effects count in these, 1.5 times the units of `VIEW`. */
 const WIDE = 1920, TALL = 1080, MORE = WIDE / VIEW.width;
 /** Frames a cut takes to push away the one before it. */
-const ENTERING = { cut: 0, dissolve: 14, black: 20, white: 16, 'wipe-left': 12, 'wipe-right': 12 } as const;
-/** Frames before nothing is left of the cut before it. */
-export const entry = ({ enter, frames }: Shot): number => Math.min(ENTERING[enter], Math.floor(frames / 2));
 /** Pictures kept open at once. */
 const OPEN = 60;
 
@@ -30,7 +27,7 @@ export class Theatre {
   /** `beats` are the words to run along the bottom; none for a picture without captions. */
   async frame(film: Film, n: number, width: number, beats: readonly Beat[] = []): Promise<Canvas> {
     const now = cutAt(film, n), scale = width / WIDE, canvas = createCanvas(width, Math.round((width * TALL) / WIDE)), ctx = canvas.getContext('2d');
-    const entering = entry(now.cut);
+    const entering = entryOf(now.cut);
     if (now.local < entering) await this.#enter(ctx, film, now, (now.local + 1) / (entering + 1), scale);
     else ctx.drawImage(await this.#cut(film, now.cut, now.start, now.local, scale), 0, 0);
     ctx.setTransform(scale * MORE, 0, 0, scale * MORE, 0, 0);
@@ -80,7 +77,7 @@ export class Theatre {
     const place = film.cast[cut.place];
     const picture = place?.pictures.find(p => p.name === cut.placePicture);
     if (!place || !picture) throw Error(`${cut.id}: bối cảnh "${cut.place}" không có hình "${cut.placePicture}"`);
-    const drawPlace = () => (ctx.transform(...placeMatrix(place)), this.put(ctx, picture));
+    const drawPlace = () => (ctx.transform(...placeMatrix(picture)), this.put(ctx, picture));
     scene();
     await drawPlace();
 
@@ -317,8 +314,9 @@ function spot(ctx: Context, run: Running, x: number, y: number, size: number, sc
     ctx.translate(x, y);
     ctx.scale(size / TALL, size / TALL);
     ctx.translate(0, -TALL);
-    ctx.globalAlpha = Math.min(1, effect.strength);
-    if (Math.floor(local / 3) % 3 !== 2) drawLightning(ctx, { x: 0, color, frame });
+    // It flickers, but never goes out: whoever looks at one frame has to find it.
+    ctx.globalAlpha = Math.min(1, effect.strength) * (Math.floor(local / 3) % 3 === 2 ? 0.45 : 1);
+    drawLightning(ctx, { x: 0, color, frame });
   }
 }
 

@@ -28,7 +28,7 @@ Thế nào là đúng:
 - Người thường phải là người thường: không dùng hình nộm, robot, bóng đen hay thân hình một màu để đóng người.
 - Đồ vật có tên riêng hoặc hình dáng riêng thì phải ra đúng vật đó. Món cùng loại không thay được: thanh kiếm khác không phải là thanh kiếm ấy, vệt chém không phải là thanh kiếm.
 - Đồ vật phải đúng trạng thái truyện cần: tờ thư đã mở khác phong thư còn niêm, cốc vỡ khác cốc nguyên.
-- Nơi chốn phải hợp thời đại và giờ trong ngày, và có chỗ cho nhân vật đứng.
+- Nơi chốn phải hợp thời đại và giờ trong ngày, và có chỗ cho nhân vật đứng. Nơi chốn chỉ lấy thẻ loại place, còn vai và đồ vật thì không: place là tranh nền phủ kín khung hình.
 
 Kho không có thứ đúng thì trả card là null. Đó là câu trả lời tốt: người dùng sẽ được báo để bổ sung. Lấy tạm một thứ na ná thì phim sai mà không ai biết.
 Khi đã thấy thứ rõ ràng đúng thì nộp luôn, không cần tìm thêm.
@@ -37,7 +37,7 @@ Khi bài bị trả lại, lời của người dùng đứng trên mọi điề
 /** BLUEPRINT 19.6. Finds what plays one need of the story, by looking and not by name, or says the library has nothing. */
 export default defineBlock({
   id: 'asset.cast',
-  version: 2,
+  version: 3,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { need: AssetNeed },
@@ -76,6 +76,7 @@ export default defineBlock({
     const card = await cardOf(desk, id);
     const wrong = (): string[] => {
       if (card.kind === 'faces') return [`${id} chỉ có mặt rời, không đóng được "${need.name}"`];
+      if ((need.kind === 'place') !== (card.kind === 'place')) return [need.kind === 'place' ? `${id} không phải thẻ place: đặt làm nơi chốn thì khung hình bị hở` : `${id} là tranh nền phủ kín khung hình, không đóng được "${need.name}"`];
       if (need.kind === 'role' && card.faceSource === 'none') return [`${id} có đầu trống mà không ghép mặt được`];
       return [];
     };

@@ -3,6 +3,8 @@ import { defineBlock, type Part } from '#core';
 import { AssetCards, AssetIndex, AssetSheet, type AssetCard } from '#contracts';
 
 const Text = z.string().trim().min(1);
+/** A closed list, so that code can tell when a cast does not match (casting.join). In free words every card would differ. */
+const ART = ['hoạt hình viền đen tô mảng phẳng', 'chibi', 'tranh vẽ có khối và bóng', 'ảnh chụp hoặc tả thực', 'khác'] as const;
 
 /** What the model says about one thing. Counts and layers are not asked for: code knows them. */
 const Thing = z.object({
@@ -13,7 +15,7 @@ const Thing = z.object({
   name: Text.describe('Tên gọi ngắn bằng tiếng Việt, đúng với thứ nhìn thấy'),
   looks: Text.describe('Ngoại hình, 1 đến 3 câu tiếng Việt'),
   era: Text.describe('Thời đại hoặc thế giới của nó: cổ trang Trung Hoa, hiện đại, kỳ ảo, tương lai, thời nào cũng dùng được…'),
-  art: Text.describe('Phong cách vẽ, vài chữ: hoạt hình viền đen tô mảng phẳng, chibi, tả thực, cắt từ ảnh chụp…'),
+  art: z.enum(ART).describe('Phong cách vẽ, chọn cái gần nhất. chibi: đầu rất to, thân ngắn, dù viền nét thế nào'),
   knownAs: z.array(Text).describe('Tên riêng của nhân vật, nơi chốn hay đồ vật có thật hoặc nổi tiếng, tiếng Việt và tiếng Trung. Chỉ ghi khi tên file hoặc hình cho thấy rõ là ai, là gì. Không chắc thì để trống.'),
   words: z.array(Text).describe('5 đến 12 từ khác mà người cần thứ này có thể gõ để tìm, cả tiếng Việt lẫn tiếng Trung'),
   face: z
@@ -48,7 +50,7 @@ Xem xong thì gọi công cụ submit, không cần viết gì thêm.`;
 /** BLUEPRINT 19.3. Looks at a file and writes what it shows, so that it can be found by meaning and not by file name. */
 export default defineBlock({
   id: 'asset.describe',
-  version: 1,
+  version: 2,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { index: AssetIndex, sheet: AssetSheet },
@@ -70,7 +72,10 @@ export default defineBlock({
   },
 
   check({ index, sheet }, { things }) {
+    const bare = index.status === 'ok' && index.shape === 'character' && !index.poses.length;
     const problems = things.flatMap(t => {
+      // Only such a file has faces that code can take out and lend to a body.
+      if (bare !== (t.kind === 'faces')) return [bare ? `file này chỉ có mặt rời, không có thân nào, nên "${t.name}" phải là faces` : `"${t.name}" không phải faces: loại đó chỉ dành cho file toàn mặt rời`];
       if (t.kind === 'character' && t.face === null) return [`"${t.name}" là character nên phải trả lời mục "face"`];
       return t.kind !== 'character' && t.face !== null ? [`"${t.name}" không phải character nên "face" phải là null`] : [];
     });

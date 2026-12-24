@@ -18,6 +18,15 @@ export interface ExamGiven {
   look(id: string): Promise<{ index: AssetIndex; sheet: AssetSheet }>;
   /** A scene of `examples/`, the bookshop unless named, with its cast taken from the described library. */
   example(name?: ExampleName): Promise<ExampleScene>;
+  /** Frames of a video that do not show what was approved for them, in words. */
+  astray(video: string, approved: Approved[]): Promise<string[]>;
+}
+
+/** What frame `frame` of a video, counted from 0, has to show. */
+export interface Approved {
+  cut: string;
+  frame: number;
+  picture: string;
 }
 
 /** One finished scene, up to a staging that a person looked at and found good. */
@@ -33,6 +42,7 @@ export interface ExampleScene {
   plan: ScenePlan;
   /** The frames of a staging, such as the good one with a mistake put in. */
   show(cuts: CutDraft[]): Promise<FrameSet>;
-  /** The good staging as a video. */
+  /** The good staging as a video, and what the middle and the last frame of every cut have to look like in it. */
   film(): Promise<SceneVideo>;
+  approved(): Promise<Approved[]>;
 }

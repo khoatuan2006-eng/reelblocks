@@ -26,7 +26,7 @@ const first = <T>(one: T, all: T[]): T[] => [one, ...all.filter(x => x !== one)]
 /** Tool `assets.cut`: takes one asset out of the library as separate pictures. Answers with `Taken`. */
 export const assetsCutTool = (options: AssetTools): Tool => ({
   name: 'assets.cut',
-  version: 4,
+  version: 5,
   needs: 'psd',
   async call(job: CutJob): Promise<Taken> {
     const { shelf } = options, card = shelf.card(job.card), index = card && shelf.index(card.file);
@@ -34,8 +34,8 @@ export const assetsCutTool = (options: AssetTools): Tool => ({
     const cut = (file: string, layers: { path: string | null; name: string }[]) => cutLayers(options, file, layers);
 
     if (card.kind === 'place' || !index.poses.length) {
-      // A place is one finished picture. Anything else is its own layers, if the file keeps them apart.
-      const layers = card.kind === 'place' ? [] : index.items.filter(i => !card.layers.length || card.layers.includes(i.path));
+      // A file that is one place is one finished picture. Anything else is its own layers, if the file keeps them apart.
+      const layers = card.kind === 'place' && !card.layers.length ? [] : index.items.filter(i => !card.layers.length || card.layers.includes(i.path));
       const { canvas, cuts } = await cut(card.file, layers.length ? layers : [{ path: null, name: card.name }]);
       return { card, canvas, pictures: apart(cuts.map(plain)), faces: [], worn: [] };
     }

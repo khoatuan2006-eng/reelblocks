@@ -200,6 +200,18 @@ function restOf(film: Film, cut: Shot, name: string): Matrix {
   return matrixOf(moved({ ...thing, steps: [] }, cut, 0), gauge(film.cast[thing.what]!, thing.picture));
 }
 
+/** Pixels of a thing that have to be inside the picture, each way, for anyone to notice it. */
+const NOTICED = 24;
+
+/** Whether anything of a thing is to be seen at one frame of its cut. What stands before it is not reckoned with. */
+export function inPicture(film: Film, cut: Shot, start: number, name: string, local: number): boolean {
+  const { parts, matrix, opacity } = thingAt(film, cut, start, name, local), view = times(through(lookAt(cut, local)), matrix);
+  if (opacity < 0.05) return false;
+  const corners = parts.flatMap(({ box: [l, t, r, b] }) => ([[l, t], [r, t], [r, b], [l, b]] as const).map(p => at(view, p)));
+  const inside = (axis: 0 | 1, full: number) => Math.min(full, Math.max(...corners.map(c => c[axis]))) - Math.max(0, Math.min(...corners.map(c => c[axis])));
+  return inside(0, VIEW.width) >= NOTICED && inside(1, VIEW.height) >= NOTICED;
+}
+
 export interface Look {
   x: number;
   y: number;
@@ -216,8 +228,8 @@ export function lookAt({ camera, frames }: Shot, local: number): Look {
 /** From the place into the picture, both counted in the units of `VIEW`. */
 export const through = ({ x, y, zoom }: Look): Matrix => [zoom, 0, 0, zoom, VIEW.width / 2 - x * zoom, VIEW.height / 2 - y * zoom];
 
-/** From the canvas of a place's asset into the place, which it covers without gaps. */
-export function placeMatrix(asset: Taken): Matrix {
-  const [w, h] = asset.canvas, scale = Math.max(VIEW.width / w, VIEW.height / h);
-  return [scale, 0, 0, scale, (VIEW.width - w * scale) / 2, (VIEW.height - h * scale) / 2];
+/** From the canvas of a place's asset into the place, which the picture covers without gaps, however large its canvas is. */
+export function placeMatrix({ box: [left, top, right, bottom] }: Cutout): Matrix {
+  const scale = Math.max(VIEW.width / (right - left), VIEW.height / (bottom - top));
+  return [scale, 0, 0, scale, VIEW.width / 2 - ((left + right) / 2) * scale, VIEW.height / 2 - ((top + bottom) / 2) * scale];
 }

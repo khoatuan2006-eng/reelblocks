@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { voiceTool } from '#audio';
 import { Flow, Runner, Store, type AgentJob, type Part, type Ports, type Step, type Thinker, type Tool } from '#core';
 import type { LibraryFile, StorySource, Taken, TimingLock, Video, Voice } from '#contracts';
-import { castSheetTool, filmJoinTool, filmSceneTool, framesDrawTool } from '#engine';
+import { castSheetTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
 import { hum } from '../apps/cli/example.ts';
 import { shelf } from '../apps/cli/shelf.ts';
 import { cut, files, prop, role, room } from './helpers/stage.ts';
@@ -39,14 +39,14 @@ function studio() {
     { name: 'sounds.list', version: 1, call: async () => [] },
     { name: 'sounds.take', version: 1, call: async () => assert.fail() },
     { name: 'library.search', version: 1, call: async (): Promise<Part[]> => [{ text: 'tên' }], offer: { about: 'tìm', input: z.object({ need: z.string() }) } },
-    { name: 'library.file', version: 1, call: async ({ id }) => [good, broken].find(f => f.id === id) ?? null },
+    { name: 'library.file', version: 1, call: async ({ id }) => { const file = [good, broken].find(f => f.id === id); return file ? { file, described: false } : null; } },
     { name: 'psd.read', version: 1, call: async ({ id }) => (id === broken.id ? { error: 'file cụt' } : { canvas: [100, 100], layers: [{ path: '0', name: 'thư', kind: 'pixel', box: [10, 10, 90, 90], visible: true, opacity: 255, blend: 'normal', clipped: false }] }) },
     { name: 'psd.draw', version: 1, call: async () => ({ file: prop.pictures[0]!.picture, blank: [] }) },
     { name: 'pictures.tile', version: 1, call: async () => room.pictures[0]!.picture },
     seeing('assets.search'), seeing('assets.compare'), seeing('assets.view'),
     { name: 'assets.card', version: 1, call: async ({ id }) => cardOf(id).card },
     { name: 'assets.cut', version: 1, call: async ({ card }) => cardOf(card) },
-    framesDrawTool(files), castSheetTool(files), filmSceneTool(files), filmJoinTool(files), voices,
+    framesDrawTool(files), framesSeenTool, castSheetTool(files), filmSceneTool(files), filmJoinTool(files), voices,
   ];
   const thinker: Thinker = {
     id: 'thử', executor: 'api',
@@ -66,7 +66,7 @@ function studio() {
         for (const { id } of draft.needs) await use('library.search', { need: id });
         return use('submit', { finds: draft.needs.map(n => ({ need: n.id, files: n.kind === 'prop' ? [good.id, broken.id] : [] })) });
       }
-      if (job.block.id === 'asset.describe') return use('submit', { things: [{ cells: [], kind: 'prop', name: 'Phong bì', looks: 'Phong bì trắng.', era: 'nay', art: 'viền đen', knownAs: [], words: ['信封'], face: null }] });
+      if (job.block.id === 'asset.describe') return use('submit', { things: [{ cells: [], kind: 'prop', name: 'Phong bì', looks: 'Phong bì trắng.', era: 'nay', art: 'chibi', knownAs: [], words: ['信封'], face: null }] });
       if (job.block.id === 'asset.cast') {
         const { id } = library[draft.needs.find(n => said.includes(`: ${n.name}\n`))!.id]!.card;
         await use('assets.view', { ids: [id] });

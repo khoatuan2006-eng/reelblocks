@@ -33,7 +33,7 @@ const file = () => ({
       nodes: {
         write: { block: 'line.write@1', in: { word: '$each', last: '$prev.write.line' } as Record<string, string>, sendBack: undefined as Record<string, string> | undefined, max: undefined as number | undefined },
         judge: { block: 'line.judge@1', in: { line: 'write.line' }, sendBack: { line: 'write' }, max: 2 as number | undefined },
-        ok: { block: 'gate.approve@2', in: { item: 'write.line', verdict: 'judge.verdict' }, sendBack: { line: 'write' } },
+        ok: { block: 'gate.approve@3', in: { item: 'write.line', verdict: 'judge.verdict' }, sendBack: { line: 'write' } },
       },
     },
     poem: { block: 'poem.join@1', in: { lines: 'verse[*].ok.item' } },
@@ -192,4 +192,16 @@ test('a failure stops only what depends on it', async () => {
   const end = await new Flow(f, all).run(new Runner({ store: new Store(':memory:'), tools: [], limits: {}, thinkerFor: () => thinker }), { words });
   assert.deepEqual([at(end.steps, 'failed'), at(end.steps, 'done')], [['verse/w1/write'], ['list']]);
   assert.match(end.steps.find(s => s.state === 'failed')!.error!, /mất mạng/);
+});
+
+test('a list with nothing in it holds nobody up', async () => {
+  const up = defineBlock({ id: 'word.up', version: 1, kind: 'code', input: { word: Word }, output: { line: Line }, tools: [], run: async ({ word }) => ({ line: { id: word.id, text: word.text.toUpperCase() } }) });
+  const made = async (words: { id: string; text: string }[], after?: string[]) => {
+    const nodes = { list: { block: 'word.list@1', in: { words: '$run.words' } }, up: { block: 'word.up@1', each: 'list.words.words', in: { word: '$each' } }, poem: { block: 'poem.join@1', in: { lines: after ? '$run.lines' : 'up[*].line' }, ...(after && { after }) } };
+    const { done, steps } = await new Flow({ id: 'up', version: 1, nodes }, { ...all, 'word.up': up }).run(new Runner({ store: new Store(':memory:'), tools: [], limits: {} }), { words: { words }, lines: [] });
+    return [done, steps.map(s => s.at)];
+  };
+  assert.deepEqual(await made([{ id: 'a', text: 'mưa' }]), [true, ['list', 'up/a', 'poem']]);
+  assert.deepEqual(await made([]), [true, ['list', 'poem']]);
+  assert.deepEqual(await made([], ['up']), [true, ['list', 'poem']], 'cũng không giữ chân node chạy sau nó');
 });

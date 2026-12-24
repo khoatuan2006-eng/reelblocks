@@ -9,6 +9,7 @@ import type { ExamGiven } from '#contracts';
 import assetIndex from '../../blocks/asset.index/block.ts';
 import assetSheet from '../../blocks/asset.sheet/block.ts';
 import { openExample } from './example.ts';
+import { astray } from './astray.ts';
 import { openServices, thinkingFrom, thinkingOptions } from './services.ts';
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { ...thinkingOptions, tries: { type: 'string' }, only: { type: 'string' } } });
@@ -36,6 +37,7 @@ try {
         return { index, sheet: (await services.runner.run(assetSheet, { index })).outputs.sheet };
       },
       example: name => openExample(services, name),
+      astray: (video, approved) => astray(services.files, video, approved),
     })
   ).filter(q => q.about.includes(values.only ?? ''));
 
@@ -43,7 +45,7 @@ try {
   const rounds = await Promise.all(Array.from({ length: tries }, () => services.forgetfulRunner().runEach(block, questions.map(q => q.input), { redo: questions.map(q => q.redo) })));
   let passed = 0;
   for (const [i, q] of questions.entries()) {
-    const mistakes = rounds.map(r => r[i]!).map(r => (r.ok ? q.mistakes(r.outputs) : [r.error]));
+    const mistakes = await Promise.all(rounds.map(r => r[i]!).map(async r => (r.ok ? q.mistakes(r.outputs) : [r.error])));
     const good = mistakes.filter(m => !m.length).length;
     passed += good;
     if (good < tries) console.log(`${good ? `${good}/${tries}  ` : 'TRƯỢT'}  ${q.about}\n       ${[...new Set(mistakes.flat())].join('\n       ')}`);

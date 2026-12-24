@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { CutDraft, type Beat, type Taken } from '#contracts';
+import { thingAt } from '../packages/engine/stage.ts';
 import { castSheetTool, framesDrawTool, type FrameJob, type Frames } from '#engine';
 import { Theatre } from '../packages/engine/draw.ts';
 import { captionAt } from '../packages/engine/words.ts';
-import { timed } from '../blocks/scene.direct/rules.ts';
+import { momentsOf, notesOn, standing, timed } from '../blocks/scene.direct/rules.ts';
 import { colorAt, cut, files, pack, pixelAt, prop, role, room } from './helpers/stage.ts';
 
 const tool = framesDrawTool(files), cast: Record<string, Taken> = { lan: role, phong: room, thu: prop };
@@ -38,6 +39,62 @@ test('steps move a thing in time, a new pose keeps the feet, and a thing on anot
   assert.deepEqual(await Promise.all([late.at(800, 590), late.at(905, 590)]), ['giơ tay', 'giơ tay']);
   const turned = await shoot([cut('b1.1', { things: [{ ...lan, steps: [{ at: 0, until: 0, mirror: true }] }, { ...thu, on: 'lan' }] })], 1);
   assert.deepEqual(await Promise.all([turned.at(300, 400), turned.at(520, 400)]), ['thư', 'phòng'], 'người quay thì thư sang tay bên kia');
+});
+
+test('how things stand at the end of a cut, held ones too, is what the stage shows there', () => {
+  const box = { ...thu, name: 'hop', x: 300, y: 500, size: 60 }, walks = { at: 0, until: 0.8, how: 'steady', x: 800, y: 560 };
+  const cases: Record<string, object[]> = {
+    'người đi, vật theo tay': [{ ...lan, steps: [walks] }, { ...thu, on: 'lan' }],
+    'người lớn dần và nghiêng': [{ ...lan, tilt: 5, steps: [walks, { at: 0.2, until: 1, size: 520, tilt: -20 }] }, { ...thu, tilt: 12, on: 'lan' }],
+    'người quay lại': [{ ...lan, tilt: 8, steps: [walks, { at: 0.5, until: 0.5, mirror: true, tilt: 15 }] }, { ...thu, tilt: 30, on: 'lan' }],
+    'vật tự động đậy trên vật khác': [{ ...lan, steps: [walks] }, { ...thu, tilt: 10, on: 'lan', steps: [{ at: 0.3, until: 0.9, x: 450, tilt: -40, size: 140 }] }, { ...box, on: 'thu', mirror: true }],
+  };
+  const draw = (draft: object, local: (frames: number) => number) => {
+    const [one] = timed([CutDraft.parse(draft)], pack), film = { cuts: [one!], cast, timing: pack.timing };
+    return one!.things.map(t => thingAt(film, one!, 0, t.name, local(one!.frames)).matrix);
+  };
+  for (const [about, things] of Object.entries(cases)) {
+    const ends = CutDraft.parse(cut('b1.1', { things })), next = cut('b1.1', { things: standing(ends) });
+    const [then, now] = [draw(ends, n => n - 1), draw(next, () => 0)];
+    // Told in whole pixels and degrees, so a point 100 pixels away may be off by a few.
+    then.forEach((m, i) => m.forEach((v, k) => assert.ok(Math.abs(v - now[i]![k]!) < (k < 4 ? 0.03 : 12), `${about}, vật ${i}, số ${k}: ${v} và ${now[i]![k]}`)));
+    assert.deepEqual(notesOn(CutDraft.parse({ ...next, id: 'b2.1' }), [ends, CutDraft.parse({ ...next, id: 'b2.1' })], null, pack), [], about);
+  }
+});
+
+test('who walked out or faded is not there any more, nor is what they held, and coming back is pointed out', () => {
+  const after = (steps: object[]) => CutDraft.parse(cut('b1.1', { things: [{ ...lan, steps }, { ...thu, on: 'lan' }, { ...thu, name: 'ban' }] }));
+  const out = after([{ at: 0, until: 1, x: -400 }]), names = (c: CutDraft) => standing(c).map(t => t.name);
+  assert.deepEqual([names(out), names(after([{ at: 0, until: 1, opacity: 0 }])), names(after([{ at: 0, until: 1, x: 60 }]))], [['ban'], ['ban'], ['lan', 'thu', 'ban']]);
+  const back = CutDraft.parse(cut('b2.1', { things: [lan, { ...thu, name: 'ban' }] })), stays = CutDraft.parse(cut('b2.1', { things: [{ ...thu, name: 'ban' }] }));
+  assert.deepEqual(notesOn(back, [out, back], null, pack), ['"lan" đã rời khỏi hình ở cuối b1.1 mà lại có ở đầu b2.1']);
+  assert.deepEqual(notesOn(stays, [out, stays], null, pack), []);
+  // Lan stands at 400 to the end. Whether she is missed depends on where the next cut looks.
+  const stood = CutDraft.parse(cut('b1.1')), look = (x: number) => CutDraft.parse(cut('b2.1', { things: [], camera: { from: { x, y: 360, zoom: 2 } } }));
+  assert.deepEqual([notesOn(look(960), [stood, look(960)], null, pack), notesOn(look(500), [stood, look(500)], null, pack)], [[], ['"lan" có ở cuối b1.1 nhưng không có ở b2.1']]);
+});
+
+test('a cut is looked at as often as it takes to see all of it, and no more', () => {
+  const moments = (more: object) => momentsOf(timed([CutDraft.parse(cut('b1.1', more))], pack)[0]!);
+  const say = (at: number, until: number) => ({ kind: 'sound', text: 'RẦM', x: 300, y: 300, at, until });
+  assert.deepEqual(moments({}), [0, 0.5, 1]);
+  assert.deepEqual(moments({ words: [say(0, 1), say(0.3, 0.9)], things: [{ ...lan, steps: [{ at: 0.1, until: 0.2, x: 700 }, { at: 0.25, until: 0.4, x: 300 }] }] }), [0, 0.5, 1], 'chỉ đi lại thì ba lúc là đủ');
+  const flash = moments({ effects: [{ name: 'lightning', at: 0.2, until: 0.4 }] });
+  assert.ok(flash.length === 4 && flash[1]! > 0.2 && flash[1]! < 0.4, String(flash));
+  assert.equal(moments({ words: [say(0.1, 0.4)], effects: [{ name: 'lightning', at: 0.15, until: 0.45 }] }).length, 4, 'hai thứ cùng lúc chung một ảnh');
+  assert.equal(moments({ words: [say(0.05, 0.25), say(0.7, 0.9)] }).length, 5);
+  assert.deepEqual(moments({ things: [{ ...lan, steps: [{ at: 0.6, until: 0.6, face: null }, { at: 0.8, until: 0.8, face: 'cười' }] }] }), [0, 0.5, 0.7, 1]);
+});
+
+test('a bolt of lightning is looked at while it burns, whenever it strikes', async () => {
+  for (const enter of ['cut', 'black']) for (const [at, until] of [[0.2, 0.4], [0.35, 0.6], [0.45, 0.8], [0.05, 0.95]] as const) {
+    const struck = cut('b1.1', { enter, things: [], effects: [{ name: 'lightning', at, until, x: 640, y: 600, size: 560 }] }), moments = momentsOf(timed([CutDraft.parse(struck)], pack)[0]!);
+    const lit = await Promise.all(moments.map(async m => {
+      const { at: colour } = await shoot([struck], m), row = await Promise.all(Array.from({ length: 121 }, (_, i) => colour(580 + i, 320)));
+      return row.some(c => c !== 'phòng');
+    }));
+    assert.ok(lit.includes(true), `${enter}, ${at} tới ${until}, xem ở ${moments}`);
+  }
 });
 
 test('later things cover earlier ones, and a part of the place can cover a thing', async () => {

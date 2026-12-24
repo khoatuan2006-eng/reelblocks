@@ -8,7 +8,7 @@ import { edits, stuck } from './edits.ts';
 export default function gate<T, S extends Ports>(item: Contract<T>, show = {} as S): HumanBlock<{ item: Contract<T> } & S, { item: Contract<T> }> {
   return defineBlock<{ item: Contract<T> } & S, { item: Contract<T> }>({
     id: 'gate.approve',
-    version: 2,
+    version: 3,
     kind: 'human',
     input: { item, ...show },
     output: { item },

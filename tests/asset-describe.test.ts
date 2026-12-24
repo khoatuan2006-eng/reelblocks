@@ -20,7 +20,7 @@ const layer = (path: string) => ({ path, name: `元件 ${path}`, box: [0, 0, 1, 
 const sheet = (...cells: AssetSheet['pages'][0]['cells']): AssetSheet => ({ id, pages: [{ picture, width: 10, height: 10, cells }] });
 const at = (n: number): [number, number, number, number] => [n, 0, n + 1, 10];
 const item = (n: number, path: string) => ({ n, shows: 'item' as const, name: `元件 ${path}`, at: at(n), layers: [path] });
-const thing = (name: string, cells: number[], more = {}) => ({ cells, kind: 'prop', name, looks: 'Tả.', era: 'cổ', art: 'phẳng', knownAs: [], words: ['từ'], face: null, ...more });
+const thing = (name: string, cells: number[], more = {}) => ({ cells, kind: 'prop', name, looks: 'Tả.', era: 'cổ', art: 'chibi', knownAs: [], words: ['từ'], face: null, ...more });
 
 function open() {
   const desk = new WorkDesk('thử'), runner = new Runner({ store: new Store(':memory:'), tools: [], limits: { network: 1 }, thinkerFor: () => desk });
@@ -68,6 +68,20 @@ test('counts come from the index, and looking decides whether the face is alread
     const [card] = (await answer).outputs.cards.cards;
     assert.deepEqual([card!.id, card!.faceSource, card!.poses, card!.layers, card!.seen], [id, want, 1, [], [seen(1), seen(2)]]);
   }
+});
+
+test('a file of nothing but faces is called that, and nothing else is, because code lends its faces to bodies', async () => {
+  const answered = async (poses: string[], kind: string, more = {}) => {
+    const { desk, run } = open(), answer = run(index('character', { faceSource: 'own', poses: poses.map(layer), faces: [{ ...layer('9'), set: '表情' }] }), sheet({ n: 1, shows: 'face', name: '微笑', at: at(1), layers: ['9'] }));
+    answer.catch(() => {});
+    await settled();
+    const { id: job } = desk.next()!, { failed, parts } = await desk.use(job, 'submit', { things: [thing('mặt', [], { kind, ...more })] });
+    return failed ? JSON.stringify(parts) : 'nhận';
+  };
+  assert.deepEqual([await answered([], 'faces'), await answered(['0'], 'character', { face: 'blank' })], ['nhận', 'nhận']);
+  assert.match(await answered([], 'character', { face: 'painted' }), /chỉ có mặt rời.*phải là faces/);
+  assert.match(await answered(['0'], 'faces'), /không phải faces/);
+  assert.match(await answered(['0'], 'character', { face: 'blank', art: 'nét bút chì' }), /Sai định dạng/);
 });
 
 test('the local server gives an IDE the four doors and nothing else', async () => {

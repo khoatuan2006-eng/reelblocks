@@ -1,4 +1,4 @@
-import { CutDraft, FPS, type CastingLock, type ExampleName, type ExampleScene, type Taken, type TimingLock } from '#contracts';
+import { CutDraft, FPS, type Approved, type CastingLock, type ExampleName, type ExampleScene, type Taken, type TimingLock } from '#contracts';
 import { framesOf, planOf } from '../../blocks/scene.direct/bench.ts';
 import scenePack from '../../blocks/scene.pack/block.ts';
 import sceneRender from '../../blocks/scene.render/block.ts';
@@ -21,7 +21,16 @@ export async function openExample({ runner, files }: Services, name: ExampleName
   // A place has one picture, named by whoever described it.
   const cuts = example.cuts.map(c => CutDraft.parse({ ...c, placePicture: choices.find(x => x.need.id === c.place)!.asset.pictures[0]!.name }));
   const plan = await planOf(runner, { cuts, music }, pack);
-  return { scene, casting, timing, pack, brief, cuts, music, plan, show: cuts => framesOf(runner, cuts, pack), film: async () => (await runner.run(sceneRender, { pack, plan })).outputs.video };
+  const show = (cuts: CutDraft[]) => framesOf(runner, cuts, pack);
+  const approved = async (): Promise<Approved[]> => {
+    let from = 0;
+    return (await show(cuts)).cuts.flatMap(({ cut, shots }, i) => {
+      const start = from, { frames } = plan.cuts[i]!;
+      from += frames;
+      return shots.filter(s => s.moment === 0.5 || s.moment === 1).map(({ moment, picture }) => ({ cut, frame: start + Math.round(moment * (frames - 1)), picture }));
+    });
+  };
+  return { scene, casting, timing, pack, brief, cuts, music, plan, show, approved, film: async () => (await runner.run(sceneRender, { pack, plan })).outputs.video };
 }
 
 /** Something to hear for as long as a voice would speak: a WAV of a low note that swells with every syllable. */

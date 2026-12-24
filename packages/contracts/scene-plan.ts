@@ -136,6 +136,10 @@ export const CutDraft = z.object({
 });
 export type CutDraft = z.infer<typeof CutDraft>;
 
+const ENTERING: Record<CutDraft['enter'], number> = { cut: 0, dissolve: 14, black: 20, white: 16, 'wipe-left': 12, 'wipe-right': 12 };
+/** Frames before nothing is left of the cut before it. */
+export const entryOf = ({ enter, frames }: { enter: CutDraft['enter']; frames: number }): number => Math.min(ENTERING[enter], Math.floor(frames / 2));
+
 const Music = z.object({
   name: Text,
   from: CutId,
@@ -158,12 +162,12 @@ export type Cut = z.infer<typeof Cut>;
 export const ScenePlan = contract('ScenePlan', 1, z.object({ scene: SceneId, cuts: z.array(Cut).min(1), music: z.array(Music.extend({ file: FileName, kind: z.enum(['music', 'place']) })) }));
 export type ScenePlan = Of<typeof ScenePlan>;
 
-/** Three moments of every cut, as a viewer sees them. */
+/** Every cut as a viewer sees it: its start, middle and end, and more moments when something shows only between those. */
 export const FrameSet = contract(
   'FrameSet',
-  2,
+  3,
   /** `heard`: the words read while the cut is on. */
-  z.object({ scene: SceneId, cuts: z.array(z.object({ cut: CutId, beat: BeatId, seconds: z.number().positive(), heard: z.string(), first: FileName, middle: FileName, last: FileName })).min(1) }),
+  z.object({ scene: SceneId, cuts: z.array(z.object({ cut: CutId, beat: BeatId, seconds: z.number().positive(), heard: z.string(), shots: z.array(z.object({ moment: Moment, picture: FileName })).min(1) })).min(1) }),
 );
 export type FrameSet = Of<typeof FrameSet>;
 

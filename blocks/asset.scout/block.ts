@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { defineBlock, listOf } from '#core';
 import { FileId, LibraryFile, NeedId, StoryFacts } from '#contracts';
+import type { Found } from '#knowledge';
 
 /** Files for one need. */
 const EACH = 6;
-/** Every file costs one look of a model, once and for all films. */
-const MOST = 40;
+/** Every new file costs one look of a model, once and for all films. A long story may take more, or its last needs would get none. */
+const MOST = 40, SURE = 3;
 
 const Draft = z.object({
   finds: z
@@ -41,11 +42,12 @@ Sau bạn, từng file được mở ra, một người xem hình và tả lại
  */
 export default defineBlock({
   id: 'asset.scout',
-  version: 1,
+  version: 2,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { story: StoryFacts },
-  output: { files: listOf(LibraryFile) },
+  /** `fresh`: those of the files that nobody has described yet. The others are on the shelf already. */
+  output: { files: listOf(LibraryFile), fresh: listOf(LibraryFile) },
   tools: ['library.search', 'library.file'],
   budget: { calls: 8, usd: 0.15, minutes: 15 },
   role,
@@ -62,7 +64,7 @@ export default defineBlock({
 
   async check({ story }, { finds }, desk) {
     const wanted = story.needs.map(n => n.id), asked = new Set(desk.calls.filter(c => c.tool === 'library.search').map(c => c.input.need));
-    const ids = [...new Set(finds.flatMap(f => f.files))], found = await Promise.all(ids.map(id => desk.tool<LibraryFile | null>('library.file', { id })));
+    const ids = [...new Set(finds.flatMap(f => f.files))], found = await Promise.all(ids.map(id => desk.tool<Found | null>('library.file', { id })));
     return [
       ...wanted.filter(id => finds.filter(f => f.need === id).length !== 1).map(id => `${id} phải có đúng một mục trong "finds"`),
       ...finds.filter(f => !wanted.includes(f.need)).map(f => `truyện không cần thứ nào mang mã ${f.need}`),
@@ -75,7 +77,8 @@ export default defineBlock({
     const byNeed = new Map(finds.map(f => [f.need, f.files]));
     // The best one for every need comes before the second best for any.
     const inTurn = Array.from({ length: EACH }, (_, i) => story.needs.flatMap(n => byNeed.get(n.id)![i] ?? [])).flat();
-    const files = await Promise.all([...new Set(inTurn)].slice(0, MOST).map(id => tool<LibraryFile | null>('library.file', { id })));
-    return { files: files.filter(f => f !== null) };
+    const files = await Promise.all([...new Set(inTurn)].slice(0, Math.max(MOST, SURE * story.needs.length)).map(id => tool<Found | null>('library.file', { id })));
+    const found = files.filter(f => f !== null);
+    return { files: found.map(f => f.file), fresh: found.filter(f => !f.described).map(f => f.file) };
   },
 });

@@ -155,45 +155,45 @@ test('good answers go through the block and pass the exam', async () => {
       const { parts, failed } = await desk.use(id, tool, given);
       assert.equal(failed, false, `${about}, ${tool}: ${parts.map(p => ('text' in p ? p.text : '')).join()}`);
     }
-    assert.deepEqual(mistakes((await running).outputs), [], about);
+    assert.deepEqual(await mistakes((await running).outputs), [], about);
   }
 });
 
-test('every trap of the exam is caught, and named', () => {
-  const caught = (about: string, spoil: (s: StoryFacts) => void, why: RegExp) => {
+test('every trap of the exam is caught, and named', async () => {
+  const caught = async (about: string, spoil: (s: StoryFacts) => void, why: RegExp) => {
     const { input, mistakes } = question(about), story = factsFrom(sentencesOf(input.source.text), structuredClone(good[about]!));
     spoil(story);
-    const found = mistakes({ story });
+    const found = await mistakes({ story });
     assert.ok(found.length && found.every(m => why.test(m)), `${about}, ${why}: ${found.join(' | ') || 'không bắt được'}`);
   };
   const need = (id: string, kind: 'role' | 'place' | 'prop', name: string): StoryFacts['needs'][number] => ({ id, kind, name, looks: name, usedBy: null, neededFor: [], quotes: [] });
   const beats = (s: StoryFacts) => s.scenes.flatMap(c => c.beats);
 
-  caught('Trận đấu trên cầu đá', s => s.needs.push(need('chieu', 'role', 'Thủy Long Trảm')), /chiêu thức/);
-  caught('Trận đấu trên cầu đá', s => s.needs.push(need('su-phu', 'role', 'Sư phụ')), /chỉ được nhắc tới/);
-  caught('Trận đấu trên cầu đá', s => (s.needs.find(n => n.id === 'cu-xi')!.usedBy = 'vu'), /phải thuộc về/);
-  caught('Trận đấu trên cầu đá', s => (beats(s)[2]!.speaker = 'vu'), /Ngươi không qua được/);
-  caught('Trận đấu trên cầu đá', s => (beats(s)[4]!.mustSee[0]!.level = 'nice'), /chém đôi con rồng nước/);
-  caught('Kiếm khách trên núi tuyết', s => s.needs.push(need('tran-mac', 'role', 'Trần Mặc')), /tác giả/);
-  caught('Kiếm khách trên núi tuyết', s => (beats(s)[0]!.mustSee[0]!.uses = ['co-phong']), /S01 không diễn ra ở nơi nào/);
-  caught('Chén trà ở cổng trấn', s => s.needs.push(need('tieu-bach', 'role', 'Tiểu Bạch')), /đúng một role/);
-  caught('Chén trà ở cổng trấn', s => s.needs.push(need('den', 'prop', 'Ngọn đèn')), /không có/);
-  caught('Người khách trong mưa', s => (beats(s)[3]!.quote = beats(s)[3]!.quote.replace('cô hỏi nhỏ', 'cô khẽ hỏi')), /lời truyện bị đổi/);
-  caught('Người khách trong mưa', s => (beats(s)[2]!.mustSee[0]!.uses = ['lan', 'thu']), /bút/);
-  caught('Chiếc ba lô đỏ', s => (beats(s)[4]!.speaker = 'nam'), /Khi nào mẹ hết giận/);
-  caught('Chiếc ba lô đỏ', s => (s.scenes = [{ ...s.scenes[0]!, beats: beats(s) }]), /hai cảnh khác nhau/);
-  caught('Phiên chợ cuối năm', s => {
+  await caught('Trận đấu trên cầu đá', s => s.needs.push(need('chieu', 'role', 'Thủy Long Trảm')), /chiêu thức/);
+  await caught('Trận đấu trên cầu đá', s => s.needs.push(need('su-phu', 'role', 'Sư phụ')), /chỉ được nhắc tới/);
+  await caught('Trận đấu trên cầu đá', s => (s.needs.find(n => n.id === 'cu-xi')!.usedBy = 'vu'), /phải thuộc về/);
+  await caught('Trận đấu trên cầu đá', s => (beats(s)[2]!.speaker = 'vu'), /Ngươi không qua được/);
+  await caught('Trận đấu trên cầu đá', s => (beats(s)[4]!.mustSee[0]!.level = 'nice'), /chém đôi con rồng nước/);
+  await caught('Kiếm khách trên núi tuyết', s => s.needs.push(need('tran-mac', 'role', 'Trần Mặc')), /tác giả/);
+  await caught('Kiếm khách trên núi tuyết', s => (beats(s)[0]!.mustSee[0]!.uses = ['co-phong']), /S01 không diễn ra ở nơi nào/);
+  await caught('Chén trà ở cổng trấn', s => s.needs.push(need('tieu-bach', 'role', 'Tiểu Bạch')), /đúng một role/);
+  await caught('Chén trà ở cổng trấn', s => s.needs.push(need('den', 'prop', 'Ngọn đèn')), /không có/);
+  await caught('Người khách trong mưa', s => (beats(s)[3]!.quote = beats(s)[3]!.quote.replace('cô hỏi nhỏ', 'cô khẽ hỏi')), /lời truyện bị đổi/);
+  await caught('Người khách trong mưa', s => (beats(s)[2]!.mustSee[0]!.uses = ['lan', 'thu']), /bút/);
+  await caught('Chiếc ba lô đỏ', s => (beats(s)[4]!.speaker = 'nam'), /Khi nào mẹ hết giận/);
+  await caught('Chiếc ba lô đỏ', s => (s.scenes = [{ ...s.scenes[0]!, beats: beats(s) }]), /hai cảnh khác nhau/);
+  await caught('Phiên chợ cuối năm', s => {
     const [a, b, c, ...rest] = beats(s);
     s.scenes[0]!.beats = [{ ...a!, quote: a!.quote + b!.quote + c!.quote, mustSee: [...a!.mustSee, ...b!.mustSee, ...c!.mustSee] }, ...rest];
   }, /^b1 dài \d+ chữ cái/);
-  caught('Phiên chợ cuối năm', s => s.needs.push(need('ga', 'role', 'Con gà trống')), /tò he/);
-  caught('Chiếc đồng hồ trên gác', s => s.needs.push(need('ngoai', 'role', 'Bà ngoại')), /đã mất/);
-  caught('Chiếc đồng hồ trên gác', s => (beats(s)[2]!.speaker = 'toi'), /Tôi vặn ba vòng.*người kể/);
-  caught('Hẹn trước cổng trường', s => (s.scenes[0]!.present = ['minh']), /Lan ơi, ở đây.*phải có mặt/);
-  caught('Hẹn trước cổng trường', s => s.needs.push(need('me', 'role', 'Mẹ')), /đầu dây bên kia/);
-  caught('Tin từ cha', s => (s.needs = s.needs.filter(n => n.id !== 'thu-mo')), /cần 2 đồ vật|phải thấy \/thư/);
-  caught('Tin từ cha', s => (s.scenes[0]!.present = ['lan', 'dua-thu']), /phải có mặt \/mèo/);
-  caught('Chuyến tàu đêm', s => s.scenes[1]!.present.push('ong-noi'), /chỉ được nhắc tới/);
-  caught('Chuyến tàu đêm', s => s.scenes[4]!.present.push('ba-cu'), /đã biến mất/);
-  caught('Chuyến tàu đêm', s => (s.scenes = [...s.scenes.slice(0, 2), { ...s.scenes[2]!, beats: [...s.scenes[2]!.beats, ...s.scenes[3]!.beats] }, s.scenes[4]!]), /hai cảnh khác nhau/);
+  await caught('Phiên chợ cuối năm', s => s.needs.push(need('ga', 'role', 'Con gà trống')), /tò he/);
+  await caught('Chiếc đồng hồ trên gác', s => s.needs.push(need('ngoai', 'role', 'Bà ngoại')), /đã mất/);
+  await caught('Chiếc đồng hồ trên gác', s => (beats(s)[2]!.speaker = 'toi'), /Tôi vặn ba vòng.*người kể/);
+  await caught('Hẹn trước cổng trường', s => (s.scenes[0]!.present = ['minh']), /Lan ơi, ở đây.*phải có mặt/);
+  await caught('Hẹn trước cổng trường', s => s.needs.push(need('me', 'role', 'Mẹ')), /đầu dây bên kia/);
+  await caught('Tin từ cha', s => (s.needs = s.needs.filter(n => n.id !== 'thu-mo')), /cần 2 đồ vật|phải thấy \/thư/);
+  await caught('Tin từ cha', s => (s.scenes[0]!.present = ['lan', 'dua-thu']), /phải có mặt \/mèo/);
+  await caught('Chuyến tàu đêm', s => s.scenes[1]!.present.push('ong-noi'), /chỉ được nhắc tới/);
+  await caught('Chuyến tàu đêm', s => s.scenes[4]!.present.push('ba-cu'), /đã biến mất/);
+  await caught('Chuyến tàu đêm', s => (s.scenes = [...s.scenes.slice(0, 2), { ...s.scenes[2]!, beats: [...s.scenes[2]!.beats, ...s.scenes[3]!.beats] }, s.scenes[4]!]), /hai cảnh khác nhau/);
 });

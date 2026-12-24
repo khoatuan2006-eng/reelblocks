@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { Part, Store, Tool } from '#core';
-import { AssetIndex, type AssetCard, type AssetCards, type CardKind } from '#contracts';
+import { hashOf, type Part, type Store, type Tool } from '#core';
+import { AssetIndex, LibraryFile, type AssetCard, type AssetCards, type CardKind } from '#contracts';
 import type { Meanings } from './meanings.ts';
 import { WordIndex } from './search.ts';
 
@@ -19,6 +19,7 @@ export class AssetShelf {
   #meanings: Meanings;
   #state = '';
   #cards = new Map<string, AssetCard>();
+  #seen: ReadonlySet<string> = new Set();
   #words?: WordIndex;
 
   constructor(store: Store, meanings: Meanings) {
@@ -28,6 +29,12 @@ export class AssetShelf {
 
   card(id: string): AssetCard | undefined {
     return this.#fresh().get(id);
+  }
+
+  /** Whether somebody has looked at the file as it is now and written its cards. Another file put in its place has the same id. */
+  described(file: LibraryFile): boolean {
+    this.#fresh();
+    return this.#seen.has(hashOf({ type: LibraryFile.type, data: file }));
   }
 
   index(file: string): Extract<AssetIndex, { status: 'ok' }> | undefined {
@@ -73,6 +80,7 @@ export class AssetShelf {
     if (state !== this.#state) {
       // A file described again replaces its earlier cards.
       const files = new Map((this.#store.results('asset.describe', 'cards') as AssetCards[]).map(c => [c.id, c.cards]));
+      this.#seen = this.#store.wentOn({ block: 'asset.index', input: 'file', output: 'index' }, { block: 'asset.describe', input: 'index' });
       this.#cards = new Map([...files.values()].flat().map(c => [c.id, c]));
       this.#words?.close();
       this.#words = new WordIndex([...this.#cards.values()].map(c => ({ id: c.id, called: [c.name, ...c.knownAs, ...c.words, c.fileName].join(' | '), about: [c.looks, c.era, c.art].join(' | ') })));

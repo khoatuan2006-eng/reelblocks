@@ -1,7 +1,7 @@
 import { defineBlock, type Part } from '#core';
 import { FrameSet, ReviewDraft, ReviewReport, SceneBrief } from '#contracts';
 
-const role = `Bạn là người xem khó tính, soát một cảnh phim hoạt hình dựng từ truyện chữ trước khi nó tới tay khán giả. Bạn nhận lời đọc của cảnh, danh sách những điều người xem phải thấy, một ảnh cho biết ai là ai, rồi các khung hình của từng cut theo thứ tự: đầu, giữa, cuối. Bạn không dựng cảnh này và không biết người dựng định làm gì. Chỉ tin vào hình.
+const role = `Bạn là người xem khó tính, soát một cảnh phim hoạt hình dựng từ truyện chữ trước khi nó tới tay khán giả. Bạn nhận lời đọc của cảnh, danh sách những điều người xem phải thấy, một ảnh cho biết ai là ai, rồi các khung hình của từng cut theo thứ tự: đầu, giữa, cuối, và thêm những lúc có thứ chỉ hiện thoáng qua. Mỗi khung ghi giây của nó, tính từ đầu cut. Bạn không dựng cảnh này và không biết người dựng định làm gì. Chỉ tin vào hình.
 
 Phần 1, "answers": trả lời từng điều phải thấy, không bỏ sót điều nào.
 - seen: có thật trên hình, và một người chưa đọc truyện cũng nhận ra. Ghi cut thấy rõ nhất.
@@ -26,7 +26,7 @@ Phần 2, "faults": những lỗi khác một người xem sẽ nhận ra. Khôn
 /** BLUEPRINT 19.11. Looks at the frames of a scene with fresh eyes. It never sees the plan or the director's reasons. */
 export default defineBlock({
   id: 'scene.review',
-  version: 2,
+  version: 3,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { brief: SceneBrief, frames: FrameSet },
@@ -43,10 +43,13 @@ export default defineBlock({
       { text: `Ai là ai, theo số trên ảnh:\n${who.names.map((n, i) => `${i + 1}. ${n.name} [${n.need}]: ${n.looks}`).join('\n')}` },
       { picture: who.picture },
       { text: [`Cảnh ${scene.id}: ${scene.title}`, `Có mặt: ${scene.present.map(nameOf).join(', ') || 'không có ai'}`, ...beats].join('\n\n') },
-      ...frames.cuts.flatMap((c): Part[] => [
-        { text: `Cut ${c.cut}, dài ${c.seconds.toFixed(1)} giây, ${c.heard ? `nghe đọc: "${c.heard}"` : 'không có lời đọc'}. Đầu, giữa, cuối:` },
-        ...[...new Set([c.first, c.middle, c.last])].map(picture => ({ picture })),
-      ]),
+      ...frames.cuts.flatMap((c): Part[] => {
+        const pictures = [...Map.groupBy(c.shots, s => s.picture)], at = pictures.map(([, same]) => same.map(s => (s.moment * c.seconds).toFixed(1)).join(' và '));
+        return [
+          { text: `Cut ${c.cut}, dài ${c.seconds.toFixed(1)} giây, ${c.heard ? `nghe đọc: "${c.heard}"` : 'không có lời đọc'}. ${pictures.length > 1 ? `Các khung ở giây ${at.join('; ')}:` : 'Hình đứng yên suốt cut:'}` },
+          ...pictures.map(([picture]) => ({ picture })),
+        ];
+      }),
     ];
   },
 

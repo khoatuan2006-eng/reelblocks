@@ -1,5 +1,5 @@
 import type { SoundInfo } from '#assets';
-import { EFFECTS, FPS, secondOf, spoken, VIEW, type Cut, type CutDraft, type MusicDraft, type ScenePack, type SceneState, type Taken, type Thing } from '#contracts';
+import { EFFECTS, entryOf, FPS, secondOf, spoken, VIEW, type Cut, type CutDraft, type MusicDraft, type ScenePack, type SceneState, type Taken, type Thing } from '#contracts';
 
 export interface Draft {
   cuts: CutDraft[];
@@ -41,15 +41,69 @@ export function heardIn(cuts: CutDraft[], pack: ScenePack): Map<string, string> 
   }));
 }
 
-/** How things stand when a cut is over. */
-export const standing = (cut: Pick<CutDraft, 'things'>): Place =>
-  cut.things.map(thing => {
-    const { name, what, picture, face, x, y, size, mirror, tilt, on } = thing, now = { name, what, picture, face, x, y, size, mirror, tilt, on };
-    for (const { picture, face, x, y, size, mirror, tilt } of [...thing.steps].sort((a, b) => a.at - b.at)) {
-      Object.assign(now, Object.fromEntries(Object.entries({ picture, face, x, y, size, mirror, tilt }).filter(([, v]) => v !== undefined)));
+const inTime = (steps: Thing['steps']): Thing['steps'] => [...steps].sort((a, b) => a.at - b.at);
+
+/** A thing when its own steps are done. */
+function settled({ steps, name, what, picture, face, x, y, size, mirror, tilt, opacity, on }: Thing): Place[number] & { opacity: number } {
+  const now = { name, what, picture, face, x, y, size, mirror, tilt, opacity, on };
+  for (const { at: _, until: __, how: ___, ...change } of inTime(steps)) Object.assign(now, Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)));
+  return now;
+}
+
+/** Takes something along with what it is on, the way the stage does: turned, grown and flipped about the same point. */
+function along<T extends Place[number]>(one: T, before: Thing, after: Place[number]): T {
+  const grown = after.size / before.size, flipped = after.mirror !== before.mirror, turn = (by: number, [x, y]: readonly [number, number]) => {
+    const a = (by * Math.PI) / 180;
+    return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)] as const;
+  };
+  const [x, y] = turn(-before.tilt, [one.x - before.x, one.y - before.y]), [dx, dy] = turn(after.tilt, [x * grown * (flipped ? -1 : 1), y * grown]);
+  const tilt = flipped ? after.tilt + before.tilt - one.tilt : after.tilt - before.tilt + one.tilt;
+  return { ...one, x: after.x + dx, y: after.y + dy, size: Math.max(4, one.size * grown), mirror: one.mirror !== flipped, tilt: tilt % 360 };
+}
+
+/** How things stand when a cut is over. What is held went along with its holder, and who left is not there any more. */
+export function standing({ things }: Pick<CutDraft, 'things'>): Place {
+  return things.flatMap(thing => {
+    let now = settled(thing);
+    for (let holder = things.find(t => t.name === thing.on); holder; holder = things.find(t => t.name === holder!.on)) {
+      const then = settled(holder);
+      now = { ...along(now, holder, then), opacity: now.opacity * then.opacity };
     }
-    return now;
+    const { opacity, ...left } = now, { x, y, size } = left;
+    if (opacity < 0.05 || x < -size / 2 || x > VIEW.width + size / 2 || y < -size / 2 || y > VIEW.height + size) return [];
+    return [{ ...left, x: Math.round(x), y: Math.round(y), size: Math.round(size), tilt: Math.round(left.tilt) }];
   });
+}
+
+/** The moment at which nothing is left of the cut before. Earlier ones are drawn as this one. */
+export const clearFrom = (cut: Pick<TimedCut, 'enter' | 'frames'>): number => Math.round((1000 * entryOf(cut)) / Math.max(1, cut.frames - 1)) / 1000;
+
+/** Frames something takes to show fully, and to go. */
+const FADING = 6;
+
+/**
+ * Moments that together show all there is in a cut: its start, middle and end, and as few more as it takes to see whatever
+ * comes and goes between them. A reviewer cannot find fault with what it was never shown.
+ */
+export function momentsOf({ things, words, effects, frames, enter }: Pick<TimedCut, 'things' | 'words' | 'effects' | 'frames' | 'enter'>): number[] {
+  const moments = [0, 0.5, 1], soft = FADING / Math.max(1, frames - 1), clear = clearFrom({ enter, frames }), drawn = [clear, 0.5, 1];
+  const passing = [...words, ...effects].map(({ at, until }): [number, number] => [at + soft, until === 1 ? 1 : until - soft]);
+  // A new pose or face is there at once, a fading only when it is done; each stays until the next one of its kind.
+  const looks = things.flatMap(({ steps }) => (['picture', 'face', 'opacity'] as const).flatMap(key => {
+    const turns = inTime(steps).filter(s => s[key] !== undefined);
+    return turns.map((s, i): [number, number] => [key === 'opacity' ? s.until : s.at, turns[i + 1]?.at ?? 1]);
+  }));
+  const spans = [...passing, ...looks]
+    .map(([from, to]): [number, number] => (from <= to ? [from, to] : [(from + to) / 2, (from + to) / 2]))
+    .flatMap(([from, to]): [number, number][] => (to <= clear || drawn.some(m => m >= from && m <= to) ? [] : [[Math.max(from, clear), to]]));
+  // The one that ends first needs a moment of its own; whatever else is there by then shares it.
+  for (let left = spans.sort((a, b) => a[1] - b[1]); left.length; ) {
+    const end = left[0]![1], together = left.filter(([from]) => from <= end);
+    moments.push(Math.round(500 * (Math.max(...together.map(([from]) => from)) + end)) / 1000);
+    left = left.filter(span => !together.includes(span));
+  }
+  return [...new Set(moments)].sort((a, b) => a - b);
+}
 
 /** Words are the author's. Only marks, spaces and capitals may differ. */
 const bare = (text: string): string => text.normalize('NFC').toLowerCase().replace(/[“”"«»'‘’]/g, '').replace(/\s+/g, ' ').replace(/^[\s.…,!?;:–-]+|[\s.…,!?;:–-]+$/g, '');
@@ -147,19 +201,46 @@ export function wrongOverall({ cuts, music }: Draft, pack: ScenePack, sounds: re
 }
 
 /** Measured, never blocking: what a glance at the picture may miss. */
-export function notesOn(cut: CutDraft, cuts: CutDraft[], before: SceneState | null, { cast }: ScenePack): string[] {
-  const faceless = cut.things.filter(t => t.face === null && cast.find(c => c.need.id === t.what)?.asset.faces.length).map(t => `"${t.name}" đang không có mặt, chỉ hợp khi quay lưng hay bị che`);
+export function notesOn(cut: CutDraft, cuts: CutDraft[], before: SceneState | null, pack: ScenePack): string[] {
+  const faceless = cut.things.filter(t => t.face === null && pack.cast.find(c => c.need.id === t.what)?.asset.faces.length).map(t => `"${t.name}" đang không có mặt, chỉ hợp khi quay lưng hay bị che`);
   const sorted = [...cuts].sort(inOrder), here = sorted.findIndex(c => c.id === cut.id);
   const last = sorted.slice(0, here).findLast(c => c.place === cut.place), next = sorted.slice(here + 1).find(c => c.place === cut.place);
-  const old = last ? { from: `cuối ${last.id}`, things: standing(last) } : { from: `cuối cảnh trước`, things: before?.places.find(p => p.place === cut.place)?.things ?? [] };
-  return [...faceless, ...moves(old, { to: cut.id, things: cut.things }), ...(next ? moves({ from: `cuối ${cut.id}`, things: standing(cut) }, { to: next.id, things: next.things }) : [])];
+  const silent = !cut.caption && !cut.words.some(w => w.kind !== 'sound' && w.kind !== 'sign') && heardIn(cuts, pack).get(cut.id);
+  const old = last ? leaving(last) : { from: `cuối cảnh trước`, things: before?.places.find(p => p.place === cut.place)?.things ?? [], gone: [] };
+  return [
+    ...faceless,
+    ...(silent ? [`phụ đề tắt mà không có bong bóng nào, nên người xem không đọc được: "${silent}"`] : []),
+    ...moves(old, cut, pack),
+    ...(next ? moves(leaving(cut), next, pack) : []),
+  ];
 }
 
-function moves(old: { from: string; things: Place }, now: { to: string; things: readonly Place[number][] }): string[] {
-  return old.things.flatMap(a => {
-    const b = now.things.find(t => t.name === a.name);
-    if (!b) return [`"${a.name}" có ở ${old.from} nhưng không có ở ${now.to}`];
-    const far = Math.hypot(b.x - a.x, b.y - a.y) > 30, grown = Math.abs(b.size / a.size - 1) > 0.1;
-    return far || grown ? [`"${a.name}": ${old.from} ở (${a.x}, ${a.y}) cỡ ${a.size}, đầu ${now.to} ở (${b.x}, ${b.y}) cỡ ${b.size}`] : [];
+interface Left {
+  from: string;
+  things: Place;
+  /** Names of those who were there and went. */
+  gone: string[];
+}
+const leaving = (cut: CutDraft): Left => {
+  const things = standing(cut);
+  return { from: `cuối ${cut.id}`, things, gone: cut.things.map(t => t.name).filter(name => !things.some(t => t.name === name)) };
+};
+
+/** Whether the camera of a cut ever looks where a thing stands. */
+function inView({ x, y, size, what }: Place[number], { camera: { from, to } }: CutDraft, { cast }: ScenePack): boolean {
+  const standsUp = cast.find(c => c.need.id === what)?.need.kind === 'role', wide = size * (standsUp ? 0.3 : 0.5), top = y - size * (standsUp ? 1 : 0.5), bottom = y + (standsUp ? 0 : size * 0.5);
+  return [from, to ?? from].some(look => {
+    const [w, h] = [VIEW.width / 2 / look.zoom, VIEW.height / 2 / look.zoom];
+    return x + wide > look.x - w && x - wide < look.x + w && bottom > look.y - h && top < look.y + h;
   });
+}
+
+function moves(old: Left, now: CutDraft, pack: ScenePack): string[] {
+  const back = now.things.filter(t => old.gone.includes(t.name) && t.x > 0 && t.x < VIEW.width).map(t => `"${t.name}" đã rời khỏi hình ở ${old.from} mà lại có ở đầu ${now.id}`);
+  return [...back, ...old.things.flatMap(a => {
+    const b = now.things.find(t => t.name === a.name);
+    if (!b) return inView(a, now, pack) ? [`"${a.name}" có ở ${old.from} nhưng không có ở ${now.id}`] : [];
+    const far = Math.hypot(b.x - a.x, b.y - a.y) > 30, grown = Math.abs(b.size / a.size - 1) > 0.1;
+    return far || grown ? [`"${a.name}": ${old.from} ở (${a.x}, ${a.y}) cỡ ${a.size}, đầu ${now.id} ở (${b.x}, ${b.y}) cỡ ${b.size}`] : [];
+  })];
 }

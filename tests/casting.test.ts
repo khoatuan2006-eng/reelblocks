@@ -1,12 +1,13 @@
 // The card shelf, asset.cast through the IDE's door, and casting.join. No library and no model.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { Runner, Store, WorkDesk, type Part, type Tool } from '#core';
-import { AssetCards, AssetIndex, type AssetCard, type AssetNeed, type CastChoice, type LibraryFile, type StoryFacts, type Taken } from '#contracts';
+import { Files, Runner, Store, WorkDesk, type Part, type Tool } from '#core';
+import { AssetCards, AssetIndex, type AssetCard, type AssetNeed, type Box, type CastChoice, LibraryFile, type StoryFacts, type Taken } from '#contracts';
+import { assetsCutTool, type CutJob } from '#assets';
 import { AssetShelf, assetsSearchTool, libraryFileTool, LibraryNames, librarySearchTool } from '#knowledge';
 import cast from '../blocks/asset.cast/block.ts';
 import scout from '../blocks/asset.scout/block.ts';
@@ -25,6 +26,7 @@ const cards = [
   card('4', { name: 'Thanh đao bản lớn', words: ['đại đao', '大刀'] }),
   card('5', { kind: 'faces', name: 'Mặt chung', faceSets: ['黑眼表情'] }),
   card('6', { kind: 'character', name: 'Bóng người', faceSource: 'none', poses: 1 }),
+  card('8', { kind: 'place', name: 'Sân đình', looks: 'Sân gạch.' }),
 ];
 function shelve(...written: AssetCard[][]) {
   const store = new Store(':memory:'), shelf = new AssetShelf(store, meanings([['khỉ', 'vượn'], ['đao', 'gươm']]));
@@ -51,9 +53,9 @@ test('cards are found by words and by meaning, whatever the marks, and copies co
   assert.deepEqual((await names(['đại đao'], ['prop'])).length, 1, 'hai file cùng một hình chỉ hiện một lần');
   assert.deepEqual(await names(['刀'], ['effect']), ['Luồng đao khí']);
   assert.equal((await names(['thanh gươm'], ['prop', 'character']))[0], 'Thanh đao bản lớn', 'không trùng chữ nào vẫn ra theo nghĩa');
-  assert.equal(shelf.size, 7);
+  assert.equal(shelf.size, 8);
   write([card('4', { name: 'Cái chổi', words: ['quét nhà'] })], 'viết lại');
-  assert.deepEqual([shelf.card(file('4'))!.name, shelf.size], ['Cái chổi', 7], 'thẻ mới của một file thay thẻ cũ');
+  assert.deepEqual([shelf.card(file('4'))!.name, shelf.size], ['Cái chổi', 8], 'thẻ mới của một file thay thẻ cũ');
 });
 
 test('a text is worked out once, also for two searches at a time and for the next command', async () => {
@@ -89,7 +91,13 @@ test('files are found by the meaning of their names, each thing of a name by its
 
 test('the scout hands on files that exist, the best for everyone first, and may leave a need empty only after a search', async () => {
   const files = library('a', 'b', 'c', 'd'), [a, b, c, d] = files.map(f => f.id) as [string, string, string, string];
-  const names = new LibraryNames(files, new AssetShelf(new Store(':memory:'), meanings()), meanings()), desk = new WorkDesk('thử');
+  const { shelf, store } = shelve(), names = new LibraryNames(files, shelf, meanings()), desk = new WorkDesk('thử');
+  // b was looked at as it is now. c was too, but then another file was put in its place.
+  for (const [i, file] of [files[1]!, { ...files[2]!, bytes: 99 }].entries()) {
+    const index = { type: AssetIndex.type, data: { id: file.id, bytes: file.bytes } };
+    store.finishJob({ key: `mo-${i}`, block: 'asset.index@2', run: 'thử', inputs: { file: store.putArtifact(LibraryFile.type, file) } }, { index });
+    store.finishJob({ key: `ta-${i}`, block: 'asset.describe@1', run: 'thử', inputs: { index: store.putArtifact(index.type, index.data) } }, { cards: { type: AssetCards.type, data: { id: file.id, cards: [{ ...card('1', {}), id: file.id, file: file.id }] } } });
+  }
   const needs = [need({ id: 'lan', name: 'Lan', looks: 'Cô bé' }), need({ id: 'den', kind: 'prop', name: 'Đèn', usedBy: 'lan', quotes: ['Lan thắp đèn.'] }), need({ id: 'bep', kind: 'place', name: 'Bếp' })];
   const story: StoryFacts = { needs, scenes: [{ id: 'S01', title: 'Một', present: ['lan'], beats: [{ id: 'b1', quote: 'a', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'object', what: 'x', uses: ['lan', 'den', 'bep'], level: 'must' }] }] }] };
   const done = new Runner({ store: new Store(':memory:'), tools: [librarySearchTool(names), libraryFileTool(names)], limits: {}, thinkerFor: () => desk }).run(scout, { story });
@@ -101,7 +109,19 @@ test('the scout hands on files that exist, the best for everyone first, and may 
   for (const wrong of [/bep phải có đúng một mục/, /không cần thứ nào mang mã ghe/, /den để trống mà chưa tìm/, /kho không có file psd_ffff/]) assert.match(refused, wrong);
   await desk.use(id, 'library.search', { need: 'bep', kind: 'place', ask: ['厨房'] });
   assert.equal((await submit({ den: [d, b], lan: [a, b, c], bep: [] })).failed, false);
-  assert.deepEqual((await done).outputs.files.map(f => f.id), [a, d, b, c], 'mỗi file chỉ lấy một lần');
+  const { files: all, fresh } = (await done).outputs;
+  assert.deepEqual([all.map(f => f.id), fresh.map(f => f.id)], [[a, d, b, c], [a, d, c]], 'mỗi file chỉ lấy một lần, file đã có thẻ thì khỏi tả lại, trừ khi nó đã bị thay');
+});
+
+test('a long story gets files for every need, the last one too', async () => {
+  const files = library(...Array.from({ length: 200 }, (_, i) => `f${i}`)), names = new LibraryNames(files, new AssetShelf(new Store(':memory:'), meanings()), meanings()), desk = new WorkDesk('thử');
+  const needs = Array.from({ length: 50 }, (_, i) => need({ id: `vat-${i}`, kind: 'prop' })), first = (i: number) => files[4 * i]!.id;
+  const done = new Runner({ store: new Store(':memory:'), tools: [librarySearchTool(names), libraryFileTool(names)], limits: {}, thinkerFor: () => desk }).run(scout, { story: { needs, scenes: [{ id: 'S01', title: 'Một', present: [], beats: [{ id: 'b1', quote: 'a', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'object', what: 'x', uses: ['vat-0'], level: 'must' }] }] }] } });
+  await new Promise(r => setImmediate(r));
+  assert.equal((await desk.use(desk.status()[0]!.id, 'submit', { finds: needs.map((n, i) => ({ need: n.id, files: files.slice(4 * i, 4 * i + 4).map(f => f.id) })) })).failed, false);
+  const got = (await done).outputs.files.map(f => f.id);
+  assert.equal(got.length, 150);
+  assert.deepEqual(needs.map((_, i) => got.includes(first(i))), needs.map(() => true));
 });
 
 const need = (more: Partial<AssetNeed> = {}): AssetNeed => ({ id: 'ngo-khong', kind: 'role', name: 'Tôn Ngộ Không', looks: 'Khỉ mặc giáp', usedBy: null, neededFor: [], quotes: ['Ngộ Không vung gậy.'], ...more });
@@ -130,7 +150,7 @@ function office() {
 
 test('nothing unseen can be chosen; the chosen one is cut out by code', async () => {
   const { start, cuts } = office(), job = await start(need());
-  assert.match(await job.use('assets.search', { phrases: ['孙悟空'], kinds: ['character'], page: 1 }), /3 thẻ gần nhất trong 6 thẻ.*\n- psd_1+ \[character\] Tôn Ngộ Không giáp vàng \(孙悟空\).*có bộ mặt riêng/);
+  assert.match(await job.use('assets.search', { phrases: ['孙悟空'], kinds: ['character'], page: 1 }), /3 thẻ gần nhất trong 7 thẻ.*\n- psd_1+ \[character\] Tôn Ngộ Không giáp vàng \(孙悟空\).*có bộ mặt riêng/);
   assert.match(await job.submit({ card: file('1') }), /chưa mở psd_1+ bằng assets.view/);
   await job.use('assets.view', { ids: [file('1')] });
   assert.match(await job.submit({ card: file('1'), faces: { card: file('5'), set: '黑眼表情' }, passed: [{ card: file('2'), why: 'là nộm' }] }), /psd_2+ trong "passed" chưa từng được xem\n- psd_1+ không cần mượn mặt/);
@@ -159,6 +179,60 @@ test('a body without a face borrows one from a real set, and a faceless body nev
   assert.match(await job.submit({ card: file('2'), faces: { card: file('4'), set: 'x' } }), /không phải thẻ loại faces/);
   assert.match(await job.submit({ card: file('2'), faces: { card: file('5'), set: 'x' } }), /không có bộ mặt "x". Có: 黑眼表情/);
   assert.equal(await job.submit({ card: file('2'), faces: { card: file('5'), set: '黑眼表情' } }), 'Đã nhận bài.');
+});
+
+test('a place is played by a place and by nothing else, since it has to fill the picture', async () => {
+  const { start } = office(), yard = await start(need({ id: 'san', kind: 'place', name: 'Sân đình' })), sword = await start(need({ id: 'dao', kind: 'prop', name: 'Đao' }));
+  for (const job of [yard, sword]) await job.use('assets.view', { ids: [file('4'), file('8')] });
+  assert.match(await yard.submit({ card: file('4') }), /không phải thẻ place/);
+  assert.match(await sword.submit({ card: file('8') }), /tranh nền phủ kín.*"Đao"/);
+  assert.deepEqual([await yard.submit({ card: file('8') }), await sword.submit({ card: file('4') })], ['Đã nhận bài.', 'Đã nhận bài.']);
+});
+
+/** A library of files whose layers are only boxes. What was asked of the drawing worker is noted down. */
+function cutting(card: AssetCard, index: object, faces?: { card: AssetCard; index: object }) {
+  const folder = mkdtempSync(path.join(tmpdir(), 'reelblocks-cut-test-')), asked: (string | null)[][] = [], shapes = new Map<string, any>();
+  const whole = { status: 'ok', canvas: [1000, 1000], poses: [], faces: [], faceSets: [], sampleFace: null, items: [] };
+  for (const one of [{ card, index }, ...(faces ? [faces] : [])]) shapes.set(one.card.file, { card: one.card, index: { ...whole, ...one.index } });
+  const boxOf = (id: string, layer: string | null): Box | null => {
+    const { poses, faces, items } = shapes.get(id).index;
+    return layer === null ? [0, 0, 1000, 1000] : [...poses, ...faces, ...items].find(l => l.path === layer).box;
+  };
+  const workers = {
+    ask: async ({ id, layers }: { id: string; layers: (string | null)[] }) => {
+      asked.push(layers);
+      return { canvas: [1000, 1000], cuts: layers.map((l, i) => { const box = boxOf(id, l), at = path.join(folder, `${i}.png`); writeFileSync(at, `${id}${l}`); return box![2] > box![0] ? { file: at, box, ink: box } : null; }) };
+    },
+  };
+  const tool = assetsCutTool({ library: { files: [], pathOf: id => id }, workers: workers as never, files: new Files(folder), shelf: { card: id => [...shapes.values()].find(s => s.card.id === id)?.card, index: id => shapes.get(id)?.index } });
+  return { asked, cut: (more: Partial<CutJob> = {}) => tool.call({ card: card.id, faces: null, ...more }) as Promise<Taken> };
+}
+const layer = (path: string, name: string, box: Box) => ({ path, name, box });
+
+test('a place is cut out whole, but one of several places in a file only by itself', async () => {
+  const items = [layer('0', 'sân', [0, 0, 400, 300]), layer('1', 'bếp', [500, 500, 900, 800])];
+  const one = cutting(card('8', { kind: 'place', name: 'Sân đình' }), { items }), two = cutting(card('8', { kind: 'place', id: `${file('8')}#2`, name: 'Bếp', layers: ['1'] }), { items });
+  assert.deepEqual([(await one.cut()).pictures.map(p => p.name), one.asked], [['Sân đình'], [[null]]]);
+  assert.deepEqual([(await two.cut()).pictures.map(p => [p.name, p.box]), two.asked], [[['bếp', [500, 500, 900, 800]]], [['1']]]);
+});
+
+test('a character is cut into poses, faces moved to the head, and what it wears; names never repeat', async () => {
+  const poses = [layer('0/1', '跑', [0, 0, 500, 900]), layer('0/2', '站立', [100, 0, 400, 900]), layer('0/3', '跑', [0, 0, 0, 0]), layer('0/4', '跑', [0, 0, 600, 900])];
+  const faces = [layer('1/1', '生气', [10, 10, 50, 40]), layer('1/2', '微笑', [10, 10, 50, 40]), layer('2/1', '微笑', [310, 10, 350, 40])].map((l, i) => ({ ...l, set: i < 2 ? '表情' : '黑眼表情' }));
+  const index = { poses, faces, faceSets: [{ name: '表情', shift: [200, 100] }, { name: '黑眼表情', shift: [-100, 100] }], items: [layer('3', 'kính', [200, 100, 260, 120])] };
+  const { pictures, faces: worn, worn: glasses } = await cutting(card('1', { kind: 'character', faceSource: 'own', poses: 4 }), index).cut();
+  assert.deepEqual(pictures.map(p => p.name), ['站立', '跑', '跑 2'], 'dáng đứng đầu tiên, lớp trống bị bỏ');
+  assert.deepEqual(worn.map(f => [f.name, f.set, f.box]), [['微笑', '表情', [210, 110, 250, 140]], ['生气', '表情', [210, 110, 250, 140]], ['微笑 2', '黑眼表情', [210, 110, 250, 140]]]);
+  assert.deepEqual(glasses.map(g => g.name), ['kính']);
+});
+
+test('borrowed faces sit where the sample face was, at its size, and keep step with one another', async () => {
+  const theirs = { poses: [], faces: [layer('0', '微笑', [100, 100, 200, 160]), layer('1', '大哭', [100, 100, 200, 220])].map(l => ({ ...l, set: '黑眼表情' })) };
+  const body = card('2', { kind: 'character', faceSource: 'shared', poses: 1 }), lent = card('5', { kind: 'faces', faceSets: ['黑眼表情'] });
+  const { cut } = cutting(body, { poses: [layer('0', '站立', [0, 0, 500, 900])], sampleFace: layer('1', '表情', [200, 50, 400, 170]) }, { card: lent, index: theirs });
+  const { faces } = await cut({ faces: { card: lent.id, set: '黑眼表情' } });
+  assert.deepEqual(faces.map(f => [f.name, f.box]), [['微笑', [200, 50, 400, 170]], ['大哭', [200, 50, 400, 290]]]);
+  await assert.rejects(cut({ faces: { card: lent.id, set: 'x' } }), /không có bộ mặt "x"/);
 });
 
 test('casting.join lists each must-see that lost its asset, and leaves taste to the user', async () => {

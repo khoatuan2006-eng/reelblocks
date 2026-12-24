@@ -145,7 +145,11 @@ const VIEWS = {
           h('label', {}, 'Người nói', h('select', { onchange: e => (b.speaker = e.target.value || null) }, [[null, 'người dẫn đọc'], ...roles.map(r => [r.id, r.name])].map(([id, name]) => h('option', { value: id ?? '', selected: id === b.speaker }, name)))),
           h('label', {}, 'Người xem phải thấy'), sights(b)))]),
       ],
-      edited: () => ({ item: story }),
+      // Each need is searched for and paid for, so one that nothing asks for any more goes too.
+      edited: () => {
+        const used = new Set(story.scenes.flatMap(s => [...s.present, ...s.beats.flatMap(b => [b.speaker, ...b.mustSee.flatMap(m => m.uses)])]));
+        return { item: { ...story, needs: story.needs.filter(n => used.has(n.id)) } };
+      },
       parts: () => [[null, 'cả truyện'], ...story.scenes.flatMap(s => [[s.id, `${s.id}. ${s.title}`], ...s.beats.map(b => [b.id, `${b.id}: ${b.quote.trim().slice(0, 60)}`])])],
     };
   },
@@ -190,7 +194,7 @@ const VIEWS = {
           const head = c.beat !== last && h('p', { class: 'quote' }, quote.get(c.beat)), start = at;
           last = c.beat;
           at += c.seconds;
-          return h('div', { class: 'card' }, head, h('p', { class: 'sub', style: { margin: '0 0 8px' } }, `${c.cut} · ${c.seconds.toFixed(1)} giây `, h('button', { class: 'small', style: { padding: '2px 10px', marginLeft: '6px' }, onclick: playFrom(start) }, 'Xem từ đây')), h('div', { class: 'frames' }, [['đầu', c.first], ['giữa', c.middle], ['cuối', c.last]].map(([when, picture]) => h('img', { src: file(picture), alt: `${c.cut}, ${when}`, loading: 'lazy', onclick: () => zoom(picture) }))));
+          return h('div', { class: 'card' }, head, h('p', { class: 'sub', style: { margin: '0 0 8px' } }, `${c.cut} · ${c.seconds.toFixed(1)} giây `, h('button', { class: 'small', style: { padding: '2px 10px', marginLeft: '6px' }, onclick: playFrom(start) }, 'Xem từ đây')), h('div', { class: 'frames' }, c.shots.map(({ moment, picture }) => [`giây ${(moment * c.seconds).toFixed(1)}`, picture]).map(([when, picture]) => h('img', { src: file(picture), alt: `${c.cut}, ${when}`, loading: 'lazy', onclick: () => zoom(picture) }))));
         }),
       ],
       parts: to => (to === 'asset' ? brief.who.names.map(n => [n.need, n.name]) : [[null, 'cả cảnh'], ...frames.cuts.map(c => [c.cut, `cut ${c.cut}`])]),

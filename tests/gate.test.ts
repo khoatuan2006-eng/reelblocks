@@ -52,6 +52,7 @@ test('the user edits a story at the gate, but not its words, and never into a br
   refuse(s => s.needs.push(s.needs[0]!), /nhu cầu trùng mã: lan/);
   refuse(s => (s.scenes[0]!.beats[0]!.mustSee = []), /không đúng kiểu/);
   refuse(s => (s.scenes[0]!.beats[0]!.mustSee[0]!.uses = ['lan', 'den']), /S01: phải còn ít nhất một nơi chốn/);
+  refuse(s => (s.scenes[0]!.present = []), /S01: Lan nói hoặc làm gì đó trong cảnh nên phải được ghi là có mặt/);
   const better = story(s => (s.scenes[0]!.beats[0]!.mustSee[0]!.what = 'Ngọn đèn sáng lên trong tay Lan'));
   runner.decide(key, { approve: { item: better } });
   assert.deepEqual((await runner.run(gate(StoryFacts), { item: story() })).outputs.item, better);

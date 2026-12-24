@@ -22,6 +22,10 @@ const rules: Record<string, Rule> = {
       ...after.needs.filter(n => !isRole(n.usedBy)).map(n => `${n.id}: "${n.usedBy}" không phải một vai`),
       ...sights.flatMap(m => m.uses.filter(u => !needs.has(u)).map(u => `${m.id}: chưa có nhu cầu "${u}"`)),
       ...after.scenes.flatMap(s => s.present.filter(id => !isRole(id)).map(id => `${s.id}: "${id}" không phải một vai nên không ghi là có mặt được`)),
+      // The director is told who is there. Someone who speaks or acts and is not there would be both.
+      ...after.scenes.flatMap(s => [...new Set(s.beats.flatMap(b => [...(b.speaker ? [b.speaker] : []), ...b.mustSee.flatMap(m => m.uses)]))]
+        .filter(id => needs.get(id)?.kind === 'role' && !s.present.includes(id))
+        .map(id => `${s.id}: ${needs.get(id)!.name} nói hoặc làm gì đó trong cảnh nên phải được ghi là có mặt`)),
       // scene.pack cannot build such a scene, and would only say so after the casting was paid for.
       ...after.scenes.filter(s => !s.beats.some(b => b.mustSee.some(m => m.uses.some(u => needs.get(u)?.kind === 'place')))).map(s => `${s.id}: phải còn ít nhất một nơi chốn trong các điều phải thấy`),
     ];

@@ -1,15 +1,15 @@
 import { createCanvas, type Canvas, type SKRSContext2D as Context } from '@napi-rs/canvas';
 import type { Files, Tool } from '#core';
-import { VIEW, type Beat, type Taken } from '#contracts';
-import { entry, Theatre } from './draw.ts';
-import { at, gauge, lookAt, through, type Film } from './stage.ts';
+import { entryOf, VIEW, type Beat, type Taken } from '#contracts';
+import { Theatre } from './draw.ts';
+import { at, frameOf, gauge, inPicture, lookAt, through, type Film } from './stage.ts';
 import { boxOf, label } from './words.ts';
 
 export interface FrameJob {
   film: Film;
   /** Whose words run along the bottom. */
   beats: Beat[];
-  /** `moment` goes from 0, when nothing is left of the cut before, to 1, the last frame. */
+  /** `moment` goes from 0 to 1, the last frame. While something is left of the cut before, the first clear frame is shown instead. */
   shots: { cut: string; moment: number; ruler?: boolean }[];
   /** All shots side by side on one picture, each with its cut and moment. Otherwise one picture each. */
   sheet: boolean;
@@ -20,14 +20,14 @@ export interface Frames {
   cropped: { cut: string; text: string }[];
 }
 
-const jpeg = async (files: Files, canvas: Canvas): Promise<string> => files.put(await canvas.encode('jpeg', 90), 'jpg');
+const jpeg = async (files: Files, canvas: Canvas): Promise<string> => files.put(await canvas.encode('jpeg', 85), 'jpg');
 
 /** Tool `frames.draw`: moments of a scene as a viewer sees them. */
 export const framesDrawTool = (files: Files): Tool => {
   const stage = new Theatre(files);
   return {
     name: 'frames.draw',
-    version: 1,
+    version: 2,
     needs: 'render',
     async call({ film, beats, shots, sheet }: FrameJob): Promise<Frames> {
       const across = !sheet ? 1 : shots.length <= 1 ? 1 : shots.length <= 4 ? 2 : shots.length <= 9 ? 3 : 4, width = VIEW.width / across, height = VIEW.height / across;
@@ -35,8 +35,7 @@ export const framesDrawTool = (files: Files): Tool => {
       for (const [i, { cut: id, moment, ruler }] of shots.entries()) {
         const index = film.cuts.findIndex(c => c.id === id), cut = film.cuts[index];
         if (!cut) throw Error(`Không có cut ${id}`);
-        const start = film.cuts.slice(0, index).reduce((sum, c) => sum + c.frames, 0), first = entry(cut);
-        const local = Math.round(first + moment * (cut.frames - 1 - first));
+        const start = startOf(film, index), local = Math.max(entryOf(cut), Math.round(frameOf(cut, moment)));
         const frame = await stage.frame(film, start + local, sheet ? width : VIEW.width, beats);
         if (ruler) drawRuler(frame.getContext('2d'), film, index, local);
         if (!canvas) {
@@ -53,6 +52,18 @@ export const framesDrawTool = (files: Files): Tool => {
       return { pictures, cropped };
     },
   };
+};
+
+const startOf = (film: Film, index: number): number => film.cuts.slice(0, index).reduce((sum, c) => sum + c.frames, 0);
+
+/** Tool `frames.seen`: for every cut the names of the things that come into the picture at some time. Nothing is drawn. */
+export const framesSeenTool: Tool = {
+  name: 'frames.seen',
+  version: 1,
+  async call({ film }: { film: Film }): Promise<Record<string, string[]>> {
+    const moments = Array.from({ length: 11 }, (_, i) => i / 10);
+    return Object.fromEntries(film.cuts.map((cut, i) => [cut.id, cut.things.map(t => t.name).filter(name => moments.some(m => inPicture(film, cut, startOf(film, i), name, frameOf(cut, m))))]));
+  },
 };
 
 const cutOff = (words: Parameters<typeof boxOf>[0]): boolean => {

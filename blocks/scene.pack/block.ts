@@ -4,7 +4,7 @@ import { CastingLock, Scene, SceneBrief, ScenePack, TimingLock, type MustSee } f
 /** BLUEPRINT 19.9. Gathers what one scene needs, and parts what the reviewer may see from what the director gets. */
 export default defineBlock({
   id: 'scene.pack',
-  version: 2,
+  version: 3,
   kind: 'code',
   input: { scene: Scene, casting: CastingLock, timing: TimingLock },
   output: { pack: ScenePack, brief: SceneBrief },
@@ -24,13 +24,16 @@ export default defineBlock({
     const open: string[] = [];
     /** Changes a sight that lacks something the way the user said (BLUEPRINT 7.3). */
     const settle = (sight: MustSee): MustSee => {
-      let now = { ...sight, uses: sight.uses.filter(id => cast.some(c => c.need.id === id)) };
-      for (const need of sight.level === 'must' ? sight.uses.filter(id => !now.uses.includes(id)) : []) {
+      const uses = sight.uses.filter(id => cast.some(c => c.need.id === id)), instead = new Set<string>();
+      const lost = sight.level === 'must' ? sight.uses.filter(id => !uses.includes(id)) : [];
+      for (const need of lost) {
         const answer = casting.gaps.find(g => g.need === need)?.lost.find(l => l.scene === scene.id && l.mustSee === sight.id)?.answer;
         if (!answer) open.push(`${sight.id} thiếu ${need}`);
-        else now = 'instead' in answer ? { ...now, what: answer.instead } : { ...now, level: 'nice' };
+        else if ('instead' in answer) instead.add(answer.instead);
       }
-      return now;
+      // Something named to be seen instead has to be seen, also when another thing the sight lacks was let go.
+      if (instead.size) return { ...sight, uses, what: [...instead].join('; ') };
+      return { ...sight, uses, level: lost.length ? 'nice' : sight.level };
     };
     const settled: Scene = { ...scene, present: scene.present.filter(id => cast.some(c => c.need.id === id)), beats: scene.beats.map(b => ({ ...b, mustSee: b.mustSee.map(settle) })) };
     if (open.length) throw Error(`${scene.id} còn chỗ thiếu chưa được quyết: ${open.join(', ')}`);

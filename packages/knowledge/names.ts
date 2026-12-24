@@ -32,8 +32,9 @@ export class LibraryNames {
     this.state = hashOf([meanings.id, files.map(f => [f.id, f.modified])]);
   }
 
-  file(id: string): LibraryFile | undefined {
-    return this.#files.get(id);
+  file(id: string): Found | undefined {
+    const file = this.#files.get(id);
+    return file && { file, described: this.#shelf.described(file) };
   }
 
   /** For each question the files whose names come nearest, best first. One that was opened has to be sound and of a fitting shape. */
@@ -85,9 +86,15 @@ export const librarySearchTool = (names: LibraryNames): Tool => ({
   },
 });
 
+/** What `library.file` answers: the file, and whether it has cards already, whoever wrote them. */
+export interface Found {
+  file: LibraryFile;
+  described: boolean;
+}
+
 /** Tool `library.file`, for the code of blocks: the file with this id, or null. */
 export const libraryFileTool = (names: LibraryNames): Tool => ({
   name: 'library.file',
-  version: 1,
-  call: async ({ id }: { id: string }): Promise<LibraryFile | null> => names.file(id) ?? null,
+  version: 2,
+  call: async ({ id }: { id: string }): Promise<Found | null> => names.file(id) ?? null,
 });

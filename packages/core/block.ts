@@ -89,7 +89,7 @@ export interface Question<I extends Ports, O extends Ports> {
   input: Values<I>;
   /** For an agent: the question is to mend this earlier draft. */
   redo?: Redo;
-  mistakes(output: Values<O>): string[];
+  mistakes(output: Values<O>): string[] | Promise<string[]>;
 }
 
 /** A service handed to blocks. Its `version` changes when its answers change, so results built on it are redone. */

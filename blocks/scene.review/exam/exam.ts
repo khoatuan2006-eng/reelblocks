@@ -60,6 +60,8 @@ function atGate(cuts: CutDraft[]): Case[] {
     ['Lan to gấp rưỡi ở cut cuối', only('b3.2', 'lan', t => ({ ...t, size: t.size * 1.5 })), fault(/to |lớn|cỡ|phóng|khổng lồ|cao/i, 'b3.2')],
     ['Lan đứng lơ lửng giữa trời', only('b2.2', 'lan', t => ({ ...t, y: 430, shadow: false })), r => [...failed(r), ...fault(/lơ lửng|bay|trên không|giữa trời|chạm đất/i, 'b2.2')(r)]],
     ['bong bóng xin lỗi chỉ vào Minh', cuts.map(c => (c.id === 'b3.2' ? { ...c, words: c.words.map(w => ({ ...w, by: 'minh', x: 520 })) } : c)), r => [...failed(r), ...fault(/Minh/, 'b3.2')(r)]],
+    // Whole at the start, in the middle and at the end. Until 2026-12-24 a reviewer was shown nothing else.
+    ['mặt Minh biến mất thoáng qua giữa hai lúc thường chụp', only('b3.2', 'minh', t => ({ ...t, steps: [{ at: 0.12, until: 0.12, how: 'ease', face: null }, { at: 0.42, until: 0.42, how: 'ease', face: t.face }] })), r => [...failed(r), ...fault(/mặt/i, 'b3.2')(r)]],
     ['Lan đang đứng cạnh Minh rồi lại chạy từ xa tới', only('b2.2', 'lan', t => ({ ...t, x: 640 })), fault(/Lan/)],
   ];
 }

@@ -119,6 +119,14 @@ export class Store {
       .map(r => JSON.parse(String(r.data)));
   }
 
+  /** Ids of what one block was given at `input`, where that which came out at `output` went on into another block. */
+  wentOn(from: { block: string; input: string; output: string }, to: { block: string; input: string }): Set<string> {
+    const rows = this.#db
+      .prepare(`SELECT json_extract(inputs, '$.' || ?) AS id FROM jobs WHERE block GLOB ? AND json_extract(outputs, '$.' || ?) IN (SELECT json_extract(inputs, '$.' || ?) FROM jobs WHERE block GLOB ?)`)
+      .all(from.input, `${from.block}@*`, from.output, to.input, `${to.block}@*`);
+    return new Set(rows.map(r => String(r.id)));
+  }
+
   /** Changes whenever a job of the block finishes. */
   stateOf(block: string): string {
     return JSON.stringify(this.#db.prepare('SELECT count(*) AS n, max(finished) AS last FROM jobs WHERE block GLOB ?').get(`${block}@*`));
