@@ -1,5 +1,9 @@
 import type { BlockShelf, Contract } from '#core';
 import assetCast from '../../blocks/asset.cast/block.ts';
+import assetDescribe from '../../blocks/asset.describe/block.ts';
+import assetIndex from '../../blocks/asset.index/block.ts';
+import assetScout from '../../blocks/asset.scout/block.ts';
+import assetSheet from '../../blocks/asset.sheet/block.ts';
 import audioTiming from '../../blocks/audio.timing/block.ts';
 import castingJoin from '../../blocks/casting.join/block.ts';
 import gate from '../../blocks/gate.approve/block.ts';
@@ -13,6 +17,6 @@ import videoRender from '../../blocks/video.render/block.ts';
 /** The blocks a flow file may name. A new block is added here. */
 export const shelf: BlockShelf = {
   'gate.approve': ({ item, ...show }) => gate(item as Contract, show),
-  'story.facts': storyFacts, 'asset.cast': assetCast, 'casting.join': castingJoin, 'audio.timing': audioTiming, 'scene.pack': scenePack, 'scene.direct': sceneDirect,
+  'story.facts': storyFacts, 'asset.scout': assetScout, 'asset.index': assetIndex, 'asset.sheet': assetSheet, 'asset.describe': assetDescribe, 'asset.cast': assetCast, 'casting.join': castingJoin, 'audio.timing': audioTiming, 'scene.pack': scenePack, 'scene.direct': sceneDirect,
   'scene.review': sceneReview, 'scene.render': sceneRender, 'video.render': videoRender,
 };

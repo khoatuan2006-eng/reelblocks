@@ -1,23 +1,29 @@
 import { z } from 'zod';
 import type { Part, Store, Tool } from '#core';
 import { AssetIndex, type AssetCard, type AssetCards, type CardKind } from '#contracts';
+import type { Meanings } from './meanings.ts';
 import { WordIndex } from './search.ts';
 
 const KINDS = ['character', 'faces', 'place', 'prop', 'effect', 'graphic'] as const satisfies CardKind[];
 const PAGE = 20;
-
+/** Cards that bear none of the words but come near in meaning. */
+const ALIKE = 20;
+/** Ranks weigh 1/(RANK + place), so that being high in both lists beats being first in one. */
+const RANK = 10;
 /**
- * The knowledge store `assets`: every card that asset.describe wrote, found by meaning. It is rebuilt from the results
- * when they change, so there is nothing to keep in step.
+ * The knowledge store `assets`: every card that asset.describe wrote, found by words and by meaning. It is rebuilt from
+ * the results when they change, so there is nothing to keep in step.
  */
 export class AssetShelf {
   #store: Store;
+  #meanings: Meanings;
   #state = '';
   #cards = new Map<string, AssetCard>();
   #words?: WordIndex;
 
-  constructor(store: Store) {
+  constructor(store: Store, meanings: Meanings) {
     this.#store = store;
+    this.#meanings = meanings;
   }
 
   card(id: string): AssetCard | undefined {
@@ -25,18 +31,33 @@ export class AssetShelf {
   }
 
   index(file: string): Extract<AssetIndex, { status: 'ok' }> | undefined {
-    const index = this.#store.about(AssetIndex.type, file) as AssetIndex | undefined;
+    const index = this.opened(file);
     return index?.status === 'ok' ? index : undefined;
   }
 
+  /** What opening the file showed, also that it is broken. Undefined when nobody has opened it. */
+  opened(file: string): AssetIndex | undefined {
+    return this.#store.about(AssetIndex.type, file) as AssetIndex | undefined;
+  }
+
   /** Cards for any of the phrases, best first. Files that are copies of one another count once. */
-  find(phrases: string[], kinds: readonly CardKind[] = []): AssetCard[] {
-    const cards = this.#fresh(), pictures = new Set<string>();
-    return this.#words!.find(phrases).map(id => cards.get(id)!).filter(c => {
-      if (kinds.length && !kinds.includes(c.kind)) return false;
+  async find(phrases: string[], kinds: readonly CardKind[] = []): Promise<AssetCard[]> {
+    const cards = [...this.#fresh().values()].filter(c => !kinds.length || kinds.includes(c.kind)), pictures = new Set<string>();
+    const place = new Map(cards.map((c, i) => [c.id, i])), worth = cards.map(() => 0);
+    const count = (ids: number[]) => ids.forEach((i, rank) => (worth[i]! += 1 / (RANK + rank)));
+    count(this.#words!.find(phrases).flatMap(id => place.get(id) ?? []));
+    const near = await this.#meanings.near(phrases, cards.map(c => `${c.name}. ${c.looks}`));
+    const best = cards.map((_, i) => Math.max(...near.map(n => n[i]!)));
+    count([...cards.keys()].sort((a, b) => best[b]! - best[a]!).slice(0, ALIKE));
+    return [...cards.keys()].filter(i => worth[i]).sort((a, b) => worth[b]! - worth[a]!).map(i => cards[i]!).filter(c => {
       const picture = c.seen.map(s => `${s.picture}#${s.n}`).join();
       return !pictures.has(picture) && !!pictures.add(picture);
     });
+  }
+
+  /** What finds by meaning. */
+  get finder(): string {
+    return this.#meanings.id;
   }
 
   get size(): number {
@@ -64,9 +85,9 @@ export class AssetShelf {
 /** Tool `assets.search`. */
 export const assetsSearchTool = (shelf: AssetShelf): Tool => ({
   name: 'assets.search',
-  version: 1,
+  version: `2-${shelf.finder}`,
   offer: {
-    about: `Tìm thẻ theo chữ. Mỗi cụm trong "phrases" được tìm cả cụm lẫn từng từ, kết quả sát nhất đứng đầu, mỗi trang ${PAGE} thẻ.`,
+    about: `Tìm thẻ theo chữ và theo nghĩa, sát nhất đứng đầu, mỗi trang ${PAGE} thẻ. Thẻ gần nghĩa luôn có mặt dù không trùng chữ nào, nên phần cuối danh sách có thể không dính dáng.`,
     input: z.object({
       phrases: z.array(z.string().trim().min(1)).min(1).max(12).describe('Tên, ngoại hình, loại vật… bằng tiếng Việt và tiếng Trung'),
       kinds: z.array(z.enum(KINDS)).describe('Chỉ lấy các loại này. Để trống: mọi loại'),
@@ -74,8 +95,8 @@ export const assetsSearchTool = (shelf: AssetShelf): Tool => ({
     }),
   },
   async call({ phrases, kinds, page }: { phrases: string[]; kinds: CardKind[]; page: number }): Promise<Part[]> {
-    const found = shelf.find(phrases, kinds), part = found.slice((page - 1) * PAGE, page * PAGE);
-    const head = `${found.length} thẻ khớp trong ${shelf.size} thẻ của kho.${found.length > page * PAGE ? ` Đây là trang ${page}, còn trang sau.` : ''}`;
+    const found = await shelf.find(phrases, kinds), part = found.slice((page - 1) * PAGE, page * PAGE);
+    const head = `${found.length} thẻ gần nhất trong ${shelf.size} thẻ của kho.${found.length > page * PAGE ? ` Đây là trang ${page}, còn trang sau.` : ''}`;
     return [{ text: [head, ...part.map(describe)].join('\n') }];
   },
 });

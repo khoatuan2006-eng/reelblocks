@@ -1,12 +1,17 @@
 // The card shelf, asset.cast through the IDE's door, and casting.join. No library and no model.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { z } from 'zod';
 import { Runner, Store, WorkDesk, type Part, type Tool } from '#core';
-import { AssetCards, type AssetCard, type AssetNeed, type CastChoice, type StoryFacts, type Taken } from '#contracts';
-import { AssetShelf, assetsSearchTool } from '#knowledge';
+import { AssetCards, AssetIndex, type AssetCard, type AssetNeed, type CastChoice, type LibraryFile, type StoryFacts, type Taken } from '#contracts';
+import { AssetShelf, assetsSearchTool, libraryFileTool, LibraryNames, librarySearchTool } from '#knowledge';
 import cast from '../blocks/asset.cast/block.ts';
+import scout from '../blocks/asset.scout/block.ts';
 import join from '../blocks/casting.join/block.ts';
+import { meanings } from './helpers/meaning.ts';
 
 const picture = (c: string) => `${c.repeat(64)}.jpg`, file = (c: string) => `psd_${c.repeat(20)}`;
 const card = (c: string, more: Partial<AssetCard>): AssetCard => ({
@@ -22,24 +27,81 @@ const cards = [
   card('6', { kind: 'character', name: 'Bóng người', faceSource: 'none', poses: 1 }),
 ];
 function shelve(...written: AssetCard[][]) {
-  const store = new Store(':memory:'), shelf = new AssetShelf(store);
+  const store = new Store(':memory:'), shelf = new AssetShelf(store, meanings([['khỉ', 'vượn'], ['đao', 'gươm']]));
   const write = (cards: AssetCard[], key: string) =>
     store.finishJob({ key, block: 'asset.describe@1', run: 'thử', inputs: {} }, { cards: { type: AssetCards.type, data: { id: cards[0]!.file, cards } } });
   written.forEach((c, i) => write(c, `k${i}`));
-  return { shelf, write };
+  return { shelf, write, store };
+}
+const library = (...names: string[]): LibraryFile[] => names.map((name, i) => ({ id: `psd_${String(i).padStart(20, '0')}`, name, bytes: i, modified: 1 }));
+/** Notes down what opening the files of the library showed. */
+function opened(store: Store, files: LibraryFile[], shapes: Record<string, string | null>) {
+  for (const { id, name } of files.filter(f => f.name in shapes)) {
+    const one = { id, name }, shape = shapes[name];
+    const index = shape === null ? { status: 'unreadable', ...one, reason: 'cụt' } : { status: 'ok', ...one, shape };
+    store.finishJob({ key: `index ${id}`, block: 'asset.index@2', run: 'thử', inputs: {} }, { index: { type: AssetIndex.type, data: index } });
+  }
 }
 
-test('cards are found by meaning in both languages, whatever the marks, and copies count once', () => {
+test('cards are found by words and by meaning, whatever the marks, and copies count once', async () => {
   const { shelf, write } = shelve(...cards.map(c => [c]), [{ ...card('7', { name: 'Bản chép của đao', words: ['đại đao'] }), seen: cards[3]!.seen }]);
-  const names = (phrases: string[], kinds?: AssetCard['kind'][]) => shelf.find(phrases, kinds).map(c => c.name);
-  assert.equal(names(['悟空'])[0], 'Tôn Ngộ Không giáp vàng');
-  assert.equal(names(['ton ngo khong'])[0], 'Tôn Ngộ Không giáp vàng');
-  assert.deepEqual(names(['đại đao'], ['prop']).length, 1, 'hai file cùng một hình chỉ hiện một lần');
-  assert.deepEqual(names(['刀'], ['effect']), ['Luồng đao khí']);
-  assert.deepEqual(names(['"* OR (']), []);
+  const names = async (phrases: string[], kinds?: AssetCard['kind'][]) => (await shelf.find(phrases, kinds)).map(c => c.name);
+  assert.equal((await names(['悟空']))[0], 'Tôn Ngộ Không giáp vàng');
+  assert.equal((await names(['ton ngo khong']))[0], 'Tôn Ngộ Không giáp vàng');
+  assert.deepEqual((await names(['đại đao'], ['prop'])).length, 1, 'hai file cùng một hình chỉ hiện một lần');
+  assert.deepEqual(await names(['刀'], ['effect']), ['Luồng đao khí']);
+  assert.equal((await names(['thanh gươm'], ['prop', 'character']))[0], 'Thanh đao bản lớn', 'không trùng chữ nào vẫn ra theo nghĩa');
   assert.equal(shelf.size, 7);
   write([card('4', { name: 'Cái chổi', words: ['quét nhà'] })], 'viết lại');
   assert.deepEqual([shelf.card(file('4'))!.name, shelf.size], ['Cái chổi', 7], 'thẻ mới của một file thay thẻ cũ');
+});
+
+test('a text is worked out once, also for two searches at a time and for the next command', async () => {
+  const told: string[] = [], folder = mkdtempSync(path.join(tmpdir(), 'reelblocks-')), cache = path.join(folder, 'm.sqlite');
+  const open = () => meanings([['đèn', '灯']], (texts, as) => as === 'told' && told.push(...texts), cache);
+  try {
+    const first = open(), [near] = (await Promise.all([first.near(['đèn dầu'], ['书', '灯']), first.near(['x'], ['灯', '书', '灯'])]))[0]!;
+    assert.ok(near![1]! > near![0]! + 0.5, 'cùng nghĩa thì gần nhau dù khác thứ tiếng');
+    first.close();
+    const second = open();
+    await second.near(['đèn'], ['灯', '信']);
+    second.close();
+    assert.deepEqual(told.sort(), ['书', '信', '灯'].sort());
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+const watches = [['đồng hồ', '手表', '腕表'], ['thư', '信']];
+test('files are found by the meaning of their names, each thing of a name by itself, and only sound ones of a fitting shape', async () => {
+  const files = library('项链礼物，戒指，手表，U盘', '老式手表店', '手表2', '手表的人', '手表2', '椅子', '手表坏了');
+  files[4]!.bytes = files[2]!.bytes;
+  const store = new Store(':memory:'), names = new LibraryNames(files, new AssetShelf(store, meanings(watches)), meanings(watches));
+  opened(store, files, { '项链礼物，戒指，手表，U盘': 'sheet', 老式手表店: 'scene', 手表2: 'single', 手表的人: 'character', 手表坏了: null });
+  const found = async (kind: AssetNeed['kind'], most: number, ...ask: string[]) => (await names.near(ask, kind, most)).map(f => f.map(({ file }) => file.name));
+  assert.deepEqual((await found('prop', 2, 'đồng hồ'))[0]!.sort(), ['手表2', '项链礼物，戒指，手表，U盘'].sort(), 'bản chép chỉ kể một lần, file hỏng và cảnh nền thì không');
+  assert.deepEqual(await found('place', 1, 'đồng hồ', 'cái ghế'), [['老式手表店'], ['老式手表店']], 'mỗi câu hỏi một danh sách');
+  assert.deepEqual((await found('prop', 9, '椅子'))[0]![0], '椅子', 'file chưa ai mở vẫn được kể');
+  assert.notEqual(names.state, new LibraryNames(files.slice(1), new AssetShelf(store, meanings()), meanings()).state);
+  const [part] = (await librarySearchTool(names).call({ need: 'dong-ho', kind: 'place', ask: ['đồng hồ', '手表'] })) as Part[];
+  assert.equal((part as { text: string }).text, `Tìm cho dong-ho:\n«đồng hồ»\n- ${files[1]!.id} 老式手表店 [cảnh nền]\n- ${files[5]!.id} 椅子 [chưa mở]\n«手表» không ra thêm file nào`);
+});
+
+test('the scout hands on files that exist, the best for everyone first, and may leave a need empty only after a search', async () => {
+  const files = library('a', 'b', 'c', 'd'), [a, b, c, d] = files.map(f => f.id) as [string, string, string, string];
+  const names = new LibraryNames(files, new AssetShelf(new Store(':memory:'), meanings()), meanings()), desk = new WorkDesk('thử');
+  const needs = [need({ id: 'lan', name: 'Lan', looks: 'Cô bé' }), need({ id: 'den', kind: 'prop', name: 'Đèn', usedBy: 'lan', quotes: ['Lan thắp đèn.'] }), need({ id: 'bep', kind: 'place', name: 'Bếp' })];
+  const story: StoryFacts = { needs, scenes: [{ id: 'S01', title: 'Một', present: ['lan'], beats: [{ id: 'b1', quote: 'a', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'object', what: 'x', uses: ['lan', 'den', 'bep'], level: 'must' }] }] }] };
+  const done = new Runner({ store: new Store(':memory:'), tools: [librarySearchTool(names), libraryFileTool(names)], limits: {}, thinkerFor: () => desk }).run(scout, { story });
+  await new Promise(r => setImmediate(r));
+  const { id } = desk.status()[0]!, said = (r: { parts: Part[] }) => r.parts.map(p => ('text' in p ? p.text : '')).join('\n');
+  assert.match(said({ parts: scout.brief({ story }) }), /- den \[prop: đồ vật\] Đèn, của Lan\..* Lời truyện: "Lan thắp đèn\."/);
+  const submit = (finds: Record<string, string[]>) => desk.use(id, 'submit', { finds: Object.entries(finds).map(([need, files]) => ({ need, files })) });
+  const refused = said(await submit({ lan: [a, `psd_${'f'.repeat(20)}`], den: [], ghe: [] }));
+  for (const wrong of [/bep phải có đúng một mục/, /không cần thứ nào mang mã ghe/, /den để trống mà chưa tìm/, /kho không có file psd_ffff/]) assert.match(refused, wrong);
+  await desk.use(id, 'library.search', { need: 'bep', kind: 'place', ask: ['厨房'] });
+  assert.equal((await submit({ den: [d, b], lan: [a, b, c], bep: [] })).failed, false);
+  assert.deepEqual((await done).outputs.files.map(f => f.id), [a, d, b, c], 'mỗi file chỉ lấy một lần');
 });
 
 const need = (more: Partial<AssetNeed> = {}): AssetNeed => ({ id: 'ngo-khong', kind: 'role', name: 'Tôn Ngộ Không', looks: 'Khỉ mặc giáp', usedBy: null, neededFor: [], quotes: ['Ngộ Không vung gậy.'], ...more });
@@ -68,7 +130,7 @@ function office() {
 
 test('nothing unseen can be chosen; the chosen one is cut out by code', async () => {
   const { start, cuts } = office(), job = await start(need());
-  assert.match(await job.use('assets.search', { phrases: ['孙悟空'], kinds: ['character'], page: 1 }), /1 thẻ khớp trong 6 thẻ.*\n- psd_1+ \[character\] Tôn Ngộ Không giáp vàng \(孙悟空\).*có bộ mặt riêng/);
+  assert.match(await job.use('assets.search', { phrases: ['孙悟空'], kinds: ['character'], page: 1 }), /3 thẻ gần nhất trong 6 thẻ.*\n- psd_1+ \[character\] Tôn Ngộ Không giáp vàng \(孙悟空\).*có bộ mặt riêng/);
   assert.match(await job.submit({ card: file('1') }), /chưa mở psd_1+ bằng assets.view/);
   await job.use('assets.view', { ids: [file('1')] });
   assert.match(await job.submit({ card: file('1'), faces: { card: file('5'), set: '黑眼表情' }, passed: [{ card: file('2'), why: 'là nộm' }] }), /psd_2+ trong "passed" chưa từng được xem\n- psd_1+ không cần mượn mặt/);
@@ -104,8 +166,8 @@ test('casting.join lists each must-see that lost its asset, and leaves taste to 
   const story: StoryFacts = {
     needs: [need(), need({ id: 'bat-gioi', name: 'Bát Giới' }), need({ id: 'gay', kind: 'prop', name: 'Gậy' }), need({ id: 'quat', kind: 'prop', name: 'Quạt' })],
     scenes: [
-      { id: 'S01', title: 'Một', beats: [{ id: 'b1', quote: 'a', speaker: null, mustSee: [see('b1.m1', ['ngo-khong', 'gay']), see('b1.m2', ['quat'], 'nice')] }] },
-      { id: 'S02', title: 'Hai', beats: [{ id: 'b2', quote: 'b', speaker: null, mustSee: [see('b2.m1', ['gay'])] }] },
+      { id: 'S01', title: 'Một', present: ['ngo-khong'], beats: [{ id: 'b1', quote: 'a', speaker: null, mustSee: [see('b1.m1', ['ngo-khong', 'gay']), see('b1.m2', ['quat'], 'nice')] }] },
+      { id: 'S02', title: 'Hai', present: ['bat-gioi'], beats: [{ id: 'b2', quote: 'b', speaker: null, mustSee: [see('b2.m1', ['gay'])] }] },
     ],
   };
   const choice = (n: AssetNeed, asset: AssetCard | null): CastChoice => ({ need: n, asset: asset && taken(asset), why: 'x', passed: [] });
@@ -116,5 +178,8 @@ test('casting.join lists each must-see that lost its asset, and leaves taste to 
   assert.deepEqual(casting.choices.map(c => c.need.id), ['ngo-khong', 'bat-gioi', 'gay', 'quat']);
   assert.deepEqual(casting.gaps, [{ need: 'gay', lost: [{ mustSee: 'b1.m1', scene: 'S01', what: 'thấy b1.m1', answer: null }, { mustSee: 'b2.m1', scene: 'S02', what: 'thấy b2.m1', answer: null }] }]);
   assert.equal(casting.remarks.length, 2);
+  assert.deepEqual(casting.nowhere, ['S01', 'S02'], 'cảnh không có nơi chốn nào có hình');
+  const absent = (await runner.run(join, { story, choices: [...choices.slice(0, 2), choice(pig, null), choices[3]!] })).outputs.casting;
+  assert.match(absent.remarks.join('|'), /^Bát Giới có mặt ở S02 nhưng không có hình/);
   await assert.rejects(runner.run(join, { story, choices: choices.slice(1) }), /chưa có câu trả lời cho: quat/);
 });

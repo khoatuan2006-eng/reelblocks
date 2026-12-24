@@ -33,7 +33,7 @@ const file = () => ({
       nodes: {
         write: { block: 'line.write@1', in: { word: '$each', last: '$prev.write.line' } as Record<string, string>, sendBack: undefined as Record<string, string> | undefined, max: undefined as number | undefined },
         judge: { block: 'line.judge@1', in: { line: 'write.line' }, sendBack: { line: 'write' }, max: 2 as number | undefined },
-        ok: { block: 'gate.approve@1', in: { item: 'write.line', verdict: 'judge.verdict' }, sendBack: { line: 'write' } },
+        ok: { block: 'gate.approve@2', in: { item: 'write.line', verdict: 'judge.verdict' }, sendBack: { line: 'write' } },
       },
     },
     poem: { block: 'poem.join@1', in: { lines: 'verse[*].ok.item' } },
@@ -169,6 +169,21 @@ test('an agent that cannot go on sends the right item back, is not asked the sam
   assert.deepEqual([at(good.first.steps, 'waiting'), good.asked.filter(a => a === 'word.pick').length], [['verse/w1/ok'], 3], 'chỉ từ của cảnh đầu phải chọn lại');
   const bad = await run('vẫn xấu');
   assert.match(bad.again.steps.find(s => s.at === 'verse/w1/write')!.error!, /đã trả lại 1 lần mà vẫn chưa được.*không viết được với "vẫn xấu"/);
+});
+
+test('work that is only waited for may fail: the flow goes on, tells it, and is done without it', async () => {
+  const f = lined(), order: string[] = [];
+  f.nodes.pick = { block: 'word.pick@1', each: 'list.words.words', in: { word: '$each' } };
+  f.nodes.poem = { block: 'poem.join@1', in: { lines: 'write[*].line' }, after: ['pick'] };
+  f.nodes.write = { block: 'line.write@1', each: 'list.words.words', in: { word: '$each', last: '$run.last' }, after: ['pick'] };
+  delete f.nodes.verse;
+  const pick = defineBlock({ id: 'word.pick', version: 1, kind: 'code', input: { word: Word }, output: { word: Word }, tools: [], run: async ({ word }) => { order.push(word.id); if (word.id === 'w2') throw Error('hỏng'); return { word }; } });
+  const { thinker } = player(() => (order.push('viết'), { text: 'hay' }));
+  const blocks = { ...all, 'word.pick': pick }, go = () => new Flow(f, blocks).run(new Runner({ store: new Store(':memory:'), tools: [], limits: {}, thinkerFor: () => thinker }), { words, last: null });
+  const end = await go();
+  assert.deepEqual([end.done, at(end.steps, 'failed'), order.indexOf('viết')], [true, ['pick/w2'], words.words.length]);
+  f.nodes.poem.after = ['verse'];
+  assert.throws(go, /"after" chỉ đợi được node ngoài nhóm, không có "verse"/);
 });
 
 test('a failure stops only what depends on it', async () => {

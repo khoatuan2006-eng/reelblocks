@@ -2,6 +2,7 @@
   "blocks": {
     "asset.describe": { "model": "claude-haiku-5-5", "effort": "medium", "maxTokens": 12000 },
     "story.facts": { "model": "claude-sonnet-5-6", "effort": "medium", "maxTokens": 32000 },
+    "asset.scout": { "model": "claude-haiku-5-5", "effort": "medium", "maxTokens": 12000 },
     "asset.cast": { "model": "claude-sonnet-5-6", "effort": "medium", "maxTokens": 8000 },
     "scene.direct": { "model": "claude-sonnet-5-6", "effort": "medium", "maxTokens": 32000 },
     "scene.review": { "model": "claude-sonnet-5-6", "effort": "medium", "maxTokens": 12000 }
@@ -13,5 +14,18 @@
     },
     "claude-sonnet-5-6": { "in": 2, "cacheWrite": 2.5, "cacheRead": 0.1, "out": 10 },
     "claude-opus-5-6": { "in": 4, "cacheWrite": 5, "cacheRead": 0.2, "out": 20 }
+  },
+  "embedder": {
+    "model": "multilingual-e5-small", "pooling": "mean", "asked": "query: ", "told": "passage: ",
+    "files": {
+      "model.onnx": {
+        "url": "https://huggingface.co/Xenova/multilingual-e5-small/resolve/main/onnx/model_int8.onnx",
+        "sha256": "4d24e2bc01a447951524466ef533e52944bf48509e6552810bcee1a2711cb02c"
+      },
+      "tokenizer.json": {
+        "url": "https://huggingface.co/Xenova/multilingual-e5-small/resolve/main/tokenizer.json",
+        "sha256": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
+      }
+    }
   }
 }

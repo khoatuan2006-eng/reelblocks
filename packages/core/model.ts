@@ -50,6 +50,13 @@ export interface Model {
 
 export class Unbilled extends Error {}
 
+/** Turns texts into vectors that lie close when the texts mean the same, in whatever language each is written. */
+export interface Embedder {
+  readonly id: string;
+  /** Vectors of length 1, one per text. Some models want to know whether a text asks for something or tells of it. */
+  vectors(texts: readonly string[], as: 'asked' | 'told'): Promise<Float32Array[]>;
+}
+
 /** Lets a model do an agent job: ask, run the tools it wants, give back the results, until the work is accepted. */
 export class ModelThinker implements Thinker {
   readonly id: string;

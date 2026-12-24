@@ -12,6 +12,8 @@ const Node = z.strictObject({
   in: z.record(z.string(), z.string()),
   /** One job per item of this list. Items have an `id`. */
   each: z.string().optional(),
+  /** Nodes that must have ended first though no wire comes from them: what they leave in a knowledge store is found by looking there, or is missing there. */
+  after: z.array(z.string()).optional(),
   /** Which node does the work again, for every direction this one may send back to. */
   sendBack: z.record(z.string(), z.string()).optional(),
   /** Times an agent may send back before its scene goes on to the user anyway. The user may send back as often as they like. */
@@ -73,6 +75,8 @@ export class Flow {
   readonly #blocks = new Map<string, Block<any, any>>();
   /** What the flow wants from outside, by name. */
   readonly #wanted = new Map<string, Contract>();
+  /** Top nodes whose results reach the end by no wire. They only help, so a flow can be done without them. */
+  readonly #aside: Set<string>;
 
   constructor(file: unknown, shelf: BlockShelf) {
     const { id, nodes } = FlowFile.parse(file);
@@ -92,6 +96,7 @@ export class Flow {
       }
     }
     if (wrong.length) throw Error(`Flow "${id}" không chạy được:\n- ${wrong.join('\n- ')}`);
+    this.#aside = asideIn(nodes);
   }
 
   /** Goes as far as it can. `onStep` hears of every node as it ends, again when it was done over. */
@@ -101,7 +106,7 @@ export class Flow {
     for (;;) {
       const pass = new Pass(this.#nodes, this.#blocks, runner, given, redo, rounds, onStep);
       await pass.finish();
-      if (!pass.returns.length) return { done: pass.steps.every(s => s.state === 'done'), steps: pass.steps };
+      if (!pass.returns.length) return { done: pass.steps.every(s => s.state === 'done' || this.#aside.has(s.at.split('/')[0]!)), steps: pass.steps };
       for (const { target, note } of pass.returns) redo.set(target, note);
       for (const from of new Set(pass.returns.filter(r => !r.byUser).map(r => r.from))) rounds.set(from, (rounds.get(from) ?? 0) + 1);
       for (const { from } of pass.returns.filter(r => r.byUser)) {
@@ -110,6 +115,21 @@ export class Flow {
       }
     }
   }
+}
+
+/** Nodes named by an "after", and what only they need. */
+function asideIn(nodes: Record<string, Node | Group>): Set<string> {
+  const inside = (node: Node | Group): Node[] => (isGroup(node) ? Object.values(node.nodes) : [node]);
+  const wired = (name: string): string[] => [nodes[name]!.each ?? [], ...inside(nodes[name]!).map(n => Object.values(n.in))].flat().map(w => parse(w).head).filter(head => head !== name && head in nodes);
+  const needed = new Set<string>(), helpers = new Set(Object.values(nodes).flatMap(n => inside(n).flatMap(i => i.after ?? [])));
+  const read = new Set(Object.keys(nodes).flatMap(wired));
+  const need = (name: string): void => {
+    if (needed.has(name)) return;
+    needed.add(name);
+    wired(name).forEach(need);
+  };
+  Object.keys(nodes).filter(name => !read.has(name) && !helpers.has(name)).forEach(need);
+  return new Set(Object.keys(nodes).filter(name => !needed.has(name)));
 }
 
 /** Follows every wire once, before anything costs money. */
@@ -164,6 +184,11 @@ class Inspector {
       else if (got.schema !== want.schema && got.type !== want.type && `${got.type}?` !== want.type) throw Error(`"${port}" cần ${want.type}, nhưng "${node.in[port]}" là ${got.type ?? 'một phần của kiểu khác'}`);
     }
 
+    for (const name of node.after ?? []) {
+      const first = this.#nodes[name];
+      if (group || !first || isGroup(first)) throw Error(`"after" chỉ đợi được node ngoài nhóm, không có "${name}"`);
+      this.outputsOf(name);
+    }
     if (block.kind === 'code' && node.sendBack) throw Error('block code không trả việc lại');
     if (block.kind === 'agent' && node.sendBack && node.max === undefined) throw Error('có "sendBack" thì phải có "max"');
     for (const target of Object.values(node.sendBack ?? {})) {
@@ -321,6 +346,7 @@ class Pass {
       };
       try {
         if (inGroup && place.before) await settled(Object.keys(place.nodes).map(n => this.#job(n, place.before!)));
+        await Promise.allSettled((node.after ?? []).map(first => this.#all(first)));
         const input = Object.fromEntries(await Promise.all(Object.entries(node.in).map(async ([port, wire]) => [port, await this.#value(wire, place)] as const)));
         const result = await this.#runner.run(block, input, this.#redo.get(at));
         // What this flow has nobody for goes on to the user, who reads it in the outputs.

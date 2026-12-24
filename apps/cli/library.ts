@@ -5,20 +5,22 @@
 // npm run library -- cards [--shape=…] [--limit=100] --usd=0.5     write asset cards, never spending more than that
 //                                                    --ide=<model>  the same, done by the model of an IDE
 // Both take --only=<ids or parts of names, with commas> to do just those files
+// npm run library -- find <phrases, with commas> [--kind=prop]     find files by the meaning of their names, in any language
+// npm run library -- model                   download the model that finds by meaning
 import { parseArgs } from 'node:util';
 import type { EachResult } from '#core';
-import type { AssetIndex, AssetSheet } from '#contracts';
+import type { AssetIndex, AssetNeed, AssetSheet } from '#contracts';
 import assetDescribe from '../../blocks/asset.describe/block.ts';
 import assetIndex from '../../blocks/asset.index/block.ts';
 import assetSheet from '../../blocks/asset.sheet/block.ts';
-import { openServices, thinkingFrom, thinkingOptions } from './services.ts';
+import { fetchFinder, openServices, thinkingFrom, thinkingOptions } from './services.ts';
 
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { ...thinkingOptions, limit: { type: 'string' }, only: { type: 'string' }, shape: { type: 'string' } } });
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { ...thinkingOptions, limit: { type: 'string' }, only: { type: 'string' }, shape: { type: 'string' }, kind: { type: 'string', default: 'prop' } } });
 const command = positionals[0];
 const wanted = positionals[1];
 const shapes = values.shape?.split(','), only = values.only?.split(','), limit = values.limit ? Number(values.limit) : undefined;
-if (!(['index', 'broken', 'sheets', 'cards'].includes(command ?? '') || (command === 'sheet' && wanted))) {
-  throw Error('Cách dùng: npm run library -- index | broken | sheet <tên hay mã file> | sheets | cards. Hai lệnh cuối nhận [--shape=sheet,single] [--only=<mã hay tên>] [--limit=200]');
+if (!(['index', 'broken', 'sheets', 'cards'].includes(command ?? '') || (command === 'sheet' && wanted) || (command === 'find' && wanted && ['role', 'place', 'prop'].includes(values.kind)) || command === 'model')) {
+  throw Error('Cách dùng: npm run library -- index | broken | sheet <tên hay mã file> | find <các cụm, cách nhau dấu phẩy> [--kind=role|place|prop] | model | sheets | cards. Hai lệnh cuối nhận [--shape=sheet,single] [--only=<mã hay tên>] [--limit=200]');
 }
 if (command === 'cards' && values.usd === undefined && values.ide === undefined) throw Error('Viết thẻ cần model: thêm --usd=<trần chi phí> hoặc --ide=<tên model trong IDE>');
 
@@ -27,9 +29,16 @@ try {
   if (command === 'sheet') await showSheets(wanted!);
   else if (command === 'sheets') await drawSheets();
   else if (command === 'cards') await writeCards();
+  else if (command === 'find') await findFiles(wanted!.split(','));
+  else if (command === 'model') await fetchFinder(console.log);
   else await indexLibrary();
 } finally {
   services.close();
+}
+
+async function findFiles(ask: string[]): Promise<void> {
+  const found = await services.names.near(ask, values.kind as AssetNeed['kind']);
+  for (const [i, files] of found.entries()) console.log([`«${ask[i]}»`, ...files.map(f => `  ${f.file.id} ${f.file.name} [${f.shape ?? 'chưa mở'}]`)].join('\n'));
 }
 
 async function showSheets(wanted: string): Promise<void> {

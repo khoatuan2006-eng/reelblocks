@@ -104,11 +104,11 @@ export class Store {
 
   /** The newest artifact of a type about one thing, that is, with this `id` in its data. */
   about(type: string, id: string): unknown {
-    const row = this.#db
-      .prepare(`SELECT data FROM artifacts a WHERE type = ? AND json_extract(data, '$.id') = ?
-        ORDER BY (SELECT max(finished) FROM jobs WHERE instr(outputs, a.id)) DESC LIMIT 1`)
-      .get(type, id);
-    return row && JSON.parse(String(row.data));
+    const rows = this.#db.prepare(`SELECT id, data FROM artifacts WHERE type = ? AND json_extract(data, '$.id') = ?`).all(type, id);
+    // Finding out which is newest reads every job, and nearly always there is only one.
+    const made = this.#db.prepare('SELECT max(finished) AS at FROM jobs WHERE instr(outputs, ?)');
+    const newest = rows.length < 2 ? rows[0] : rows.map(row => ({ row, at: String(made.get(row.id!)!.at) })).sort((a, b) => (a.at < b.at ? 1 : -1))[0]!.row;
+    return newest && JSON.parse(String(newest.data));
   }
 
   /** What every finished job of a block gave at one port, oldest first. */

@@ -35,7 +35,7 @@ npm run check
 npm test
 ```
 
-Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.json` thành `config/paths.local.json` rồi sửa đường dẫn. `sounds` là thư mục nhạc và tiếng động. `python` là Python có các gói trong `requirements.txt`, có thể trỏ vào một môi trường riêng như `.venv`.
+Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.json` thành `config/paths.local.json` rồi sửa đường dẫn. `sounds` là thư mục nhạc và tiếng động. `python` là Python có các gói trong `requirements.txt`, có thể trỏ vào một môi trường riêng như `.venv`. Sau đó chạy `npm run library -- model` để tải model tìm tài nguyên theo nghĩa.
 
 ## Lệnh
 
@@ -48,6 +48,8 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 | `npm run film -- <truyện.txt> --voice=edge.vi-VN-HoaiMyNeural [--speed=1]` | Làm cả phim từ file truyện UTF-8, dừng ở từng cổng duyệt. Cần `--usd` hoặc `--ide` |
 | `npm run library -- index` | Lập chỉ mục kho. File đã đọc thì bỏ qua |
 | `npm run library -- broken` | Liệt kê file PSD hỏng và lý do |
+| `npm run library -- model` | Tải model tìm theo nghĩa vào `data/models`, 135 MB, một lần |
+| `npm run library -- find <các cụm> [--kind=role\|place\|prop]` | Tìm file theo nghĩa của tên, bằng tiếng nào cũng được. Các cụm cách nhau dấu phẩy |
 | `npm run library -- sheet <tên hoặc mã>` | Vẽ ảnh xem thử của file và in ra chỗ lưu ảnh |
 | `npm run library -- sheets [--shape=…] [--limit=…]` | Vẽ ảnh xem thử hàng loạt |
 | `npm run library -- cards [--shape=…] [--only=<mã hay tên>] [--limit=…]` | Viết thẻ tài nguyên. Cần `--usd` hoặc `--ide` |

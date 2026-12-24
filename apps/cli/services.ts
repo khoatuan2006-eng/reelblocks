@@ -6,8 +6,8 @@ import { Files, ModelThinker, Purse, Runner, Store, WorkDesk, type Thinker } fro
 import { assetsCardTool, assetsCompareTool, assetsCutTool, assetsViewTool, openLibrary, picturesTileTool, psdDrawTool, psdReadTool, PsdWorkers, soundTools, type Library } from '#assets';
 import { edge, voiceTool } from '#audio';
 import { castSheetTool, filmJoinTool, filmSceneTool, framesDrawTool } from '#engine';
-import { AssetShelf, assetsSearchTool } from '#knowledge';
-import { openModels } from '#models';
+import { AssetShelf, assetsSearchTool, libraryFileTool, LibraryNames, librarySearchTool, Meanings } from '#knowledge';
+import { fetchEmbedder, LocalEmbedder, openModels } from '#models';
 import { serveWork } from './work-server.ts';
 
 const fromRoot = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
@@ -24,6 +24,8 @@ export interface Services {
   store: Store;
   /** The described library. */
   shelf: AssetShelf;
+  /** The whole library, by the names of its files. */
+  names: LibraryNames;
   runner: Runner;
   /** Remembers nothing, so the same question gets a new answer. */
   forgetfulRunner(): Runner;
@@ -49,20 +51,24 @@ export function thinkingFrom(values: { usd?: string; ide?: string }): Pick<Servi
   return { usd: values.usd === undefined ? undefined : Number(values.usd), ide: values.ide };
 }
 
+/** Downloads the model that finds by meaning, unless it is there. */
+export const fetchFinder = (say: (line: string) => void): Promise<void> => fetchEmbedder(config('models.json').embedder, fromRoot('data/models'), say);
+
 /** Everything a block may need, built once per command. */
 export async function openServices({ fresh = false, usd = 0, ide }: ServiceOptions = {}): Promise<Services> {
   const saved = (name: string) => (fresh ? ':memory:' : fromRoot(`data/${name}`));
-  const paths = config('paths.local.json'), limits = config('limits.json');
+  const paths = config('paths.local.json'), limits = config('limits.json'), models = config('models.json');
   const library = openLibrary(paths.psdLibrary);
   const store = new Store(saved('reelblocks.sqlite'));
   const folder = fresh ? mkdtempSync(join(tmpdir(), 'reelblocks-')) : fromRoot('data/files'), files = new Files(folder);
   const workers = new PsdWorkers(limits.psd, paths.python);
   const psdRead = psdReadTool({ library, workers, cachePath: saved('psd-trees.sqlite') });
   const voices = voiceTool({ services: { edge: edge(paths.python) }, files, cachePath: saved('voices.sqlite') });
-  const shelf = new AssetShelf(store), assets = { library, workers, files, shelf };
-  const tools = [psdRead, psdDrawTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), assetsCardTool(shelf), assetsCompareTool(assets), assetsViewTool(assets), assetsCutTool(assets), framesDrawTool(files), castSheetTool(files), filmSceneTool(files), filmJoinTool(files), voices, ...soundTools(paths.sounds, files)];
+  const embedder = new LocalEmbedder(models.embedder, fromRoot('data/models'), paths.python), meanings = new Meanings(embedder, saved('meanings.sqlite'));
+  const shelf = new AssetShelf(store, meanings), names = new LibraryNames(library.files, shelf, meanings), assets = { library, workers, files, shelf };
+  const tools = [psdRead, psdDrawTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), librarySearchTool(names), libraryFileTool(names), assetsCardTool(shelf), assetsCompareTool(assets), assetsViewTool(assets), assetsCutTool(assets), framesDrawTool(files), castSheetTool(files), filmSceneTool(files), filmJoinTool(files), voices, ...soundTools(paths.sounds, files)];
 
-  const purse = new Purse('lượt chạy này', usd), modelFor = openModels(config('models.json'), files);
+  const purse = new Purse('lượt chạy này', usd), modelFor = openModels(models, files);
   const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files));
   const thinkerFor = (block: { id: string }): Thinker => desk ?? new ModelThinker(modelFor(block.id), purse);
   return {
@@ -70,6 +76,7 @@ export async function openServices({ fresh = false, usd = 0, ide }: ServiceOptio
     files,
     store,
     shelf,
+    names,
     purse,
     runner: new Runner({ store, tools, limits, thinkerFor }),
     forgetfulRunner: () => new Runner({ store: new Store(':memory:'), tools, limits, thinkerFor }),
@@ -79,6 +86,8 @@ export async function openServices({ fresh = false, usd = 0, ide }: ServiceOptio
       psdRead.close();
       voices.close();
       shelf.close();
+      embedder.close();
+      meanings.close();
       store.close();
       if (fresh) rmSync(folder, { recursive: true, force: true });
     },
