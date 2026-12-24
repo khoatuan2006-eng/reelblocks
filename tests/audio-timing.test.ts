@@ -56,7 +56,11 @@ test('a line is asked for once: not again for another pace, another run or a twi
   assert.deepEqual(await later.call({ ...say, speed: 1.25 }), fast);
   assert.deepEqual(asked, ['Lan: Trời mưa to']);
   await later.call({ ...say, voice: 'thu.Minh' });
-  assert.equal(asked.length, 2);
+  // Whoever clears the folder of files gets the line read again, not the name of a file that is gone.
+  rmSync(files.pathOf(a!.file));
+  assert.deepEqual(await later.call(say), a);
+  assert.ok(files.has(a!.file));
+  assert.deepEqual(asked, ['Lan: Trời mưa to', 'Minh: Trời mưa to', 'Lan: Trời mưa to']);
   later.close();
 });
 

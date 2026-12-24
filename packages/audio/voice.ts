@@ -70,7 +70,7 @@ export function voiceTool(options: { services: Record<string, Service>; files: F
 
   async function speak(text: string, voice: string, speed: number): Promise<Spoken> {
     const kept = find.get(voice, speed, text, VERSION) as Spoken | undefined;
-    if (kept) return { file: kept.file, seconds: kept.seconds };
+    if (kept && files.has(kept.file)) return { file: kept.file, seconds: kept.seconds };
     let spoken: Spoken;
     if (speed === 1) {
       const bytes = await ask(text, voice);

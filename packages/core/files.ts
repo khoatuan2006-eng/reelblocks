@@ -42,6 +42,10 @@ export class Files {
     return name;
   }
 
+  has(name: string): boolean {
+    return FileName.safeParse(name).success && existsSync(join(this.folder, name));
+  }
+
   pathOf(name: string): string {
     if (!FileName.safeParse(name).success) throw Error(`Tên file không hợp lệ: ${name}`);
     const path = join(this.folder, name);
