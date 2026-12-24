@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "reelblocks": {
+      "command": "node",
+      "args": ["../apps/mcp/server.ts"],
+      "tools": { "work_next": { "eager": true }, "work_tool": { "eager": true }, "work_submit": { "eager": true }, "work_status": { "eager": true } }
+    }
+  }
+}

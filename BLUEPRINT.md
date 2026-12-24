@@ -103,7 +103,7 @@ reelblocks/
     ui/                     trang duyệt trên 127.0.0.1
     mcp/                    bốn công cụ cho IDE
   examples/                 cảnh mẫu tự đặt, dùng cho đề thi và lệnh thử
-  ide-workspace/            nơi mở IDE, chỉ có cấu hình MCP và lời dặn
+  ide-workspace/            nơi mở IDE, chỉ có cấu hình MCP, khóa và lời dặn
   config/                   models.json, limits.json, paths.local.json (không commit)
 ```
 
@@ -311,9 +311,11 @@ Ba lớp chống đi tắt:
 
 Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
 
-**Block là cái hộp, IDE chỉ làm việc trong hộp.** Với Claude Code, `ide-workspace/.claude/settings.json` bỏ hẳn terminal, đọc và sửa file, mạng; chỉ còn bốn công cụ trên và quyền gọi subagent, subagent cũng bị khóa như vậy. File đó cũng nâng giới hạn kết quả công cụ: để mặc định 25.000 token thì một việc soát 25 ảnh chỉ tới tay model 15 ảnh **[đo]**. Lời dặn trong `ide-workspace/AGENTS.md` do cửa MCP gửi kèm, vì IDE không còn quyền đọc file. IDE khác phải tự khóa bằng cấu hình của nó.
+**Block là cái hộp, IDE chỉ làm việc trong hộp.** Với Claude Code, `ide-workspace/.claude/settings.json` bỏ hẳn terminal, đọc và sửa file, mạng; chỉ còn bốn công cụ trên và quyền gọi subagent, subagent cũng bị khóa như vậy. File đó cũng nâng giới hạn kết quả công cụ: để mặc định 25.000 token thì một việc soát 25 ảnh chỉ tới tay model 15 ảnh **[đo]**. Lời dặn trong `ide-workspace/AGENTS.md` do cửa MCP gửi kèm, vì IDE không còn quyền đọc file.
 
-**Giới hạn cần biết:** IDE khác Claude Code, hoặc mở sai thư mục, thì vẫn có terminal trên máy bạn, nên về lý thuyết vẫn sửa được file. Mã băm giúp phát hiện kết quả bị sửa sau khi ghi, nhưng không ngăn tuyệt đối. Việc cần chắc chắn thì đặt `executors: ['api']`.
+Antigravity đọc `ide-workspace/.agents/`: `mcp_config.json` khai cửa MCP, `hooks.json` hỏi `box.mjs` trước **mỗi** lần dùng công cụ, kể cả của subagent **[đo với `agy` 1.6.2]**. Antigravity không đưa ảnh của công cụ thẳng cho model mà cất vào file của cuộc trò chuyện, nên `box.mjs` cho mở đúng những file đó và không file nào khác. Nó coi một hook hỏng là đồng ý, nên hook hỏng cũng phải trả lời "không". IDE khác phải tự khóa bằng cấu hình của nó.
+
+**Giới hạn cần biết:** IDE chưa có khóa riêng, hoặc mở sai thư mục, thì vẫn có terminal trên máy bạn, nên về lý thuyết vẫn sửa được file. Mã băm giúp phát hiện kết quả bị sửa sau khi ghi, nhưng không ngăn tuyệt đối. Việc cần chắc chắn thì đặt `executors: ['api']`.
 
 ---
 
@@ -837,6 +839,8 @@ Từ 2026-12-24 chỉ dùng Gemini, để rẻ. Bộ nối Claude vẫn còn: đ
 Mỗi câu mới thi một lần nên điểm còn dao động. `asset.cast`, `scene.review` và `scene.direct` chưa thi lại sau khi bộ nối được sửa trong cùng ngày. Vì điểm này, từ 2026-12-24 hai block cuối giao cho IDE (mục `ide` trong `config/models.json`). Muốn đưa chúng về lại API thì cần model mạnh hơn, hoặc thử mức suy nghĩ cao hơn trước.
 
 **Gói miễn phí không đủ để dùng Gemini 3.8 Flash [đo]:** 20 lượt mỗi ngày, 5 lượt mỗi phút, mỗi lượt chờ 78–122 giây, lượt bị báo quá tải cũng tính vào hạn mức. Một lần thi `scene.direct` cần khoảng 60 lượt. Mới chấm được một câu `scene.review` (cây bút không có trên hình): 3.8 Flash nhìn đúng, 3.5 Flash-Lite nhìn sai. Muốn thi trọn phải bật thanh toán cho dự án.
+
+**Thử Antigravity làm IDE, 2026-12-24 [đo]:** `agy` 1.6.2 với Gemini Neon (Medium), mới bốn câu. `scene.direct` đạt 1/1 (câu tiệm sách, 354 giây). `scene.review` đạt 2/3 (mỗi lần gọi 148–186 giây), mở đủ ảnh. Câu trượt là câu "bản dựng tốt", và model chê đúng: ở khung đầu của b3.1 trong bản mẫu, Lan mang mặt cáu và cây bút lơ lửng ngoài tay. Bản mẫu đó cần sửa rồi mới thi lại. Khi đạo diễn, model không mở 16 trên 43 ảnh được trả về, và nộp bài mà không xem lại cả cảnh sau lần sửa cuối.
 
 Giá mỗi triệu token vào/ra, tra ngày 2026-12-24: Gemini 3.8 Flash 1,50/7,50 USD (tới hết 2026-12-31 chỉ một nửa; cấu hình ghi sẵn giá mới để trần chi phí không bị vượt), Gemini 3.5 Flash-Lite 0,30/2,50 USD, Gemini 3.1 Flash-Lite 0,25/1,50 USD. Để so: Haiku 5.5 0,10/0,50 USD, Sonnet 5.6 2/10 USD. Một ảnh là 1.120 token với Gemini 3, cỡ nào cũng vậy.
 

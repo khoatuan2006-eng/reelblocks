@@ -1,0 +1,5 @@
+{
+  "box": {
+    "PreToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node box.mjs || echo {\"decision\":\"deny\"}", "timeout": 10 }] }]
+  }
+}
