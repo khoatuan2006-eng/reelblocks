@@ -54,8 +54,9 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 | `npm run library -- sheets [--shape=…] [--limit=…]` | Vẽ ảnh xem thử hàng loạt |
 | `npm run library -- cards [--shape=…] [--only=<mã hay tên>] [--limit=…]` | Viết thẻ tài nguyên. Cần `--usd` hoặc `--ide` |
 
-**Hai lựa chọn cho mọi lệnh cần model.** Không có lựa chọn nào thì không tiêu tiền.
+**Lựa chọn cho mọi lệnh cần model.** Không có lựa chọn nào thì không tiêu tiền.
 
 - `--usd=0.5`: dùng model API ghi trong `config/models.json`, dừng trước khi vượt 0,5 USD. Khóa Gemini nằm ở biến môi trường `GEMINI_API_KEY`, nhiều khóa thì cách nhau bằng dấu phẩy. Khóa hỏng thì tự chuyển sang khóa kế tiếp. Hết hạn mức thì chờ, không đổi khóa (BLUEPRINT 14).
 - `--ide=<tên model>`: lệnh chờ một IDE trên cùng máy nhận việc. Mở IDE tại `ide-workspace/`, ở đó đã khai sẵn cửa MCP. Giữ nguyên tên model giữa các lần chạy, vì đổi tên là làm lại từ đầu.
-- `--ide=<tên> --usd=0.5 --api=scene.review`: IDE làm mọi việc trừ các block ghi ở `--api`, các block đó gọi model API. Dùng để cảnh không bị chính người dựng nó chấm.
+- `--ide=<tên> --usd=0.5`: **cách nên dùng lúc này.** IDE làm các block ghi ở mục `ide` trong `config/models.json` (đạo diễn và soát cảnh), các block còn lại gọi model API.
+- Thêm `--api=<block,block>` thì bỏ qua mục `ide`: đúng các block đó gọi API, còn lại IDE làm hết. Ví dụ `--api=scene.review` để cảnh không bị chính người dựng nó chấm.

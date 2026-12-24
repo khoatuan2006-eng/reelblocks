@@ -16,6 +16,8 @@ export type { Price, PriceList } from './shared.ts';
 export interface ModelsConfig {
   /** The name of a model tells whose it is. */
   blocks: Record<string, ClaudeSettings | GeminiSettings>;
+  /** Blocks the IDE does when a command has both an IDE and money for the API. */
+  ide: string[];
   usdPerMillionTokens: Record<string, PriceList>;
   /** Finds things of the library by meaning. */
   embedder: EmbedderConfig;

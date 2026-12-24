@@ -7,7 +7,7 @@ import { assetsCardTool, assetsCompareTool, assetsCutTool, assetsViewTool, openL
 import { edge, voiceTool } from '#audio';
 import { castSheetTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
 import { AssetShelf, assetsSearchTool, libraryFileTool, LibraryNames, librarySearchTool, Meanings } from '#knowledge';
-import { fetchEmbedder, LocalEmbedder, openModels } from '#models';
+import { fetchEmbedder, LocalEmbedder, openModels, type ModelsConfig } from '#models';
 import { serveWork } from './work-server.ts';
 
 const fromRoot = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
@@ -41,7 +41,7 @@ export interface ServiceOptions {
   usd?: number;
   /** Hand agent jobs to the IDE model of this name instead of the API. */
   ide?: string;
-  /** Blocks that ask the API all the same, so that a scene is not judged by whoever staged it. */
+  /** With both an IDE and money: the blocks that ask the API. Left out, config/models.json tells which ones are for the IDE. */
   api?: string[];
 }
 
@@ -49,18 +49,23 @@ export interface ServiceOptions {
 export const thinkingOptions = { usd: { type: 'string' }, ide: { type: 'string' }, api: { type: 'string' } } as const;
 export function thinkingFrom(values: { usd?: string; ide?: string; api?: string }): Pick<ServiceOptions, 'usd' | 'ide' | 'api'> {
   if (values.api !== undefined && (values.usd === undefined || values.ide === undefined)) throw Error('--api=<block,block> chỉ dùng khi có cả --ide và --usd: các block đó gọi model API, còn lại do IDE làm');
-  if (values.api === undefined && values.usd !== undefined && values.ide !== undefined) throw Error('Chọn một: --usd (model API) hoặc --ide. Muốn dùng cả hai thì ghi thêm --api=<block chạy bằng API>, ví dụ --api=scene.review');
   if (values.usd !== undefined && !(Number(values.usd) >= 0)) throw Error(`--usd phải là số tiền, nhận "${values.usd}"`);
   return { usd: values.usd === undefined ? undefined : Number(values.usd), ide: values.ide, api: values.api?.split(',').map(id => id.trim()) };
 }
+
+/** Whether a block is work for the IDE. `forIde` is the list in config/models.json. */
+export const isForIde = (block: string, { usd, ide, api }: Pick<ServiceOptions, 'usd' | 'ide' | 'api'>, forIde: string[]): boolean =>
+  ide !== undefined && (api ? !api.includes(block) : usd === undefined || forIde.includes(block));
 
 /** Downloads the model that finds by meaning, unless it is there. */
 export const fetchFinder = (say: (line: string) => void): Promise<void> => fetchEmbedder(config('models.json').embedder, fromRoot('data/models'), say);
 
 /** Everything a block may need, built once per command. */
-export async function openServices({ fresh = false, usd = 0, ide, api = [] }: ServiceOptions = {}): Promise<Services> {
+export async function openServices({ fresh = false, ...thinking }: ServiceOptions = {}): Promise<Services> {
   const saved = (name: string) => (fresh ? ':memory:' : fromRoot(`data/${name}`));
-  const paths = config('paths.local.json'), limits = config('limits.json'), models = config('models.json');
+  const paths = config('paths.local.json'), limits = config('limits.json'), models: ModelsConfig = config('models.json');
+  const { usd = 0, ide, api } = thinking, unknown = [...models.ide, ...(api ?? [])].filter(id => !models.blocks[id]);
+  if (unknown.length) throw Error(`Không có block agent nào tên ${unknown.join(', ')}. Có: ${Object.keys(models.blocks).join(', ')}`);
   const library = openLibrary(paths.psdLibrary);
   const store = new Store(saved('reelblocks.sqlite'));
   const folder = fresh ? mkdtempSync(join(tmpdir(), 'reelblocks-')) : fromRoot('data/files'), files = new Files(folder);
@@ -73,7 +78,7 @@ export async function openServices({ fresh = false, usd = 0, ide, api = [] }: Se
 
   const purse = new Purse('lượt chạy này', usd), modelFor = openModels(models, files);
   const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files));
-  const thinkerFor = (block: { id: string }): Thinker => (desk && !api.includes(block.id) ? desk : new ModelThinker(modelFor(block.id), purse));
+  const thinkerFor = (block: { id: string }): Thinker => (desk && isForIde(block.id, thinking, models.ide) ? desk : new ModelThinker(modelFor(block.id), purse));
   return {
     library,
     files,

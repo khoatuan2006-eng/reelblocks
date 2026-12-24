@@ -1,13 +1,23 @@
 // Who thinks for a command: nobody is paid unless told so, and a reviewer may be asked apart from the director.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { thinkingFrom } from '../apps/cli/services.ts';
+import { isForIde, thinkingFrom } from '../apps/cli/services.ts';
 
-test('a command spends nothing by itself, and mixes IDE and API only when told which blocks ask the API', () => {
+test('a command spends nothing by itself, and names API blocks only when it has both an IDE and money', () => {
   assert.deepEqual(thinkingFrom({}), { usd: undefined, ide: undefined, api: undefined });
   assert.deepEqual(thinkingFrom({ usd: '0.5' }), { usd: 0.5, ide: undefined, api: undefined });
   assert.deepEqual(thinkingFrom({ ide: 'm', usd: '1', api: 'scene.review, asset.cast' }), { usd: 1, ide: 'm', api: ['scene.review', 'asset.cast'] });
-  assert.throws(() => thinkingFrom({ ide: 'm', usd: '1' }), /--api=<block/);
+  assert.deepEqual(thinkingFrom({ ide: 'm', usd: '1' }), { usd: 1, ide: 'm', api: undefined });
   assert.throws(() => thinkingFrom({ ide: 'm', api: 'scene.review' }), /cả --ide và --usd/);
   assert.throws(() => thinkingFrom({ usd: 'nhiều' }), /phải là số tiền/);
+});
+
+test('with both an IDE and money, the IDE does the blocks set apart for it, unless the command says otherwise', () => {
+  const all = ['story.facts', 'scene.direct', 'scene.review'], forIde = ['scene.direct', 'scene.review'];
+  const done = (values: Parameters<typeof thinkingFrom>[0]) => all.filter(b => isForIde(b, thinkingFrom(values), forIde));
+  assert.deepEqual(done({}), []);
+  assert.deepEqual(done({ usd: '1' }), []);
+  assert.deepEqual(done({ ide: 'm' }), all);
+  assert.deepEqual(done({ ide: 'm', usd: '1' }), forIde);
+  assert.deepEqual(done({ ide: 'm', usd: '1', api: 'scene.review' }), ['story.facts', 'scene.direct']);
 });

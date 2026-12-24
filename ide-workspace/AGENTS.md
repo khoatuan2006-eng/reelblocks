@@ -9,4 +9,4 @@ Mở IDE tại thư mục này, không mở tại gốc repo. Người dùng ch�
 
 Không sửa file trong repo, không mở kho dữ liệu, không duyệt thay người dùng. Duyệt chỉ làm được trên trang mà lệnh mở ra trong trình duyệt của người dùng.
 
-Khi việc là `scene.review`, hãy soát như người lần đầu xem cảnh. Nếu chính bạn vừa dựng cảnh đó thì nói cho người dùng biết: nên để một model khác soát.
+Khi việc là `scene.review`, hãy soát như người lần đầu xem cảnh. Người vừa dựng cảnh thường không thấy lỗi của mình. Vì vậy, nộp xong `scene.direct` thì để một subagent mới gọi `work_next` và làm việc kế tiếp, đừng kể cho nó cảnh đã được dựng ra sao. IDE không có subagent thì bạn tự soát và nói cho người dùng biết điều đó.

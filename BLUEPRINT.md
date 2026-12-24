@@ -301,7 +301,7 @@ Cùng block, cùng công cụ, cùng kiểm tra. Chỉ khác người suy nghĩ.
 | `work_submit` | Nộp bài. Bộ chạy tự gọi `check` và `finish`, gồm cả render |
 | `work_status` | Xem tiến độ và lý do bị trả lại |
 
-`WorkDesk` trong `core` giữ các việc đang chờ, và lệnh đang chạy mở một cổng chỉ dùng được trên máy này (`127.0.0.1:4310`). Lệnh nào cần người suy nghĩ thì nhận `--usd=<trần>` để dùng model API, hoặc `--ide=<tên model>` để chờ IDE. `apps/mcp/server.ts` bọc bốn công cụ trên quanh cổng đó. IDE tự bật nó theo `ide-workspace/.mcp.json`, và ảnh được gửi thẳng vào khung nhìn của model.
+`WorkDesk` trong `core` giữ các việc đang chờ, và lệnh đang chạy mở một cổng chỉ dùng được trên máy này (`127.0.0.1:4310`). Lệnh nào cần người suy nghĩ thì nhận `--usd=<trần>` để dùng model API, hoặc `--ide=<tên model>` để chờ IDE. Ghi cả hai thì IDE làm các block ở mục `ide` của `config/models.json`, còn lại gọi API. `apps/mcp/server.ts` bọc bốn công cụ trên quanh cổng đó. IDE tự bật nó theo `ide-workspace/.mcp.json`, và ảnh được gửi thẳng vào khung nhìn của model.
 
 Ba lớp chống đi tắt:
 
@@ -816,8 +816,8 @@ Repo cũ rối vì cách mới được thêm vào mà cách cũ vẫn ở lại
 | `story.facts` | Gemini 3.5 Flash-Lite | Chỉ đọc chữ |
 | `asset.scout` | Gemini 3.5 Flash-Lite | Chỉ đọc tên file |
 | `asset.describe` | Gemini 3.5 Flash-Lite | Việc nhiều, lặp lại |
-| `asset.cast`, `scene.review` | Gemini 3.5 Flash-Lite | Cần nhìn tốt |
-| `scene.direct` | Gemini 3.5 Flash-Lite | Tốn nhất |
+| `asset.cast` | Gemini 3.5 Flash-Lite | Cần nhìn tốt |
+| `scene.direct`, `scene.review` | IDE. Chạy bằng API thì là Gemini 3.5 Flash-Lite | Flash-Lite chưa đạt đề thi của hai block này |
 
 Từ 2026-12-24 chỉ dùng Gemini, để rẻ. Bộ nối Claude vẫn còn: đổi tên model trong `config/models.json` là đổi hãng.
 
@@ -832,7 +832,7 @@ Từ 2026-12-24 chỉ dùng Gemini, để rẻ. Bộ nối Claude vẫn còn: đ
 | `scene.review` | 11/18 | 0,015 | Chưa dùng được: thấy cả thứ không có trên hình, bỏ sót người biến mất |
 | `scene.direct` | 1/4 | 0,05–0,10 | Chưa dùng được: đúng người đúng chỗ nhưng máy quay đứng yên, không có cận cảnh |
 
-Mỗi câu mới thi một lần nên điểm còn dao động. `asset.cast`, `scene.review` và `scene.direct` chưa thi lại sau khi bộ nối được sửa trong cùng ngày. Hai block cuối cần model mạnh hơn, hoặc cần thử mức suy nghĩ cao hơn trước.
+Mỗi câu mới thi một lần nên điểm còn dao động. `asset.cast`, `scene.review` và `scene.direct` chưa thi lại sau khi bộ nối được sửa trong cùng ngày. Vì điểm này, từ 2026-12-24 hai block cuối giao cho IDE (mục `ide` trong `config/models.json`). Muốn đưa chúng về lại API thì cần model mạnh hơn, hoặc thử mức suy nghĩ cao hơn trước.
 
 **Gói miễn phí không đủ để dùng Gemini 3.8 Flash [đo]:** 20 lượt mỗi ngày, 5 lượt mỗi phút, mỗi lượt chờ 78–122 giây, lượt bị báo quá tải cũng tính vào hạn mức. Một lần thi `scene.direct` cần khoảng 60 lượt. Mới chấm được một câu `scene.review` (cây bút không có trên hình): 3.8 Flash nhìn đúng, 3.5 Flash-Lite nhìn sai. Muốn thi trọn phải bật thanh toán cho dự án.
 
@@ -1098,7 +1098,7 @@ Cách làm việc: mục 9.3.
 - **Ảnh gửi đi:** mọi khung của mọi cut, mỗi khung ghi ở giây nào. Hai khung giống hệt nhau chỉ gửi một lần. Cảnh mẫu 8 cut là 25 ảnh, khoảng 30.000 token.
 - **Chặn khi:** bỏ sót hoặc trả lời hai lần một điều phải thấy; trỏ tới cut không có thật; trả lời "thấy" mà không nói thấy ở cut nào.
 - **Máy và ngân sách:** `network`. 3 lần gọi, 0,50 USD, 5 phút.
-- **Chạy riêng với đạo diễn:** phiên gọi model khác, không chung lịch sử. Khi đạo diễn là IDE thì reviewer nên chạy bằng API. Ghi `--ide=<tên> --usd=0.5 --api=scene.review` thì đúng block đó gọi API, phần còn lại do IDE làm. Chỉ ghi `--ide` thì một model làm cả hai vai.
+- **Chạy riêng với đạo diễn:** phiên gọi model khác, không chung lịch sử. Hiện IDE làm cả hai vai, vì model API đang dùng chưa đạt đề thi soát cảnh. Bù lại, IDE nên để một phiên hay subagent mới làm việc soát (`ide-workspace/AGENTS.md`). Khi có model API đủ tốt thì ghi `--api=scene.review`, hoặc bỏ block này khỏi mục `ide`.
 - **Đề thi:** 18 câu trên hai cảnh mẫu: hai bản tốt không được báo động giả, mười sáu bản cài sẵn một lỗi. Gồm mặt trái cảm xúc của câu, tay buông mà bong bóng vẫn ghi lời gọi, người to gấp rưỡi, người lơ lửng, bong bóng chỉ sai người, người không bao giờ xuất hiện, khuôn mặt biến mất thoáng qua giữa hai lần chụp thường lệ. Agent viết đề đã tự làm qua đường IDE, đạt 18/18. **Chưa chạy với model API.** Câu "Minh biến mất" lấy từ chính cảnh mẫu: bản dựng được coi là tốt đã có lỗi đó, và lần soát thật đầu tiên bắt được.
 
 ### 19.12 `scene.render` · code · mốc 4 · đã viết

@@ -7,6 +7,7 @@
     "scene.direct": { "model": "gemini-3.5-flash-lite", "effort": "medium", "maxTokens": 12000 },
     "scene.review": { "model": "gemini-3.5-flash-lite", "effort": "medium", "maxTokens": 12000 }
   },
+  "ide": ["scene.direct", "scene.review"],
   "usdPerMillionTokens": {
     "gemini-3.8-flash": { "in": 1.5, "cacheRead": 0.15, "out": 7.5 },
     "gemini-3.5-flash-lite": { "in": 0.3, "cacheRead": 0.03, "out": 2.5 },
