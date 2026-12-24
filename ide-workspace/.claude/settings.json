@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "allow": ["mcp__reelblocks__*", "Agent"],
+    "deny": [
+      "Bash", "PowerShell", "Monitor", "REPL", "Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep", "LSP",
+      "WebFetch", "WebSearch", "Skill", "Workflow", "Artifact", "SendMessage", "SendUserFile", "ListAgents", "ReportFindings",
+      "RemoteTrigger", "CronCreate", "ScheduleWakeup", "EnterWorktree"
+    ]
+  },
+  "enabledMcpjsonServers": ["reelblocks"],
+  "env": { "MAX_MCP_OUTPUT_TOKENS": "200000" }
+}

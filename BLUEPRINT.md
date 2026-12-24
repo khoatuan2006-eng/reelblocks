@@ -311,7 +311,9 @@ Ba lớp chống đi tắt:
 
 Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
 
-**Giới hạn cần biết:** IDE có terminal trên máy bạn, nên về lý thuyết vẫn sửa được file. Mã băm giúp phát hiện kết quả bị sửa sau khi ghi, nhưng không ngăn tuyệt đối. Việc cần chắc chắn thì đặt `executors: ['api']`.
+**Block là cái hộp, IDE chỉ làm việc trong hộp.** Với Claude Code, `ide-workspace/.claude/settings.json` bỏ hẳn terminal, đọc và sửa file, mạng; chỉ còn bốn công cụ trên và quyền gọi subagent, subagent cũng bị khóa như vậy. File đó cũng nâng giới hạn kết quả công cụ: để mặc định 25.000 token thì một việc soát 25 ảnh chỉ tới tay model 15 ảnh **[đo]**. Lời dặn trong `ide-workspace/AGENTS.md` do cửa MCP gửi kèm, vì IDE không còn quyền đọc file. IDE khác phải tự khóa bằng cấu hình của nó.
+
+**Giới hạn cần biết:** IDE khác Claude Code, hoặc mở sai thư mục, thì vẫn có terminal trên máy bạn, nên về lý thuyết vẫn sửa được file. Mã băm giúp phát hiện kết quả bị sửa sau khi ghi, nhưng không ngăn tuyệt đối. Việc cần chắc chắn thì đặt `executors: ['api']`.
 
 ---
 

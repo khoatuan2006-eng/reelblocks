@@ -32,7 +32,9 @@ async function ask(method: string, params: object = {}): Promise<any> {
 const use = (name: string, given: object = {}) => ask('tools/call', { name, arguments: given });
 
 test('an IDE takes a job, sees its pictures, uses its tools, is told its mistakes, and hands in', async () => {
-  assert.equal((await ask('initialize', { protocolVersion: '2025-06-18' })).protocolVersion, '2025-06-18');
+  const hello = await ask('initialize', { protocolVersion: '2025-06-18' });
+  assert.equal(hello.protocolVersion, '2025-06-18');
+  assert.match(hello.instructions, /work_next/);
   child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
   assert.deepEqual((await ask('tools/list')).tools.map((t: any) => t.name), ['work_next', 'work_tool', 'work_submit', 'work_status']);
   assert.match((await use('work_next')).content[0].text, /Chưa có việc mới/);

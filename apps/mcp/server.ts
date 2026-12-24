@@ -9,6 +9,8 @@ type Shown = Part & { path?: string };
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 
 const DESK = `http://127.0.0.1:${process.env.REELBLOCKS_WORK_PORT ?? 4310}`, WAIT = Number(process.env.REELBLOCKS_WAIT_MS ?? 25_000);
+// The rules of the box come with the box: an IDE that may not open files is told them all the same.
+const RULES = readFileSync(new URL('../../ide-workspace/AGENTS.md', import.meta.url), 'utf8');
 const id = { type: 'string', description: 'Mã việc, do work_next trả về' };
 const tools = [
   { name: 'work_next', description: 'Nhận một việc đang chờ: vai trò, đề bài kèm ảnh, và những công cụ được dùng cho việc đó. Chưa có việc thì đợi một lúc rồi trả lời là chưa có.', inputSchema: { type: 'object', properties: {} } },
@@ -43,7 +45,7 @@ async function call(name: string, given: any): Promise<{ content: Content[]; isE
 }
 
 const methods: Record<string, (params: any) => unknown> = {
-  initialize: ({ protocolVersion }) => ({ protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'reelblocks', version: '1.0.0' } }),
+  initialize: ({ protocolVersion }) => ({ protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'reelblocks', version: '1.0.0' }, instructions: RULES }),
   ping: () => ({}),
   'tools/list': () => ({ tools }),
   // What went wrong is for the model to read, so it is an answer and not a protocol error.
