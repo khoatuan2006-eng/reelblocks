@@ -1,11 +1,10 @@
-import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Writable } from 'node:stream';
 import { Worker } from 'node:worker_threads';
-import type { Files, Tool } from '#core';
+import { run, type Files, type Tool } from '#core';
 import { FPS, type Beat, type ScenePlan, type Taken, type TimingLock } from '#contracts';
 import { loudness, mixed, RATE, type Sound } from './sound.ts';
 import type { Film } from './stage.ts';
@@ -122,31 +121,6 @@ async function paint(film: Film, beats: Beat[], frames: number, folder: string, 
 }
 
 const ffmpeg = (args: string[], feed?: (to: Writable) => Promise<void>): Promise<Buffer> => run('ffmpeg', ['-v', 'error', '-y', ...args], feed);
-
-/** Runs a program to its end and answers with what it wrote. */
-function run(program: string, args: string[], feed?: (to: Writable) => Promise<void>): Promise<Buffer> {
-  return new Promise((ready, fail) => {
-    const child = spawn(program, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }), out: Buffer[] = [], said: Buffer[] = [];
-    let trouble: Error | undefined;
-    child.stdout.on('data', b => out.push(b));
-    child.stderr.on('data', b => said.push(b));
-    child.on('error', error => fail(Error(`Không chạy được ${program}: ${error.message}`)));
-    child.on('close', code => {
-      if (trouble && code === 0) return fail(trouble);
-      if (code === 0) return ready(Buffer.concat(out));
-      fail(trouble ?? Error(`${program} hỏng: ${Buffer.concat(said).toString().trim().slice(-600) || `mã ${code}`}`));
-    });
-    // When the program dies its own words say why, not the broken pipe. Whoever is still feeding it must not wait for ever.
-    child.stdin.on('error', () => {});
-    child.on('exit', () => child.stdin.destroy(Error('đã dừng')));
-    if (!feed) child.stdin.end();
-    else
-      feed(child.stdin).then(
-        () => child.stdin.end(),
-        error => ((trouble = error), child.kill()),
-      );
-  });
-}
 
 async function inFolder<T>(work: (folder: string) => Promise<T>): Promise<T> {
   const folder = mkdtempSync(join(tmpdir(), 'reelblocks-film-'));

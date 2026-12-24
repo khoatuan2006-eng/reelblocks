@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Files, ModelThinker, Purse, Runner, Store, WorkDesk, type Thinker } from '#core';
 import { assetsCardTool, assetsCompareTool, assetsCutTool, assetsViewTool, openLibrary, picturesTileTool, psdDrawTool, psdReadTool, PsdWorkers, soundTools, type Library } from '#assets';
+import { edge, voiceTool } from '#audio';
 import { castSheetTool, filmJoinTool, filmSceneTool, framesDrawTool } from '#engine';
 import { AssetShelf, assetsSearchTool } from '#knowledge';
 import { openModels } from '#models';
@@ -57,8 +58,9 @@ export async function openServices({ fresh = false, usd = 0, ide }: ServiceOptio
   const folder = fresh ? mkdtempSync(join(tmpdir(), 'reelblocks-')) : fromRoot('data/files'), files = new Files(folder);
   const workers = new PsdWorkers(limits.psd, paths.python);
   const psdRead = psdReadTool({ library, workers, cachePath: saved('psd-trees.sqlite') });
+  const voices = voiceTool({ services: { edge: edge(paths.python) }, files, cachePath: saved('voices.sqlite') });
   const shelf = new AssetShelf(store), assets = { library, workers, files, shelf };
-  const tools = [psdRead, psdDrawTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), assetsCardTool(shelf), assetsCompareTool(assets), assetsViewTool(assets), assetsCutTool(assets), framesDrawTool(files), castSheetTool(files), filmSceneTool(files), filmJoinTool(files), ...soundTools(paths.sounds, files)];
+  const tools = [psdRead, psdDrawTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), assetsCardTool(shelf), assetsCompareTool(assets), assetsViewTool(assets), assetsCutTool(assets), framesDrawTool(files), castSheetTool(files), filmSceneTool(files), filmJoinTool(files), voices, ...soundTools(paths.sounds, files)];
 
   const purse = new Purse('lượt chạy này', usd), modelFor = openModels(config('models.json'), files);
   const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files));
@@ -75,6 +77,7 @@ export async function openServices({ fresh = false, usd = 0, ide }: ServiceOptio
       server?.close();
       workers.close();
       psdRead.close();
+      voices.close();
       shelf.close();
       store.close();
       if (fresh) rmSync(folder, { recursive: true, force: true });

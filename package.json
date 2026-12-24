@@ -9,6 +9,7 @@
     "#core": "./packages/core/index.ts",
     "#contracts": "./packages/contracts/index.ts",
     "#assets": "./packages/assets/index.ts",
+    "#audio": "./packages/audio/index.ts",
     "#engine": "./packages/engine/index.ts",
     "#knowledge": "./packages/knowledge/index.ts",
     "#models": "./packages/models/index.ts"

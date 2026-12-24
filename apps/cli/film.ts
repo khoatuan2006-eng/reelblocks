@@ -3,14 +3,17 @@
 // Runs a story through the film flow as far as it can, and waits at every gate for the user (BLUEPRINT 8.4).
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { basename, extname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Flow, type Step } from '#core';
-import type { StorySource, Voice } from '#contracts';
+import { Voice } from '#contracts';
 import { openGateRoom } from '../ui/server.ts';
 import { openExample } from './example.ts';
 import { openServices, thinkingFrom, thinkingOptions } from './services.ts';
 import { shelf } from './shelf.ts';
+import { readStory } from './story-file.ts';
+
+/** Frames of quiet after every beat, about a third of a second. */
+const PAD = 10;
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { ...thinkingOptions, example: { type: 'boolean' }, voice: { type: 'string' }, speed: { type: 'string' } } });
 const [path] = positionals;
@@ -20,7 +23,7 @@ const flow = new Flow(JSON.parse(readFileSync(new URL(`../../flows/${values.exam
 const services = await openServices(thinkingFrom(values)), { runner, files, purse } = services;
 const room = await openGateRoom(runner, files);
 try {
-  const given = values.example ? await exampleOf() : { source: { title: basename(path!, extname(path!)), text: readFileSync(resolve(path!), 'utf8') } satisfies StorySource, voice: { id: values.voice!, speed: Number(values.speed ?? 1), pad: 4 } satisfies Voice };
+  const given = values.example ? await exampleOf() : { source: readStory(path!), voice: await heard(values.voice!, Number(values.speed ?? 1)) };
   // The browser gets the way in directly. Printing it would show it to whoever reads this window, an IDE too.
   showUser(room.door);
   console.log('Trang duyệt đã mở trong trình duyệt. Ctrl+C để dừng, chạy lại lệnh này thì đi tiếp từ chỗ đang dở.');
@@ -44,6 +47,14 @@ try {
 } finally {
   room.close();
   services.close();
+}
+
+/** A wrong name or a service that is down shows now, before any model is paid. */
+async function heard(id: string, speed: number): Promise<Voice> {
+  const voice = Voice.schema.safeParse({ id, speed, pad: PAD });
+  if (!voice.success) throw Error('--voice phải có dạng edge.vi-VN-HoaiMyNeural, --speed từ 0.5 tới 2');
+  await runner.tool('voice.speak', { text: 'Xin chào.', voice: id, speed });
+  return voice.data;
 }
 
 async function exampleOf(): Promise<Record<string, unknown>> {

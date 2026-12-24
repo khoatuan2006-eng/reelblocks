@@ -22,8 +22,8 @@ const block: Block<Ports, Ports> = (await import(new URL(`${id}/block.ts`, block
 const exam: (given: ExamGiven) => Question<Ports, Ports>[] | Promise<Question<Ports, Ports>[]> = (await import(new URL(`${id}/exam/exam.ts`, blocks).href)).default;
 if (block.kind === 'agent' && values.usd === undefined && values.ide === undefined) throw Error(`${id} cần model: thêm --usd=<trần chi phí> hoặc --ide=<tên model trong IDE>`);
 
-// Code that reads the library is examined with empty caches. No block ever gets to reuse its own answers.
-const services = await openServices({ fresh: block.tools.some(t => t.startsWith('psd.')), ...thinkingFrom(values) });
+// Code that reads the library or asks a voice service is examined with empty caches. No block ever gets to reuse its own answers.
+const services = await openServices({ fresh: block.tools.some(t => t.startsWith('psd.') || t === 'voice.speak'), ...thinkingFrom(values) });
 try {
   const { files } = services.library;
   const questions = (

@@ -1,7 +1,7 @@
 // Sound and video as files: what is heard when, and what a finished film holds.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { mkdirSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -67,6 +67,10 @@ const plan = (more: object = {}): ScenePlan => ({
   cuts: timed([cut('b1.1', { caption: false }), cut('b2.1', { caption: false, things: [], ...more })].map(c => CutDraft.parse(c)), pack).map(c => ({ ...c, sounds: [] })),
   music: [],
 });
+// A temporary folder of its own, or the films that other tests make at the same time are counted too.
+const own = join(files.folder, 'tam');
+mkdirSync(own);
+Object.assign(process.env, { TEMP: own, TMP: own, TMPDIR: own });
 const leftOver = () => readdirSync(tmpdir()).filter(n => n.startsWith('reelblocks-film-')).length;
 
 /** One pixel of frame `n`, read back from the video. */

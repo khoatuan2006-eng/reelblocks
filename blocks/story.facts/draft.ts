@@ -1,0 +1,47 @@
+import { z } from 'zod';
+import { NeedId } from '#contracts';
+
+const Text = z.string().trim().min(1);
+const Sentence = z.number().int().min(1);
+
+/** What the model hands in: numbers instead of the author's words, and no ids of its own for scenes, beats and sights. */
+export const StoryDraft = z.object({
+  needs: z.array(
+    z.object({
+      id: NeedId.describe('Mã ngắn, chữ thường không dấu, nối bằng gạch ngang: "truong-lao"'),
+      kind: z.enum(['role', 'place', 'prop']),
+      name: Text,
+      looks: Text.describe('Điều nhìn thấy được, để người khác tìm tranh'),
+      usedBy: NeedId.nullable().describe('Mã vai mang hoặc mặc món này. Không thuộc về ai thì null'),
+    }),
+  ),
+  scenes: z
+    .array(
+      z.object({
+        title: Text,
+        beats: z
+          .array(
+            z.object({
+              from: Sentence.describe('Số của câu đầu'),
+              to: Sentence.describe('Số của câu cuối, tính cả câu đó'),
+              speaker: NeedId.nullable().describe('Mã vai đang nói. Lời kể thì null'),
+              mustSee: z
+                .array(
+                  z.object({
+                    kind: z.enum(['object', 'action', 'expression']),
+                    what: Text,
+                    uses: z.array(NeedId).describe('Mã của mọi vai, nơi chốn, đồ vật có trong điều này'),
+                    level: z.enum(['must', 'nice']),
+                  }),
+                )
+                .min(1)
+                .max(4),
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .min(1),
+});
+export type StoryDraft = z.infer<typeof StoryDraft>;
+export type DraftBeat = StoryDraft['scenes'][number]['beats'][number];

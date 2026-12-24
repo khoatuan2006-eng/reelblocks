@@ -9,3 +9,4 @@ export { OutOfBudget, Purse } from './purse.ts';
 export { Runner, type EachResult, type JobResult } from './runner.ts';
 export { Store, type Artifact, type JobRecord } from './store.ts';
 export { FileName, Files } from './files.ts';
+export { Failed, run } from './run.ts';

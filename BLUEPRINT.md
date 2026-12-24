@@ -86,6 +86,7 @@ reelblocks/
     contracts/              kiểu dữ liệu giữa các block (zod)
     engine/                 vẽ khung hình, trộn tiếng, xuất video
     assets/                 đọc, vẽ, xem và trích PSD; đọc thư mục âm thanh
+    audio/                  giọng đọc, mỗi dịch vụ một file
     knowledge/              tìm kiếm
     models/                 bộ nối từng nhà cung cấp model
   blocks/
@@ -126,7 +127,7 @@ reelblocks/
 | UI | Một trang HTML và JS thường, không có bước build | Ba khung xem và hai nút là đủ để duyệt. Tới lúc cần sơ đồ hay kéo thả (mốc 5) thì mới xét React |
 | Hình | `@napi-rs/canvas` | Vẽ cả ở luồng phụ, không cần trình duyệt |
 | Tiếng, video | `ffmpeg` và `ffprobe` trong PATH | Đọc file tiếng, nén video. Phần trộn tiếng viết bằng TypeScript để đo và thử được |
-| PSD, giọng đọc | Python: `psd_tools`, `edge_tts`, CapCut TTS | Đang chạy trên máy |
+| PSD, giọng đọc | Python: `psd_tools`, `edge_tts` | Giọng CapCut dùng ở repo cũ **chưa nối**: gói của nó cài từ thư mục của repo cũ, máy khác không cài được |
 
 Bộ chạy tự viết và giữ nhỏ. Nếu phần `core` vượt khoảng 2.000 dòng, hãy xem lại Mastra hoặc LangGraph trước khi viết tiếp.
 
@@ -359,7 +360,7 @@ Hệ tọa độ dùng chung: nơi chốn rộng 1280 × 720 đơn vị, và ả
 }
 ```
 
-- `quote` phải khớp nguyên văn truyện. Model chỉ trả về số thứ tự đoạn văn, code điền nguyên văn vào.
+- `quote` phải khớp nguyên văn truyện. Model chỉ trả về số thứ tự câu, code điền nguyên văn vào.
 - `uses` trỏ tới mã trong `needs`. Nhờ nó, code biết điều phải thấy nào đang thiếu tài nguyên.
 - Mỗi beat có 1–4 mục. Điều không vẽ được, như mùi đất ẩm, thì không đưa vào.
 - Bạn sửa được danh sách này ở cổng duyệt đầu tiên.
@@ -540,7 +541,7 @@ Cách đọc:
 
 Bộ chạy từ chối flow ngay khi nạp, trước khi tốn tiền, nếu: đầu nối sai kiểu, node trỏ tới thứ không tồn tại, thiếu đầu vào bắt buộc, có vòng lặp ngoài `sendBack`, hoặc block `agent` có `sendBack` mà thiếu `max`. Lỗi của một node chỉ kể một lần, không kể lại ở mọi node phía sau.
 
-Block mà flow gọi tên được khai ở `apps/cli/shelf.ts`. Lệnh `npm run film -- --example` chạy `scene.flow.json` với cảnh mẫu, chưa cần `story.facts` và `audio.timing`.
+Block mà flow gọi tên được khai ở `apps/cli/shelf.ts`. Lệnh `npm run film -- <truyện.txt>` chạy cả `film.flow.json`. Lệnh `npm run film -- --example` chỉ chạy `scene.flow.json` với cảnh mẫu. `tests/film-flow.test.ts` đi hết flow phim với mọi block thật, từ truyện chữ tới một video; bốn agent và giọng đọc do code đóng thế.
 
 ---
 
@@ -680,7 +681,7 @@ Hai dòng compiler, renderer và dòng test của engine **không còn áp dụn
 | Giọng đọc | `cũ:studio/src/providers/tts-providers.service.mjs` và hai file `.py` cạnh nó, `cũ:studio/src/audio/narration-cache.mjs` | Tách khỏi compiler |
 | Âm thanh hiệu ứng | `cũ:studio/src/audio-presets.mjs` | Đang gắn với `audio-library` và `motion_intro/public` |
 | Đọc PSD (đã mang sang phần đọc lớp) | `cũ:assets/src/psd-archive.mjs`, `cũ:story_workflow_ui/visual-editor/scripts/extract-one-psd.py`, `cũ:story_workflow_ui/visual-editor/scripts/psd-layer-index.py` | Đọc sót mặt mẫu `表情_通用`; ảnh xem thử chưa ghép mặt |
-| Kiểm tra nguyên văn, tách đoạn văn | `cũ:agent/src/pipeline/stage1-beats.mjs` | Chỉ lấy `splitParagraphs`, `extractDialogue` và `verifyStoryBeats`. Bỏ phần đoán người nói bằng regex |
+| Kiểm tra nguyên văn | `cũ:agent/src/pipeline/stage1-beats.mjs` | Chỉ lấy ý của `verifyStoryBeats`. Truyện nay đánh số theo câu nên không dùng `splitParagraphs`. Bỏ phần đoán người nói bằng regex |
 | Thời lượng beat | `cũ:agent/src/pipeline/stage3-timing.mjs` | Đổi file khóa thành kết quả trong kho. Bỏ hai bảng regex đoán tiếng động và âm thanh nền |
 | Ngân sách | `cũ:agent/src/agent-runtime/budget.mjs` | Tách trần theo cảnh |
 | Test của engine | Trong `cũ:story_workflow_ui/visual-editor/tests/`: nhóm `scene-compiler-*`, `compiler-snapshot*`, `canvas-renderer`, `bubble-solver`, `camera-*` | Sửa đường dẫn |
@@ -739,6 +740,7 @@ Hai dòng compiler, renderer và dòng test của engine **không còn áp dụn
 | `scene.review` | 5–10 cut bạn đã khen | Không được báo lỗi nặng. Câu này đo báo động giả |
 | `scene.review` | Cảnh mẫu ở `examples/`, bản tốt và bảy bản cài sẵn một lỗi | Bản tốt phải đạt. Bản có lỗi phải trượt và nêu đúng lỗi |
 | `scene.direct` | Cảnh mẫu, dựng tự do và dựng tiếp bố trí cho trước | Mọi điều phải thấy có đủ thứ cần trong khung hình; giữ chỗ đứng của cảnh trước |
+| `audio.timing` | Bốn câu tự đặt, hai giọng, hai tốc độ, gọi dịch vụ thật | Nhịp đọc 7–24 chữ cái mỗi giây, nghỉ đúng chỗ. Chậm hơn là đã tính nhầm khoảng lặng, nhanh hơn là đọc thiếu chữ |
 | `scene.render`, `video.render` | Cảnh mẫu | Đủ khung, đúng độ to, không có đoạn mất tiếng |
 
 ### 13.2 Cách chấm
@@ -797,7 +799,7 @@ Mỗi mốc có điều kiện xong. **"Đã viết" nghĩa là code, test và �
 - [x] `core`: việc, kho kết quả, chạy song song, ngân sách, trả lại việc, kiểm tra flow khi nạp.
 - [x] `asset.index` cho cả kho.
 - [ ] `asset.sheet` và `asset.describe` (đã viết): viết thẻ cho 100 nhân vật và toàn bộ đạo cụ, bạn chấm, rồi mới chạy phần còn lại. **Cần model API.**
-- [ ] `story.facts`: lời dặn và đề thi đã viết. Phần code do máy phụ viết, sau đó mới tới `block.ts`. **Cần model API.**
+- [ ] `story.facts` (đã viết). **Cần model API.**
 - [x] `gate.approve` và trang duyệt cho truyện, casting, cảnh.
 - [ ] `asset.cast` (đã viết), `casting.join`. **Cần model API.**
 - [x] Cửa MCP bốn công cụ.
@@ -810,7 +812,7 @@ Mỗi mốc có điều kiện xong. **"Đã viết" nghĩa là code, test và �
 **Mốc 3: một cảnh trọn vẹn**
 - [x] `scene.pack`, nhóm `scene` trong flow, góp ý của bạn quay lại đạo diễn, `scene.render`.
 - [ ] `scene.direct` (đã viết). **Cần model API.**
-- [ ] `audio.timing`: máy phụ.
+- [x] `audio.timing` và công cụ `voice.speak` với giọng Edge.
 - **Xong khi:** một cảnh đi từ chữ tới lúc bạn duyệt mà không ai sửa file bằng tay, và bạn chọn nó hơn bản cũ của cùng cảnh.
 
 **Mốc 4: một tập**
@@ -928,21 +930,21 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Đề thi:** 15 câu, đáp án soi bằng mắt.
 - **Từ repo cũ:** không có. Đây là phần kho cũ thiếu.
 
-### 19.4 `story.facts` · agent · mốc 1 · đã viết lời dặn và đề thi, `block.ts` chờ phần code
+### 19.4 `story.facts` · agent · mốc 1 · đã viết, chờ chạy với model thật
 
-- **Nhận:** `StorySource`. Tra thêm kho `series` để biết vai nào đã chốt ở tập trước.
+- **Nhận:** `StorySource`. Tra kho `series` để biết vai nào đã chốt ở tập trước thì **chưa làm**.
 - **Trả:** `StoryFacts`.
 - **Các bước:**
-  1. Code tách truyện thành các đoạn có đánh số.
-  2. Model chia cảnh và beat bằng **số thứ tự đoạn**, không gõ lại lời truyện.
+  1. Code tách truyện thành các câu có đánh số. Đánh số theo câu chứ không theo đoạn, để một đoạn văn dài chia được thành nhiều beat.
+  2. Model chia cảnh và beat bằng **số thứ tự câu**, không gõ lại lời truyện.
   3. Model ghi người nói, điều phải thấy và danh sách `needs`.
-  4. `finish` điền nguyên văn vào từng beat theo số đoạn. Nhờ vậy không thể sai chữ.
-- **Chặn khi:** có đoạn bị bỏ sót, dùng hai lần hoặc đảo thứ tự; người nói hoặc `uses` không có trong `needs`; beat có 0 hoặc quá 4 điều phải thấy; cảnh không dùng nơi chốn nào, vì `scene.pack` không dựng được cảnh như vậy. Điều cuối kiểm trong `block.ts`, và kiểm lại ở cổng duyệt khi bạn sửa truyện.
+  4. `finish` điền nguyên văn vào từng beat theo số câu, và đánh mã `S01`, `b1`, `b1.m1`. Nhờ vậy không thể sai chữ. Ghép mọi `quote` lại thì ra đúng truyện, tới từng dấu cách.
+- **Chặn khi:** có câu bị bỏ sót, dùng hai lần hoặc đảo thứ tự; người nói, `usedBy` hoặc `uses` không có trong `needs`; `needs` trùng mã hoặc không ai dùng; beat không có chữ nào để đọc; beat có 0 hoặc quá 4 điều phải thấy; cảnh không dùng nơi chốn nào, vì `scene.pack` không dựng được cảnh như vậy. Điều cuối được kiểm lại ở cổng duyệt khi bạn sửa truyện.
 - **Không chặn:** cách chia cảnh, chọn điều phải thấy. Bạn xem và sửa ở cổng duyệt.
-- **Máy và ngân sách:** `network`. 4 lần gọi, 0,40 USD, 5 phút. EP09 có 71 đoạn, chia thành 9 cảnh và 39 beat **[đo]**.
-- **Đề thi:** 5 truyện ngắn tự đặt, cài lại các bẫy của EP09, `kim-dung`, `tayduky` và `smoke-api-demo`: tên chiêu thức, tác giả được trích lời, một người nhiều tên, vật được nói là không có, lời đối đáp không ghi ai nói. `tests/story-exam.test.ts` thử chính cái đề: bài đúng phải đạt, mỗi bẫy phải bị bắt.
-- **Giới hạn đã biết:** beat gồm trọn các đoạn, nên một đoạn văn dài không tách thành hai beat được. Đạo diễn vẫn chia nó thành nhiều cut.
-- **Từ repo cũ:** `splitParagraphs`, `extractDialogue`, `verifyStoryBeats` trong `cũ:agent/src/pipeline/stage1-beats.mjs`.
+- **Máy và ngân sách:** `network`. 4 lần gọi, 0,40 USD, 10 phút. EP09 có 71 đoạn, bản cũ chia thành 9 cảnh và 39 beat **[đo]**.
+- **Đề thi:** 5 truyện ngắn tự đặt, cài lại các bẫy của EP09, `kim-dung`, `tayduky` và `smoke-api-demo`: tên chiêu thức, tác giả được trích lời, một người nhiều tên, vật được nói là không có, lời đối đáp không ghi ai nói. `tests/story-facts.test.ts` thử chính cái đề: bài đúng phải đạt, mỗi bẫy phải bị bắt.
+- **File truyện:** `apps/cli/story-file.ts` đọc file UTF-8 và bỏ các dòng chỉ có `* * *` hay `---`, để giọng đọc không phải đọc chúng.
+- **Từ repo cũ:** ý của `verifyStoryBeats` trong `cũ:agent/src/pipeline/stage1-beats.mjs`.
 
 ### 19.5 `gate.approve` · human · mốc 1 · đã viết
 
@@ -979,16 +981,22 @@ Cách làm việc: mục 9.1.
 - **Báo để bạn xem, không chặn:** hai vai khác nhau dùng cùng một nhân vật; phong cách vẽ lệch nhau.
 - **Máy:** không cần gì đặc biệt.
 
-### 19.8 `audio.timing` · code · mốc 3
+### 19.8 `audio.timing` · code · mốc 3 · đã viết
 
 - **Nhận:** một `Scene` và một `Voice` (giọng, tốc độ, khoảng đệm).
 - **Trả:** `TimingLock` của cảnh đó. Phim chạy 30 khung mỗi giây.
-- **Các bước:** đọc từng beat bằng TTS → đo độ dài file thật → số khung = nghỉ trước + tiếng + đệm + nghỉ sau.
-- **Giọng được lưu theo từng beat:** khóa là lời đọc, giọng và tốc độ. Sửa điều phải thấy không gọi lại TTS.
-- **Chặn khi:** thiếu file tiếng, file không đọc được, độ dài bằng 0.
-- **Lỗi tạm của dịch vụ** thì chờ lâu dần rồi thử lại. Hết lượt thì chuyển cho bạn, không tự đổi sang giọng khác.
-- **Máy:** `tts`, qua công cụ `voice.speak`. Mỗi dịch vụ giọng là một file riêng gắn vào công cụ này. EP09 dài 315 giây tiếng và khoảng nghỉ **[đo]**.
-- **Từ repo cũ:** `cũ:agent/src/pipeline/stage3-timing.mjs`, `cũ:studio/src/audio/narration-cache.mjs`.
+- **Các bước:** đọc từng beat bằng `voice.speak` → đo độ dài file thật → số khung = nghỉ trước + tiếng + đệm + nghỉ sau.
+- **Nghỉ:** trước beat đầu cảnh 6 khung. Sau lời bỏ lửng (`...`, `…`) 10 khung, sau lời thoại kết thúc bằng `!` 4 khung. Khoảng đệm sau mọi beat là 10 khung, do lệnh `film` đặt.
+- **Công cụ `voice.speak`** (`packages/audio/`): giọng ghi là `<dịch vụ>.<người đọc>`, ví dụ `edge.vi-VN-HoaiMyNeural`. Mỗi dịch vụ là một file riêng gắn vào bằng tên. Hiện có `edge`.
+  - **Khoảng lặng ở hai đầu file bị cắt bỏ.** Edge thêm 0,2–0,3 giây trước và 0,8–1,5 giây sau mỗi câu **[đo]**. Để nguyên thì phim khựng lại sau mỗi beat.
+  - **Lưu theo lời đọc, giọng và tốc độ,** trong `data/voices.sqlite`. Sửa điều phải thấy không đọc lại. Đổi tốc độ thì `ffmpeg` làm từ bản tốc độ 1, không gọi lại dịch vụ.
+  - **Lỗi tạm thì chờ lâu dần rồi thử lại, tối đa 8 lần.** Edge hay ngắt kết nối giữa chừng: có lúc 9 trên 14 lượt, có lúc 2 trên 16 **[đo 2026-12-24]**. Hết lượt thì báo lỗi, không tự đổi sang giọng khác.
+  - **Lỗi thử lại cũng vô ích thì báo ngay:** giọng không tồn tại, chưa cài gói, bị từ chối 403. Bản `edge-tts` 7.2.8 bị từ chối ở mọi lượt thử, bản 7.4.2 thì chạy **[đo 2026-12-24]**.
+- **Chặn khi:** số beat hoặc thứ tự khác với cảnh, tổng khung sai, file không có tiếng.
+- **Lệnh `film` đọc thử một câu trước** khi gọi model nào, nên sai giọng thì biết ngay mà chưa tốn tiền.
+- **Máy:** `tts`. 14 câu đọc xong trong 65 giây **[đo]**. EP09 dài 315 giây tiếng và khoảng nghỉ **[đo]**.
+- **Đề thi:** 3 câu, gọi dịch vụ thật.
+- **Từ repo cũ:** cách thử lại và quãng nghỉ trong `cũ:agent/src/pipeline/stage3-timing.mjs`, cách lưu giọng trong `cũ:studio/src/audio/narration-cache.mjs`.
 
 ### 19.9 `scene.pack` · code · mốc 3 · đã viết
 

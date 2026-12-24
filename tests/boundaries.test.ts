@@ -14,6 +14,7 @@ const allowed: Record<string, RegExp> = {
   'packages/core': /^(node:|zod$)/,
   'packages/contracts': /^(zod|#core)$/,
   'packages/assets': /^(node:|zod$|#core$|#contracts$)/,
+  'packages/audio': /^(node:|zod$|#core$|#contracts$)/,
   'packages/knowledge': /^(node:sqlite$|zod$|#core$|#contracts$)/,
   'packages/engine': /^(node:|@napi-rs\/canvas$|zod$|#core$|#contracts$)/,
   'packages/models': /^(node:|zod$|#core$|@anthropic-ai\/sdk)/,
@@ -28,7 +29,7 @@ test('every package and block stays inside its borders', () => {
     if (!area) continue;
     for (const { from, typeOnly } of imports(file)) {
       if (from.startsWith('./') || allowed[area]!.test(from)) continue;
-      if (area === 'blocks' && typeOnly && /^#(assets|engine|knowledge)$/.test(from)) continue; // a tool's answer type, no code
+      if (area === 'blocks' && typeOnly && /^#(assets|audio|engine|knowledge)$/.test(from)) continue; // a tool's answer type, no code
       crossings.push(`${file} → ${from}`);
     }
   }

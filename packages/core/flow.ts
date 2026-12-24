@@ -277,8 +277,19 @@ class Pass {
     this.#top = { nodes, prefix: '' };
   }
 
+  /** Jobs end in any order. The steps are told in the order the flow is written. */
   async finish(): Promise<void> {
-    await Promise.allSettled(Object.keys(this.#top.nodes).map(name => this.#all(name)));
+    const names = Object.keys(this.#top.nodes);
+    await Promise.allSettled(names.map(name => this.#all(name)));
+    const order = (await Promise.all(names.map(name => this.#stepsOf(name)))).flat();
+    this.steps.sort((a, b) => order.indexOf(a.at) - order.indexOf(b.at));
+  }
+
+  async #stepsOf(name: string): Promise<string[]> {
+    const node = this.#top.nodes[name]!;
+    if (node.each === undefined) return [name];
+    const places = await this.#placesOf(name).catch(() => []);
+    return places.flatMap(({ prefix }) => (isGroup(node) ? Object.keys(node.nodes).map(inner => `${prefix}/${inner}`) : [prefix]));
   }
 
   /** Everything a top node or group has to do. */
