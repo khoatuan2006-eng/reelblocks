@@ -682,7 +682,7 @@ Vài sở thích đã chốt ở repo cũ cần có trong tiêu chí từ đầu
 - Đổi model embedding hay thêm PSD thì phiên bản của công cụ tìm đổi theo, và `asset.scout` tìm lại.
 - Kết quả tìm luôn kèm mã nguồn để truy lại được.
 - Kho `assets` dựng lại từ các kết quả của `asset.describe` mỗi khi chúng đổi, nên không có bản sao nào phải giữ cho khớp. Các file chép của nhau chỉ hiện một lần. Tìm được cả khi gõ thiếu dấu, và từng chữ Hán được tính riêng.
-- Mô tả cả kho bằng Haiku 5.5 tốn khoảng 1–3 USD **[ước]**. Làm thử 100 nhân vật và toàn bộ đạo cụ trước (khoảng 1.000 thẻ, dưới 0,5 USD **[ước]**), chấm bằng mắt rồi mới chạy hết.
+- Mô tả cả kho bằng Gemini 3.1 Flash-Lite tốn khoảng 3–9 USD **[ước]**. Làm thử 100 nhân vật và toàn bộ đạo cụ trước (khoảng 1.000 thẻ, dưới 1,5 USD **[ước]**), chấm bằng mắt rồi mới chạy hết.
 
 ---
 
@@ -802,6 +802,8 @@ Repo cũ rối vì cách mới được thêm vào mà cách cũ vẫn ở lại
 
 **Khóa API:** mỗi nhà cung cấp có một biến riêng và không bao giờ mượn khóa của nhau. Repo cũ có chỗ lấy khóa OpenAI gửi sang gateway Anthropic khi thiếu khóa. Thiếu khóa thì báo lỗi và dừng.
 
+`GEMINI_API_KEY` chứa được nhiều khóa. Khóa bị thu hồi, hết hạn hay bị chặn thì bị loại, việc chạy tiếp bằng khóa sau. Hết hạn mức thì chờ đúng thời gian Google báo rồi hỏi lại bằng chính khóa đó; hết hạn mức ngày thì dừng. Không đổi khóa để lách hạn mức: Google tính hạn mức theo dự án chứ không theo khóa, và điều khoản cấm lách. Khóa không bao giờ hiện trong lỗi hay nhật ký.
+
 ---
 
 ## 15. Model
@@ -810,15 +812,19 @@ Repo cũ rối vì cách mới được thêm vào mà cách cũ vẫn ở lại
 
 | Block | Nên thử đầu tiên | Ghi chú |
 |---|---|---|
-| `story.facts` | Sonnet 5.6 và một model rẻ | Chỉ đọc chữ |
-| `asset.scout` | Haiku 5.5 | Chỉ đọc tên file |
-| `asset.describe` | Haiku 5.5 | Việc nhiều, lặp lại |
-| `asset.cast`, `scene.review` | Sonnet 5.6 | Cần nhìn tốt |
-| `scene.direct` | Sonnet 5.6, so với Opus 5.6 | Tốn nhất |
+| `story.facts` | Gemini 3.8 Flash | Chỉ đọc chữ |
+| `asset.scout` | Gemini 3.1 Flash-Lite | Chỉ đọc tên file |
+| `asset.describe` | Gemini 3.1 Flash-Lite | Việc nhiều, lặp lại |
+| `asset.cast`, `scene.review` | Gemini 3.8 Flash | Cần nhìn tốt |
+| `scene.direct` | Gemini 3.8 Flash | Tốn nhất |
 
-Giá mỗi triệu token vào/ra, tra ngày 2026-12-23: Haiku 5.5 0,10/0,50 USD, Sonnet 5.6 2/10 USD, Opus 5.6 4/20 USD. Một ảnh 1280×720 khoảng 1.200 token với Claude.
+Từ 2026-12-24 chỉ dùng Gemini, để rẻ. Bộ nối Claude vẫn còn: đổi tên model trong `config/models.json` là đổi hãng.
 
-Chi phí một cảnh có vòng nhìn và sửa: khoảng 0,5–1,5 USD **[ước]**. Đo lại ở cảnh đầu tiên rồi mới đặt trần.
+Giá mỗi triệu token vào/ra, tra ngày 2026-12-24: Gemini 3.8 Flash 1,50/7,50 USD (tới hết 2026-12-31 chỉ một nửa; cấu hình ghi sẵn giá mới để trần chi phí không bị vượt), Gemini 3.1 Flash-Lite 0,25/1,50 USD, Gemini 3.5 Flash-Lite 0,30/2,50 USD. Để so: Haiku 5.5 0,10/0,50 USD, Sonnet 5.6 2/10 USD. Một ảnh là 1.120 token với Gemini 3, cỡ nào cũng vậy.
+
+Gemini 3.1 Flash-Lite ngừng ngày 2027-05-07. Google chỉ sang Gemini 3.5 Flash-Lite.
+
+Chi phí một cảnh có vòng nhìn và sửa: khoảng 0,4–1,2 USD **[ước]**. Đo lại ở cảnh đầu tiên rồi mới đặt trần.
 
 ---
 
@@ -884,7 +890,7 @@ Mỗi mốc có điều kiện xong. **"Đã viết" nghĩa là code, test và �
 | Chế độ của repo `reelblocks`? Hiện đang công khai | Riêng tư, vì có tài nguyên của bên thứ ba |
 | Có cần chỉnh keyframe bằng tay ngay trong hệ thống mới? | Chưa. Cần thì đẩy sang Studio cũ |
 | Truyện nào dùng cho cảnh đầu tiên ở mốc 3? | `smoke-api-demo` S01, vì ngắn và có lỗi đã biết để so |
-| Model nào đỡ khi Claude từ chối trả lời một đề bài? | Để trống. API có sẵn tham số `fallbacks`, nhưng `config/models.json` là nơi gán model nên chưa bật |
+| Model nào đỡ khi model chính từ chối trả lời một đề bài? | Để trống. Việc đó dừng và báo lý do |
 | Trần tiền cho đề thi và cảnh đầu? | Bạn đặt trước khi chạy model lần đầu |
 
 ---

@@ -1,17 +1,8 @@
-import { readFileSync } from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import { Unbilled, type Answer, type Ask, type Files, type Model, type Offer, type Part, type Turn } from '#core';
-
-export interface Price {
-  in: number;
-  cacheWrite: number;
-  cacheRead: number;
-  out: number;
-}
-/** USD per million tokens. A talk longer than `longer.than` tokens is charged by the second list from its first token. */
-export type PriceList = Price & { longer?: Price & { than: number } };
+import { afford, bytesOf, kindOf, priceFor, sentName, weigh, type PriceList } from './shared.ts';
 
 export interface ClaudeSettings {
   model: string;
@@ -22,8 +13,6 @@ export interface ClaudeSettings {
 
 /** A picture costs one token per square of 28 pixels, and never more than this. */
 const PICTURE_TOKENS = 4784;
-/** An answer shorter than this, thinking included, is not worth paying for. */
-const USEFUL_ANSWER = 1500;
 
 export class Claude implements Model {
   readonly id: string;
@@ -41,19 +30,16 @@ export class Claude implements Model {
   }
 
   afford(ask: Ask, usd: number): { usd: number; tokens: number } | null {
-    const reading = this.#weigh(ask), price = this.#priceFor(reading);
-    // Worst case: nothing is found in the cache.
-    const before = (reading * Math.max(price.in, price.cacheWrite)) / 1e6;
-    const tokens = Math.min(this.#set.maxTokens, Math.floor(((usd - before) * 1e6) / price.out));
-    return tokens < Math.min(USEFUL_ANSWER, this.#set.maxTokens) ? null : { usd: before + (tokens * price.out) / 1e6, tokens };
+    const reading = weigh(ask, () => ask.offers.map(toolOf), picture => pictureTokens(bytesOf(this.#files, picture)));
+    return afford(this.#price, reading, usd, this.#set.maxTokens);
   }
 
   async answer(ask: Ask, tokens: number, signal: AbortSignal): Promise<Answer> {
     const message = await this.#send(ask, tokens, signal);
     const { usage, content, stop_reason: stop } = message;
     const written = usage.cache_creation_input_tokens ?? 0, read = usage.cache_read_input_tokens ?? 0;
-    const reading = usage.input_tokens + written + read, price = this.#priceFor(reading);
-    const usd = (usage.input_tokens * price.in + written * price.cacheWrite + read * price.cacheRead + usage.output_tokens * price.out) / 1e6;
+    const reading = usage.input_tokens + written + read, price = priceFor(this.#price, reading);
+    const usd = (usage.input_tokens * price.in + written * (price.cacheWrite ?? price.in) + read * price.cacheRead + usage.output_tokens * price.out) / 1e6;
     const nameOf = new Map(ask.offers.map(o => [sentName(o.name), o.name]));
     const calls = content.flatMap(b => (b.type === 'tool_use' ? [{ id: b.id, name: nameOf.get(b.name) ?? b.name, input: b.input }] : []));
     return {
@@ -104,25 +90,9 @@ export class Claude implements Model {
 
   #blockOf(part: Part): Anthropic.TextBlockParam | Anthropic.ImageBlockParam {
     if ('text' in part) return { type: 'text', text: part.text };
-    const kind = part.picture.endsWith('.png') ? 'image/png' : part.picture.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
-    return { type: 'image', source: { type: 'base64', media_type: kind, data: readFileSync(this.#files.pathOf(part.picture)).toString('base64') } };
-  }
-
-  /** Tokens the model will read, counted on the high side: two bytes of text to a token is more than any language takes. */
-  #weigh({ role, offers, turns, known }: Ask): number {
-    const newest = turns.slice(turns.findLastIndex(t => t.from === 'model') + 1);
-    const parts = newest.flatMap(t => (t.from === 'user' ? t.parts : t.from === 'tools' ? t.replies.flatMap(r => r.parts) : []));
-    const added = parts.reduce((sum, p) => sum + 20 + ('text' in p ? textTokens(p.text) : pictureTokens(readFileSync(this.#files.pathOf(p.picture)))), 0);
-    return added + (known || 1000 + textTokens(role) + textTokens(JSON.stringify(offers.map(toolOf))));
-  }
-
-  #priceFor(reading: number): Price {
-    return this.#price.longer && reading > this.#price.longer.than ? this.#price.longer : this.#price;
+    return { type: 'image', source: { type: 'base64', media_type: kindOf(part.picture), data: bytesOf(this.#files, part.picture).toString('base64') } };
   }
 }
-
-/** Tool names may not hold a dot there. */
-const sentName = (name: string): string => name.replaceAll('.', '_');
 
 const toolOf = ({ name, about, input, loose }: Offer): Anthropic.Tool => ({
   name: sentName(name),
@@ -139,8 +109,6 @@ function troubleOf({ stop_reason, stop_details }: Anthropic.Message, tokens: num
   if (stop_reason === 'schema_enforcement_failed') return 'bài không theo được khuôn đã cho';
   return `model dừng vì ${stop_reason}`;
 }
-
-const textTokens = (text: string): number => Math.ceil(Buffer.byteLength(text) / 2);
 
 function pictureTokens(bytes: Buffer): number {
   const size = sizeOf(bytes);

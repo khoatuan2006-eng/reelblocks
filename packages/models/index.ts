@@ -1,14 +1,21 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Files, Model } from '#core';
-import { Claude, type ClaudeSettings, type PriceList } from './claude.ts';
+import { Claude, type ClaudeSettings } from './claude.ts';
 import type { EmbedderConfig } from './embedder.ts';
+import { Gemini, type GeminiSettings } from './gemini.ts';
+import { GeminiLine } from './gemini-line.ts';
+import type { PriceList } from './shared.ts';
 
-export { Claude, type ClaudeSettings, type Price, type PriceList } from './claude.ts';
+export { Claude, type ClaudeSettings } from './claude.ts';
 export { fetchEmbedder, LocalEmbedder, type EmbedderConfig } from './embedder.ts';
+export { Gemini, type GeminiSettings } from './gemini.ts';
+export { GeminiLine } from './gemini-line.ts';
+export type { Price, PriceList } from './shared.ts';
 
 /** config/models.json */
 export interface ModelsConfig {
-  blocks: Record<string, ClaudeSettings>;
+  /** The name of a model tells whose it is. */
+  blocks: Record<string, ClaudeSettings | GeminiSettings>;
   usdPerMillionTokens: Record<string, PriceList>;
   /** Finds things of the library by meaning. */
   embedder: EmbedderConfig;
@@ -17,11 +24,14 @@ export interface ModelsConfig {
 /** The model that config/models.json gives to a block. Nothing is sent, and no key is looked for, before the first question. */
 export function openModels(config: ModelsConfig, files: Files): (block: string) => Model {
   let client: Anthropic | undefined;
+  const line = new GeminiLine();
   return block => {
     const settings = config.blocks[block];
     if (!settings) throw Error(`config/models.json chưa gán model cho ${block}`);
     const price = config.usdPerMillionTokens[settings.model];
     if (!price) throw Error(`config/models.json chưa có giá của ${settings.model}`);
-    return new Claude({ settings, price, files, client: () => (client ??= new Anthropic()) });
+    if (settings.model.startsWith('gemini-')) return new Gemini({ settings: settings as GeminiSettings, price, files, line });
+    if (settings.model.startsWith('claude-')) return new Claude({ settings: settings as ClaudeSettings, price, files, client: () => (client ??= new Anthropic()) });
+    throw Error(`config/models.json: chưa có bộ nối cho ${settings.model}`);
   };
 }
