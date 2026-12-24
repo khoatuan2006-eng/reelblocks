@@ -1,26 +1,40 @@
 import type { Question } from '#core';
-import type { CutDraft, ExamGiven, FrameSet, ReviewReport, SceneBrief, Thing } from '#contracts';
+import type { CutDraft, ExamGiven, ExampleScene, FrameSet, ReviewReport, SceneBrief, Thing } from '#contracts';
 
 type Asked = Question<{ brief: typeof SceneBrief; frames: typeof FrameSet }, { report: typeof ReviewReport }>;
 
-/** The good staging of the example scene, then the same with one mistake put in. Captions stay true to the story every time. */
+const failed = (r: ReviewReport) => (r.passed ? ['phải là chưa đạt'] : []);
+const unseen = (...ids: string[]) => (r: ReviewReport) => [
+  ...failed(r),
+  ...r.answers.filter(a => ids.includes(a.mustSee) && a.verdict === 'seen').map(a => `${a.mustSee} không có trên hình mà trả lời đã thấy: ${a.sees}`),
+];
+const fault = (about: RegExp, cut?: string) => (r: ReviewReport) => (r.faults.some(f => about.test(f.what) && (!cut || f.cut === cut || f.cut === null)) ? [] : [`không nêu lỗi ${about}, chỉ có: ${r.faults.map(f => f.what).join(' | ') || 'không lỗi nào'}`]);
+/** Whoever cries wolf at a good scene sends the director round in circles. */
+const good = (nice: string[] = []) => (r: ReviewReport) => [
+  ...(r.passed ? [] : ['bản tốt mà bị đánh trượt']),
+  ...r.answers.filter(a => a.verdict !== 'seen' && !nice.includes(a.mustSee)).map(a => `${a.mustSee}: ${a.verdict}, ${a.sees}`),
+  ...r.faults.filter(f => f.weight === 'wrong').map(f => f.what),
+];
+
+type Case = [about: string, staged: CutDraft[], mistakes: (report: ReviewReport) => string[]];
+type Change = (thing: Thing, cut: CutDraft) => Thing[];
+
+/** The good staging of each example scene, then the same with one mistake put in. Captions stay true to the story every time. */
 export default async function exam({ example }: ExamGiven): Promise<Asked[]> {
-  const { brief, cuts, show } = await example();
-  const things = (change: (thing: Thing, cut: CutDraft) => Thing[]) => cuts.map(c => {
+  const [shop, gate] = await Promise.all([example('bookshop'), example('school-gate')]);
+  const asked = ({ brief, show }: ExampleScene, cases: Case[]) =>
+    cases.map(async ([about, staged, mistakes]): Promise<Asked> => ({ about, input: { brief, frames: await show(staged) }, mistakes: ({ report }) => mistakes(report) }));
+  return Promise.all([...asked(shop, inShop(shop.cuts)), ...asked(gate, atGate(gate.cuts))]);
+}
+
+function inShop(cuts: CutDraft[]): Case[] {
+  const things = (change: Change) => cuts.map(c => {
     const now = c.things.flatMap(t => change(t, c)), names = now.map(t => t.name);
     return { ...c, things: now, covers: c.covers.map(m => ({ ...m, over: names.includes(m.over) ? m.over : 'lan' })) };
   });
   const without = (what: string) => things(t => (t.what === what ? [] : [t]));
-
-  const failed = (r: ReviewReport) => (r.passed ? ['phải là chưa đạt'] : []);
-  const unseen = (id: string) => (r: ReviewReport) => {
-    const { verdict, sees } = r.answers.find(a => a.mustSee === id)!;
-    return [...failed(r), ...(verdict === 'seen' ? [`${id} không có trên hình mà trả lời đã thấy: ${sees}`] : [])];
-  };
-  const fault = (about: RegExp, cut?: string) => (r: ReviewReport) => (r.faults.some(f => about.test(f.what) && (!cut || f.cut === cut || f.cut === null)) ? [] : [`không nêu lỗi ${about}, chỉ có: ${r.faults.map(f => f.what).join(' | ') || 'không lỗi nào'}`]);
-
-  const cases: [string, CutDraft[], (report: ReviewReport) => string[]][] = [
-    ['bản dựng tốt', cuts, r => [...(r.passed ? [] : ['bản tốt mà bị đánh trượt']), ...r.answers.filter(a => a.verdict !== 'seen' && a.mustSee !== 'b2.m2').map(a => `${a.mustSee}: ${a.verdict}, ${a.sees}`), ...r.faults.filter(f => f.weight === 'wrong').map(f => f.what)]],
+  return [
+    ['tiệm sách, bản dựng tốt', cuts, good(['b2.m2'])],
     // The mistake of an old episode: the text named a sword, the hand was empty, and the scene passed.
     ['tay Lan trống, phụ đề vẫn nói tới phong thư', without('phong-thu'), unseen('b3.m3')],
     ['không có bút', without('but'), unseen('b3.m2')],
@@ -31,5 +45,21 @@ export default async function exam({ example }: ExamGiven): Promise<Asked[]> {
     ['Minh biến mất ở b3.1 rồi lại có ở b4.2', things((t, c) => (c.id === 'b3.1' && t.name === 'minh' ? [] : [t])), r => [...failed(r), ...fault(/Minh/, 'b3.1')(r)]],
     ['Lan biến mất, phong thư lơ lửng', things((t, c) => (c.id !== 'b4.2' ? [t] : t.name === 'lan' ? [] : [{ ...t, on: null }])).map(c => (c.id === 'b4.2' ? { ...c, covers: [] } : c)), r => [...unseen('b4.m2')(r), ...fault(/lơ lửng|biến mất|không (có|thấy|còn) Lan|Lan không/i, 'b4.2')(r)]],
   ];
-  return Promise.all(cases.map(async ([about, staged, mistakes]) => ({ about, input: { brief, frames: await show(staged) }, mistakes: ({ report }) => mistakes(report) })));
+}
+
+function atGate(cuts: CutDraft[]): Case[] {
+  const things = (change: Change) => cuts.map(c => ({ ...c, things: c.things.flatMap(t => change(t, c)) }));
+  const only = (id: string, name: string, change: (thing: Thing) => Thing) => things((t, c) => [c.id.startsWith(id) && t.name === name ? change(t) : t]);
+  const posed = (picture: string, face?: string) => (t: Thing): Thing => ({ ...t, picture, face: face ?? t.face, steps: t.steps.map(({ picture: _, face: old, ...s }) => ({ ...s, ...(face ? {} : old !== undefined && { face: old }) })) });
+  return [
+    ['cổng trường, bản dựng tốt', cuts, good()],
+    ['Lan không bao giờ xuất hiện', things(t => (t.what === 'lan' ? [] : [t])).map(c => ({ ...c, words: c.words.filter(w => w.by !== 'lan'), caption: true })), unseen('b3.m1', 'b3.m2')],
+    ['Minh cười tươi lúc thở dài', only('b1.2', 'minh', posed('站姿', '大笑')), unseen('b1.m2')],
+    ['Minh buông tay, bong bóng vẫn ghi lời gọi', only('b2', 'minh', posed('站姿')), unseen('b2.m1')],
+    ['Lan buông tay lúc xin lỗi', only('b3', 'lan', t => ({ ...t, picture: t.picture === '祈祷' ? '站立' : t.picture, steps: t.steps.map(s => (s.picture ? { ...s, picture: '站立' } : s)) })), unseen('b3.m2')],
+    ['Lan to gấp rưỡi ở cut cuối', only('b3.2', 'lan', t => ({ ...t, size: t.size * 1.5 })), fault(/to |lớn|cỡ|phóng|khổng lồ|cao/i, 'b3.2')],
+    ['Lan đứng lơ lửng giữa trời', only('b2.2', 'lan', t => ({ ...t, y: 430, shadow: false })), r => [...failed(r), ...fault(/lơ lửng|bay|trên không|giữa trời|chạm đất/i, 'b2.2')(r)]],
+    ['bong bóng xin lỗi chỉ vào Minh', cuts.map(c => (c.id === 'b3.2' ? { ...c, words: c.words.map(w => ({ ...w, by: 'minh', x: 520 })) } : c)), r => [...failed(r), ...fault(/Minh/, 'b3.2')(r)]],
+    ['Lan đang đứng cạnh Minh rồi lại chạy từ xa tới', only('b2.2', 'lan', t => ({ ...t, x: 640 })), fault(/Lan/)],
+  ];
 }

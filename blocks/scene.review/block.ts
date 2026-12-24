@@ -44,7 +44,7 @@ export default defineBlock({
       { picture: who.picture },
       { text: [`Cảnh ${scene.id}: ${scene.title}`, `Có mặt: ${scene.present.map(nameOf).join(', ') || 'không có ai'}`, ...beats].join('\n\n') },
       ...frames.cuts.flatMap((c): Part[] => [
-        { text: `Cut ${c.cut}, dài ${c.seconds.toFixed(1)} giây, ${c.heard ? `nghe đọc: ${c.heard}` : 'không có lời đọc'}. Đầu, giữa, cuối:` },
+        { text: `Cut ${c.cut}, dài ${c.seconds.toFixed(1)} giây, ${c.heard ? `nghe đọc: "${c.heard}"` : 'không có lời đọc'}. Đầu, giữa, cuối:` },
         ...[...new Set([c.first, c.middle, c.last])].map(picture => ({ picture })),
       ]),
     ];

@@ -1,18 +1,21 @@
-import { CutDraft, FPS, type CastingLock, type ExampleScene, type Taken, type TimingLock } from '#contracts';
+import { CutDraft, FPS, type CastingLock, type ExampleName, type ExampleScene, type Taken, type TimingLock } from '#contracts';
 import { framesOf, planOf } from '../../blocks/scene.direct/bench.ts';
 import scenePack from '../../blocks/scene.pack/block.ts';
 import sceneRender from '../../blocks/scene.render/block.ts';
-import example from '../../examples/bookshop.json' with { type: 'json' };
+import bookshop from '../../examples/bookshop.json' with { type: 'json' };
+import schoolGate from '../../examples/school-gate.json' with { type: 'json' };
 import type { Services } from './services.ts';
 
-/** Builds the example scene. `voices` are recordings of its beats, in order; without them somebody hums. */
-export async function openExample({ runner, files }: Services, voices: (Uint8Array | undefined)[] = []): Promise<ExampleScene> {
-  const { scene, music } = example as Pick<ExampleScene, 'scene' | 'music'>;
+const examples = { bookshop, 'school-gate': schoolGate } satisfies Record<ExampleName, unknown>;
+
+/** Builds an example scene. `voices` are recordings of its beats, in order; without them somebody hums. */
+export async function openExample({ runner, files }: Services, name: ExampleName = 'bookshop', voices: (Uint8Array | undefined)[] = []): Promise<ExampleScene> {
+  const example = examples[name], { scene, music } = example as Pick<ExampleScene, 'scene' | 'music'>, read = example.beats as Omit<TimingLock['beats'][number], 'file'>[];
   const choices = await Promise.all(
     (example.cast as { need: CastingLock['choices'][number]['need']; card: string }[]).map(async ({ need, card }) => ({ need, asset: await runner.tool<Taken>('assets.cut', { card, faces: null }), why: 'chọn tay cho cảnh mẫu', passed: [] })),
   );
   const casting: CastingLock = { choices, gaps: [], nowhere: [], remarks: [] };
-  const beats = example.beats.map((b, i) => ({ ...b, file: voices[i] ? files.put(voices[i], 'mp3') : files.put(hum(b.sound / FPS), 'wav') }));
+  const beats = read.map((b, i) => ({ ...b, file: voices[i] ? files.put(voices[i], 'mp3') : files.put(hum(b.sound / FPS), 'wav') }));
   const timing: TimingLock = { scene: scene.id, fps: FPS, voice: { id: 'none.example', speed: 1, pad: 0 }, beats, frames: beats.reduce((sum, b) => sum + b.frames, 0) };
   const { pack, brief } = (await runner.run(scenePack, { scene, casting, timing })).outputs;
   // A place has one picture, named by whoever described it.

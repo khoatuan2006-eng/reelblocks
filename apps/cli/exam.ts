@@ -35,12 +35,12 @@ try {
         const { index } = (await services.runner.run(assetIndex, { file })).outputs;
         return { index, sheet: (await services.runner.run(assetSheet, { index })).outputs.sheet };
       },
-      example: () => openExample(services),
+      example: name => openExample(services, name),
     })
   ).filter(q => q.about.includes(values.only ?? ''));
 
   const tries = Number(values.tries ?? (block.kind === 'agent' && !values.ide ? 3 : 1)), started = Date.now();
-  const rounds = await Promise.all(Array.from({ length: tries }, () => services.forgetfulRunner().runEach(block, questions.map(q => q.input))));
+  const rounds = await Promise.all(Array.from({ length: tries }, () => services.forgetfulRunner().runEach(block, questions.map(q => q.input), { redo: questions.map(q => q.redo) })));
   let passed = 0;
   for (const [i, q] of questions.entries()) {
     const mistakes = rounds.map(r => r[i]!).map(r => (r.ok ? q.mistakes(r.outputs) : [r.error]));

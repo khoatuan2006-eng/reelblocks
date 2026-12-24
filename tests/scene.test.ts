@@ -28,6 +28,9 @@ test('each cut knows which words are read over it', () => {
   const cuts = [read('b1.1'), read('b1.2'), read('b2.1')], told = (marks: [number, number][]) => [...heardIn(cuts, { ...pack, timing: { ...timing, beats: [{ ...timing.beats[0]!, seconds: 1.6, marks }, timing.beats[1]!] } }).values()];
   assert.deepEqual(told([]), ['Lan cầm phong', 'thư.', '"Ai bảo anh đến đây?" cô hỏi.']);
   assert.deepEqual(told([[0, 0], [4, 1.1], [8, 1.2], [14, 1.4]]), ['Lan', 'cầm phong thư.', '"Ai bảo anh đến đây?" cô hỏi.']);
+  // A pause lies before the opening mark of a line, and the line is heard after it.
+  const [first, second] = pack.scene.beats, [read1, read2] = timing.beats, paused = { ...pack, scene: { ...pack.scene, beats: [{ ...first!, quote: 'Lan nói: "Đợi."' }, second!] }, timing: { ...timing, beats: [{ ...read1!, before: 0, seconds: 1.6, marks: [[0, 0], [4, 0.2], [10, 1.02]] as [number, number][] }, read2!] } };
+  assert.deepEqual([...heardIn(cuts, paused).values()].slice(0, 2), ['Lan nói:', '"Đợi."']);
 });
 
 test('objective problems of a cut are named, with what would do instead', () => {

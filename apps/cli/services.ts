@@ -41,21 +41,24 @@ export interface ServiceOptions {
   usd?: number;
   /** Hand agent jobs to the IDE model of this name instead of the API. */
   ide?: string;
+  /** Blocks that ask the API all the same, so that a scene is not judged by whoever staged it. */
+  api?: string[];
 }
 
-/** `--usd` and `--ide` of a command. */
-export const thinkingOptions = { usd: { type: 'string' }, ide: { type: 'string' } } as const;
-export function thinkingFrom(values: { usd?: string; ide?: string }): Pick<ServiceOptions, 'usd' | 'ide'> {
-  if (values.usd !== undefined && values.ide !== undefined) throw Error('Chọn một: --usd (model API) hoặc --ide');
+/** `--usd`, `--ide` and `--api` of a command. */
+export const thinkingOptions = { usd: { type: 'string' }, ide: { type: 'string' }, api: { type: 'string' } } as const;
+export function thinkingFrom(values: { usd?: string; ide?: string; api?: string }): Pick<ServiceOptions, 'usd' | 'ide' | 'api'> {
+  if (values.api !== undefined && (values.usd === undefined || values.ide === undefined)) throw Error('--api=<block,block> chỉ dùng khi có cả --ide và --usd: các block đó gọi model API, còn lại do IDE làm');
+  if (values.api === undefined && values.usd !== undefined && values.ide !== undefined) throw Error('Chọn một: --usd (model API) hoặc --ide. Muốn dùng cả hai thì ghi thêm --api=<block chạy bằng API>, ví dụ --api=scene.review');
   if (values.usd !== undefined && !(Number(values.usd) >= 0)) throw Error(`--usd phải là số tiền, nhận "${values.usd}"`);
-  return { usd: values.usd === undefined ? undefined : Number(values.usd), ide: values.ide };
+  return { usd: values.usd === undefined ? undefined : Number(values.usd), ide: values.ide, api: values.api?.split(',').map(id => id.trim()) };
 }
 
 /** Downloads the model that finds by meaning, unless it is there. */
 export const fetchFinder = (say: (line: string) => void): Promise<void> => fetchEmbedder(config('models.json').embedder, fromRoot('data/models'), say);
 
 /** Everything a block may need, built once per command. */
-export async function openServices({ fresh = false, usd = 0, ide }: ServiceOptions = {}): Promise<Services> {
+export async function openServices({ fresh = false, usd = 0, ide, api = [] }: ServiceOptions = {}): Promise<Services> {
   const saved = (name: string) => (fresh ? ':memory:' : fromRoot(`data/${name}`));
   const paths = config('paths.local.json'), limits = config('limits.json'), models = config('models.json');
   const library = openLibrary(paths.psdLibrary);
@@ -70,7 +73,7 @@ export async function openServices({ fresh = false, usd = 0, ide }: ServiceOptio
 
   const purse = new Purse('lượt chạy này', usd), modelFor = openModels(models, files);
   const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files));
-  const thinkerFor = (block: { id: string }): Thinker => desk ?? new ModelThinker(modelFor(block.id), purse);
+  const thinkerFor = (block: { id: string }): Thinker => (desk && !api.includes(block.id) ? desk : new ModelThinker(modelFor(block.id), purse));
   return {
     library,
     files,

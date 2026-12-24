@@ -58,3 +58,4 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 
 - `--usd=0.5`: dùng model API ghi trong `config/models.json`, dừng trước khi vượt 0,5 USD. SDK tự tìm khóa: biến `ANTHROPIC_API_KEY`, hoặc tài khoản đã đăng nhập bằng `ant auth login`.
 - `--ide=<tên model>`: lệnh chờ một IDE trên cùng máy nhận việc. Mở IDE tại `ide-workspace/`, ở đó đã khai sẵn cửa MCP. Giữ nguyên tên model giữa các lần chạy, vì đổi tên là làm lại từ đầu.
+- `--ide=<tên> --usd=0.5 --api=scene.review`: IDE làm mọi việc trừ các block ghi ở `--api`, các block đó gọi model API. Dùng để cảnh không bị chính người dựng nó chấm.

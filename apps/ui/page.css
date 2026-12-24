@@ -17,7 +17,8 @@ main { padding: 24px 28px 120px; max-width: 1240px; outline: none; }
 .figure { position: relative; height: 210px; margin: 0 auto 10px; background: light-dark(#e6e9ef, #2a3240); border-radius: 8px; overflow: hidden; } .figure img { position: absolute; }
 label { display: block; color: var(--dim); font-size: 13px; margin-top: 8px; }
 input, textarea, select { width: 100%; font: inherit; font-size: 15px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; } textarea { resize: vertical; min-height: 40px; field-sizing: content; }
-input[type=radio] { width: auto; margin-right: 6px; }
+input[type=radio], input[type=checkbox] { width: auto; margin-right: 6px; }
+.pick { display: inline-block; margin: 0 14px 0 0; }
 .see { display: grid; grid-template-columns: minmax(0, 1fr) 118px 34px; gap: 8px; margin-top: 6px; align-items: start; }
 .tag { display: inline-block; padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; font-size: 13px; } .good { color: var(--go); } .bad { color: var(--stop); } .so { color: var(--wait); }
 ul { margin: 6px 0 0; padding-left: 20px; }

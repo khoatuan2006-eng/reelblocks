@@ -8,4 +8,4 @@ export { TimingLock, Voice, FPS, spoken, phrasesOf, lettersBy, secondOf } from '
 export { ScenePlan, FrameSet, SceneState, Cut, CutDraft, CutId, MusicDraft, VIEW, EFFECTS, COLORS, type Color, type Effect, type Step, type Thing, type Words } from './scene-plan.ts';
 export { ScenePack, SceneBrief, ReviewReport, ReviewDraft } from './scene-pack.ts';
 export { SceneVideo, Video } from './video.ts';
-export type { ExamGiven, ExampleScene } from './exam.ts';
+export type { ExamGiven, ExampleName, ExampleScene } from './exam.ts';

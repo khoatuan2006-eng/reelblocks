@@ -8,13 +8,16 @@ import type { Scene } from './story-facts.ts';
 import type { TimingLock } from './timing-lock.ts';
 import type { SceneVideo } from './video.ts';
 
+/** The scenes in `examples/`. */
+export type ExampleName = 'bookshop' | 'school-gate';
+
 /** What an exam may ask for. Blocks do not know each other, so the steps before the one examined are done for it. */
 export interface ExamGiven {
   readonly files: LibraryFile[];
   /** What asset.index and asset.sheet make of a library file. */
   look(id: string): Promise<{ index: AssetIndex; sheet: AssetSheet }>;
-  /** The scene in `examples/bookshop.json`, with its cast taken from the described library. */
-  example(): Promise<ExampleScene>;
+  /** A scene of `examples/`, the bookshop unless named, with its cast taken from the described library. */
+  example(name?: ExampleName): Promise<ExampleScene>;
 }
 
 /** One finished scene, up to a staging that a person looked at and found good. */

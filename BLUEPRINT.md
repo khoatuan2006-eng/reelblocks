@@ -614,6 +614,7 @@ Vòng lặp trong một cảnh:
 | `sounds.look` | Danh sách nhạc nền, tiếng nền và tiếng động có trong máy |
 
 - Model không phải viết lại cả cục JSON, nên một trường sai không làm hỏng cả cảnh. Lỗi trả lại ngay trong vòng lặp.
+- Bàn chỉ có một, nên các thao tác gửi tới cùng lúc được làm lần lượt. Trước đó một IDE gọi nhiều `plan.put_cut` song song thì các cut ghi đè lên nhau, chỉ còn cut cuối. Lõi giữ luật này cho mọi block có bàn nháp.
 - Máy quay chĩa ra ngoài mép tranh thì được kéo về mép và báo lại.
 - `finish` vẽ `FrameSet` và tính `SceneState` từ kế hoạch. Đạo diễn không tự khai hai thứ này.
 - Nếu thứ cần chưa có trong `needs` thì để bạn quyết, vì thêm nhu cầu là đổi phần truyện đã duyệt.
@@ -747,7 +748,7 @@ Hai dòng compiler, renderer và dòng test của engine **không còn áp dụn
 
 ## 13. Đề thi
 
-Đề thi là thứ cho phép nâng cấp từng block mà không sợ hỏng. Mỗi lỗi thật gặp phải trở thành một câu mới. Các câu lấy từ EP09 cần truyện và tranh riêng nên không nằm trong repo; cảnh mẫu tự đặt ở `examples/bookshop.json` thay cho chúng.
+Đề thi là thứ cho phép nâng cấp từng block mà không sợ hỏng. Mỗi lỗi thật gặp phải trở thành một câu mới. Các câu lấy từ EP09 cần truyện và tranh riêng nên không nằm trong repo; các cảnh mẫu tự đặt ở `examples/` thay cho chúng: `bookshop` (trong nhà, đồ vật cầm tay, quầy che người) và `school-gate` (ngoài trời, gọi nhau từ xa, chạy tới).
 
 ### 13.1 Bộ đề ban đầu, lấy từ lỗi thật
 
@@ -770,8 +771,8 @@ Hai dòng compiler, renderer và dòng test của engine **không còn áp dụn
 | `scene.review` | EP09 S03, cut b11.2 và b11.3 | Phải báo không thấy Samehada |
 | `scene.review` | EP09 S04, câu "Samehada và kunai va chạm vào nhau" | Phải báo không thấy vũ khí nào trong tay hai người |
 | `scene.review` | 5–10 cut bạn đã khen | Không được báo lỗi nặng. Câu này đo báo động giả |
-| `scene.review` | Cảnh mẫu ở `examples/`, bản tốt và bảy bản cài sẵn một lỗi | Bản tốt phải đạt. Bản có lỗi phải trượt và nêu đúng lỗi |
-| `scene.direct` | Cảnh mẫu, dựng tự do và dựng tiếp bố trí cho trước | Mọi điều phải thấy có đủ thứ cần trong khung hình; giữ chỗ đứng của cảnh trước |
+| `scene.review` | Hai cảnh mẫu ở `examples/`: bản tốt và mười lăm bản cài sẵn một lỗi | Bản tốt phải đạt. Bản có lỗi phải trượt hoặc nêu đúng lỗi |
+| `scene.direct` | Hai cảnh mẫu: dựng tự do, dựng tiếp bố trí cho trước, sửa bài bị trả lại | Mọi điều phải thấy có đủ thứ cần trong khung hình; giữ chỗ đứng của cảnh trước; chỉ đổi chỗ bị góp ý |
 | `audio.timing` | Bốn câu tự đặt, hai giọng, hai tốc độ, gọi dịch vụ thật | Nhịp đọc 7–24 chữ cái mỗi giây, nghỉ đúng chỗ. Chậm hơn là đã tính nhầm khoảng lặng, nhanh hơn là đọc thiếu chữ |
 | `scene.render`, `video.render` | Cảnh mẫu | Đủ khung, đúng độ to, không có đoạn mất tiếng |
 
@@ -840,7 +841,7 @@ Mỗi mốc có điều kiện xong. **"Đã viết" nghĩa là code, test và �
 
 **Mốc 2: mắt của reviewer**
 - [ ] `scene.review` (đã viết). **Cần model API.**
-- **Xong khi:** đạt cả tám câu của đề ở cả ba lần chạy. Chưa đạt thì đổi model hoặc cách hỏi, chưa làm mốc 3.
+- **Xong khi:** đạt mọi câu của đề ở cả ba lần chạy. Chưa đạt thì đổi model hoặc cách hỏi, chưa làm mốc 3.
 
 **Mốc 3: một cảnh trọn vẹn**
 - [x] `scene.pack`, nhóm `scene` trong flow, góp ý của bạn quay lại đạo diễn, `scene.render`.
@@ -1008,7 +1009,7 @@ Cách làm việc: mục 9.1.
 - **Mượn mặt chung:** nhân vật `shared` phải chọn thêm một bộ mặt của thẻ loại `faces`. Code canh bộ đó theo tâm và bề rộng của mặt mẫu.
 - **Chặn khi:** mã không có trong kho; chọn thứ chưa mở bằng `assets.view`; loại bằng `passed` thứ chưa từng xem; vai mà đầu trống không ghép mặt được; thiếu hoặc thừa bộ mặt mượn; không chọn gì mà kèm ít hơn 2 thẻ gần nhất.
 - **Máy và ngân sách:** `network`, `psd`. 12 lần gọi, 0,30 USD, 5 phút. Trích một nhân vật khoảng 100 lớp mất 3–8 giây **[đo]**.
-- **Đề thi:** 7 câu, chạy trên kho thẻ thật. Agent viết block đã tự làm qua đường IDE và đạt 7/7, nhưng người viết đề tự làm bài thì chỉ chứng minh đường ống chạy đúng. **Chưa chạy với model API.**
+- **Đề thi:** 12 câu, chạy trên kho thẻ thật. Bốn câu có đáp án là không có: Samehada, tờ thư đã mở (kho chỉ có phong bì còn niêm), cây đèn dầu, ông lão. Agent viết block đã tự làm qua đường IDE và đạt 12/12, nhưng người viết đề tự làm bài thì chỉ chứng minh đường ống chạy đúng. **Chưa chạy với model API.**
 - **Chưa làm:** vai đã chốt ở tập trước thì lấy lại, không gọi model. Làm cùng kho `series` khi có tập thứ hai.
 
 ### 19.7 `casting.join` · code · mốc 1 · đã viết
@@ -1055,11 +1056,12 @@ Cách làm việc: mục 9.2.
 - **Agent nộp:** các cut đang nằm trên bàn. **`finish` tạo:** `ScenePlan`, `FrameSet` và `SceneState`.
 - **Một cut** gồm nơi chốn, máy quay, các vật xếp từ sau ra trước, chữ, hiệu ứng và tiếng động. Độ dài cut ghi bằng tỉ phần của beat, code chia ra số khung nên tổng luôn khớp lời đọc.
 - **Vật đứng sau đồ đạc của bối cảnh:** tranh nền là một ảnh phẳng, nên `covers` khoanh phần nền phải vẽ đè lên vật, ví dụ quầy hàng trước người bán.
+- **Nghe gì ở cut nào:** mỗi cut được báo đúng những từ đang đọc, theo mốc của giọng, để hình không đi trước hay sau lời.
 - **Số đo gửi kèm, không chặn:** so với cut trước ở cùng nơi, vật nào biến mất, đổi chỗ hay đổi cỡ; so với bố trí cuối của cảnh trước.
 - **Chặn khi:** dùng tài nguyên, dáng, mặt, tiếng ngoài danh sách; vật gắn vào nhau thành vòng; bong bóng ghi lời không có trong truyện; chữ bị mép khung cắt; còn beat chưa có cut.
 - **Trả lại:** `asset`, khi tài nguyên đã chọn không dùng được.
 - **Máy và ngân sách:** `network`, `render`. 40 lần gọi, 1,20 USD, 20 phút.
-- **Đề thi:** 2 câu. Đạt đề mới là đủ điều kiện, chưa phải là hay: đổi model hay lời dặn thì phải xem khung hình.
+- **Đề thi:** 4 câu: cảnh tiệm sách dựng tự do và dựng tiếp bố trí cho trước, cảnh cổng trường có người được gọi rồi chạy tới, và một bài bị trả lại. Ở câu cuối, đạo diễn phải sửa đúng beat bị góp ý và để yên mọi cut khác. Agent viết đề đã tự làm qua đường IDE, đạt 4/4. **Chưa chạy với model API.** Đạt đề mới là đủ điều kiện, chưa phải là hay: đổi model hay lời dặn thì phải xem khung hình.
 
 ### 19.11 `scene.review` · agent · mốc 2 · đã viết, chưa chạy với model thật
 
@@ -1071,8 +1073,8 @@ Cách làm việc: mục 9.3.
 - **Ảnh gửi đi:** cả ba khung của mọi cut. Cảnh mẫu 8 cut là 25 ảnh, khoảng 30.000 token.
 - **Chặn khi:** bỏ sót hoặc trả lời hai lần một điều phải thấy; trỏ tới cut không có thật; trả lời "thấy" mà không nói thấy ở cut nào.
 - **Máy và ngân sách:** `network`. 3 lần gọi, 0,50 USD, 5 phút.
-- **Chạy riêng với đạo diễn:** phiên gọi model khác, không chung lịch sử. Khi đạo diễn là IDE thì reviewer nên chạy bằng API. **Lệnh `film` chưa cho chọn riêng,** nên với `--ide` thì một model làm cả hai vai.
-- **Đề thi:** 8 câu. Câu "Minh biến mất" lấy từ chính cảnh mẫu: bản dựng được coi là tốt đã có lỗi đó, và lần soát thật đầu tiên bắt được.
+- **Chạy riêng với đạo diễn:** phiên gọi model khác, không chung lịch sử. Khi đạo diễn là IDE thì reviewer nên chạy bằng API. Ghi `--ide=<tên> --usd=0.5 --api=scene.review` thì đúng block đó gọi API, phần còn lại do IDE làm. Chỉ ghi `--ide` thì một model làm cả hai vai.
+- **Đề thi:** 17 câu trên hai cảnh mẫu: hai bản tốt không được báo động giả, mười lăm bản cài sẵn một lỗi. Gồm mặt trái cảm xúc của câu, tay buông mà bong bóng vẫn ghi lời gọi, người to gấp rưỡi, người lơ lửng, bong bóng chỉ sai người, người không bao giờ xuất hiện. Agent viết đề đã tự làm qua đường IDE, đạt 17/17. **Chưa chạy với model API.** Câu "Minh biến mất" lấy từ chính cảnh mẫu: bản dựng được coi là tốt đã có lỗi đó, và lần soát thật đầu tiên bắt được.
 
 ### 19.12 `scene.render` · code · mốc 4 · đã viết
 

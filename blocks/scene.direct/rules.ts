@@ -31,7 +31,7 @@ export function heardIn(cuts: CutDraft[], pack: ScenePack): Map<string, string> 
   const film = timed(cuts, pack);
   return new Map(pack.timing.beats.flatMap(read => {
     const mine = film.filter(c => c.beat === read.beat), quote = pack.scene.beats.find(b => b.id === read.beat)!.quote;
-    const words = [...spoken(quote).matchAll(/\S+/g)].map(({ 0: word, index }) => ({ word, at: read.before + secondOf(read, quote, index) * FPS }));
+    const words = [...spoken(quote).matchAll(/\S+/g)].map(({ 0: word, index }) => ({ word, at: read.before + secondOf(read, quote, index + Math.max(0, word.search(/[\p{L}\p{N}]/u))) * FPS }));
     let end = 0;
     return mine.map(({ id, frames }): [string, string] => {
       const start = end;
