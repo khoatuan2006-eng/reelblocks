@@ -816,6 +816,10 @@ Mỗi mốc có điều kiện xong. **"Đã viết" nghĩa là code, test và �
 - [ ] `scene.direct` (đã viết). **Cần model API.**
 - [x] `audio.timing` và công cụ `voice.speak` với giọng Edge.
 - **Xong khi:** một cảnh đi từ chữ tới lúc bạn duyệt mà không ai sửa file bằng tay, và bạn chọn nó hơn bản cũ của cùng cảnh.
+- **Lần chạy trọn đầu tiên, ngày 2026-12-24:** một truyện hai cảnh tự đặt đi từ file chữ tới video 23,8 giây bằng tranh thật, qua đủ bốn lần duyệt của người dùng, không ai sửa file bằng tay. Năm block agent do model trong IDE làm, chính là agent đã viết các block, nên đây chưa phải kết quả của model API. Các chỗ hở tìm được:
+  - **Kho chưa có thẻ trông giống kho không có.** `asset.cast` trả lời "kho không có đồng hồ hợp" trong khi kho có một chiếc, chỉ là file đó chưa có thẻ. Khi trả lời là không có, trang duyệt cần nói rõ mới tìm trong bao nhiêu file có thẻ, và gợi ý các file chưa có thẻ mà tên khớp.
+  - **`story.facts` bỏ sót người được gọi tên.** Một vai gọi "Lan ơi, ở đây!" nhưng Lan không nằm trong `uses` của cảnh, nên `scene.pack` không đưa Lan tới đạo diễn và cảnh kết hụt. Lời dặn cần nói: ai có mặt trong cảnh thì phải nằm trong `uses` của cảnh đó. Đề thi cần một câu cho lỗi này.
+  - **Đồ vật chỉ có một trạng thái.** Truyện nói mở thư ra đọc, hình duy nhất là phong bì còn niêm kín. `AssetNeed` chưa có chỗ ghi rằng một đồ vật cần hai trạng thái.
 
 **Mốc 4: một tập**
 - [x] `video.render`, `SceneState` nối giữa các cảnh.
