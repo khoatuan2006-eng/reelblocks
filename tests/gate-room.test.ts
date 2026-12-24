@@ -56,6 +56,19 @@ test('a decision comes only from the page itself, once the work has stopped, and
   assert.equal(said.length, 1);
 });
 
+test('knows when the user closed the page, and not before', async () => {
+  let left = false;
+  const leaving = room.left(300).then(() => (left = true));
+  for (let i = 0; i < 8; i++) {
+    await new Promise(r => setTimeout(r, 60));
+    await ask('/state', { headers: { cookie } });
+  }
+  assert.equal(left, false, 'trang còn mở thì vẫn hỏi đều');
+  const alive = setInterval(() => ask('/state'), 60);
+  await leaving;
+  clearInterval(alive);
+});
+
 test('shows what a gate was given, and plays a film from any place', async () => {
   const film = files.put(Buffer.from('0123456789'), 'mp4');
   room.show([waiting, { at: 'video', state: 'done', outputs: { video: { file: film } } }], false);

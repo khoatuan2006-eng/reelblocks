@@ -16,8 +16,12 @@ function h(tag, given = {}, ...inside) {
 }
 const $ = id => document.getElementById(id);
 const file = name => `/file/${name}`;
+const GONE = 'Lệnh đã dừng. Muốn làm tiếp thì chạy lại lệnh, trang mới sẽ tự mở.';
 async function ask(path, body) {
-  const answer = await fetch(path, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), data = await answer.json();
+  const answer = await fetch(path, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {
+    throw Error(GONE);
+  });
+  const data = await answer.json();
   if (!answer.ok) throw Error(data.error);
   return data;
 }
@@ -30,6 +34,7 @@ const nameOf = at => at.split('/').map(p => NAMES[p] ?? p).join(' · ');
 let open = null, seen = '';
 
 async function look() {
+  let gone = false;
   try {
     const { steps, running } = await ask('/state'), now = JSON.stringify([steps, running]);
     const waiting = steps.filter(s => s.state === 'waiting');
@@ -48,8 +53,11 @@ async function look() {
       }
     }
   } catch (error) {
-    $('now').textContent = error instanceof TypeError ? 'Lệnh đã dừng. Có thể đóng trang này.' : error.message;
+    $('now').textContent = error.message;
+    gone = error.message === GONE;
   }
+  // Nobody hears a click any more. What was typed stays, in case the command comes back.
+  for (const button of document.querySelectorAll('button.big:not([value=no])')) button.disabled = gone;
   setTimeout(look, 1500);
 }
 

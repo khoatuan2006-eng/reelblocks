@@ -22,12 +22,14 @@ export interface GateRoom {
   show(steps: Step[], running: boolean): void;
   /** Resolves when the user decided something, or asks to try again. */
   decided(): Promise<void>;
+  /** Resolves when the user closed the page, that is when it has asked for nothing for `quiet` ms. */
+  left(quiet?: number): Promise<void>;
   close(): void;
 }
 
 export async function openGateRoom(runner: Pick<Runner, 'decide'>, files: Files, port = GATE_PORT): Promise<GateRoom> {
   const secret = randomBytes(24).toString('base64url');
-  let state: { steps: Step[]; running: boolean } = { steps: [], running: true }, wake = () => {};
+  let state: { steps: Step[]; running: boolean } = { steps: [], running: true }, wake = () => {}, asked = 0;
   const isUser = (request: IncomingMessage) => same(/(?:^|; )reelblocks=([^;]+)/.exec(request.headers.cookie ?? '')?.[1] ?? '', secret);
   const send = (response: ServerResponse, status: number, data: unknown) => response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(JSON.stringify(data));
 
@@ -40,6 +42,7 @@ export async function openGateRoom(runner: Pick<Runner, 'decide'>, files: Files,
       return response.writeHead(302, { 'set-cookie': `reelblocks=${secret}; HttpOnly; SameSite=Strict; Path=/`, location: '/' }).end();
     }
     if (!isUser(request)) return send(response, 403, { error: 'Trang này chỉ mở từ cửa sổ mà lệnh tự bật lên.' });
+    asked = Date.now();
     try {
       if (request.method === 'GET') {
         if (path === '/state') return send(response, 200, { running: state.running, steps: state.steps.map(({ at, state, error, gate, outputs }) => ({ at, state, error, gate: gate?.key, video: (outputs?.video as { file?: string } | undefined)?.file })) });
@@ -71,6 +74,12 @@ export async function openGateRoom(runner: Pick<Runner, 'decide'>, files: Files,
     door: `http://127.0.0.1:${(server.address() as { port: number }).port}/enter?key=${secret}`,
     show: (steps, running) => void (state = { steps, running }),
     decided: () => new Promise(ready => (wake = ready)),
+    left(quiet = 10_000) {
+      asked = Date.now();
+      return new Promise(ready => {
+        const watch = setInterval(() => Date.now() - asked >= quiet && (clearInterval(watch), ready()), quiet / 10).unref();
+      });
+    },
     close: () => (server.closeAllConnections(), void server.close()),
   };
 }

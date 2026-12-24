@@ -1020,7 +1020,7 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Chặn khi:** lệnh duyệt không đến từ phiên UI.
 - **Máy:** `human`. Không tốn tiền.
 - **Mỗi loại dữ liệu có một khung xem riêng:** truyện, casting, cảnh. Loại chưa có khung thì hiện JSON.
-- **Trang duyệt ở `apps/ui/`,** do lệnh `npm run film` tự mở. Việc đã duyệt vẫn bấm vào lại được để đổi ý. Còn chỗ thiếu chưa trả lời mà bấm duyệt thì trang hỏi lại.
+- **Trang duyệt ở `apps/ui/`,** do lệnh `npm run film` tự mở. Việc đã duyệt vẫn bấm vào lại được để đổi ý. Phim xong thì trang vẫn mở để xem video và đổi ý, đóng trang thì khoảng 10 giây sau lệnh tự dừng. Còn chỗ thiếu chưa trả lời mà bấm duyệt thì trang hỏi lại.
 
 ### 19.6 `asset.cast` · agent · mốc 1 · đã viết, chưa chạy với model thật
 

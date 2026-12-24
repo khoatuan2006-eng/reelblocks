@@ -23,6 +23,7 @@ input[type=radio], input[type=checkbox] { width: auto; margin-right: 6px; }
 .tag { display: inline-block; padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; font-size: 13px; } .good { color: var(--go); } .bad { color: var(--stop); } .so { color: var(--wait); }
 ul { margin: 6px 0 0; padding-left: 20px; }
 button.big { font: inherit; font-weight: 600; padding: 9px 18px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; } button.go { background: light-dark(#17784a, #1f8f5a); border-color: transparent; color: #fff; }
+button:disabled { opacity: .45; cursor: default; }
 button.small { font: inherit; padding: 5px 0; border-radius: 6px; border: 1px solid var(--line); background: none; color: var(--dim); cursor: pointer; }
 .bar { position: fixed; left: 270px; right: 0; bottom: 0; padding: 12px 28px; background: var(--card); border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .bar p { margin: 0; color: var(--stop); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

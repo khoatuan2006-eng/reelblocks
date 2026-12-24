@@ -39,7 +39,10 @@ try {
     if (done) {
       const last = Object.values(steps.at(-1)!.outputs!)[0] as { file?: string };
       console.log(`Xong${purse.spent ? `, ${purse.spent.toFixed(4)} USD` : ''}.${last.file ? ` Video: ${files.pathOf(last.file)}` : ''}`);
-      break;
+      // The page still shows the film, and the user may still change their mind there.
+      console.log('Đóng trang duyệt thì lệnh tự dừng.');
+      if (await Promise.race([room.decided().then(() => false), room.left().then(() => true)])) break;
+      continue;
     }
     console.log(`Chờ bạn trên trang duyệt: ${steps.filter(s => s.state === 'waiting').map(s => s.at).join(', ') || 'có việc hỏng'}`);
     await room.decided();
