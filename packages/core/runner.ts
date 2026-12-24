@@ -161,15 +161,15 @@ export class Runner {
   async runEach<I extends Ports, O extends Ports>(
     block: Block<I, O>,
     items: Values<I>[],
-    options: { parallel?: number; onDone?: (done: number, total: number) => void } = {},
+    options: { parallel?: number; redo?: readonly (Redo | undefined)[]; onDone?: (done: number, total: number) => void } = {},
   ): Promise<EachResult<O>[]> {
     const lanes = new Limiter(options.parallel ?? 8);
     let done = 0;
     return Promise.all(
-      items.map(item =>
+      items.map((item, i) =>
         lanes.run(async (): Promise<EachResult<O>> => {
           try {
-            return { ok: true, ...(await this.run(block, item)) };
+            return { ok: true, ...(await this.run(block, item, options.redo?.[i])) };
           } catch (error) {
             return { ok: false, error: messageOf(error), thrown: error };
           } finally {

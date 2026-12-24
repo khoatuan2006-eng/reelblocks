@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { contract, defineBlock, ModelThinker, OutOfBudget, Purse, Runner, SentBack, Store, SUBMIT, type Answer, type Ask, type Model, type Tool } from '#core';
+import { contract, defineBlock, ModelThinker, OutOfBudget, Purse, Runner, SentBack, Store, SUBMIT, type Answer, type Ask, type Model, type Thinker, type Tool } from '#core';
 
 const Word = contract('Word', 1, z.object({ text: z.string().min(1) }));
 const Rhyme = contract('Rhyme', 1, z.object({ word: z.string(), with: z.string(), looked: z.number() }));
@@ -169,6 +169,30 @@ test('work on a bench is built up in the order asked for, and sent-back work goe
   const again = await setup(second.model).runner.run(row, input, { notes: [{ by: 'user', about: null, text: 'thêm một từ' }], draft });
   assert.deepEqual(again.outputs.line.words, ['mây', 'cây', 'bay', 'may']);
   assert.match(JSON.stringify(second.asked[0]!.turns), /thêm một từ.*nằm sẵn trên bàn/);
+});
+
+test('things asked of a bench at the same time are done one after the other', async () => {
+  const last = z.object({ words: z.array(z.string()) });
+  /** Reads what lies there, waits, and writes it back with one word more: two of these at once would lose a word. */
+  const slow = defineBlock({
+    id: 'word.slow', version: 1, kind: 'agent', executors: ['ide'], input: { word: Word }, output: { line: Line }, tools: [], budget: { calls: 3, usd: 0.1, minutes: 1 }, role: 'Xếp từ.', draft: last,
+    brief: () => [],
+    bench() {
+      let words: string[] = [];
+      const put: Tool = { name: 'row.put', version: 1, offer: { about: 'Thêm một từ', input: z.object({ word: z.string() }) }, async call({ word }: { word: string }) {
+        const next = [...words, word];
+        await new Promise(done => setTimeout(done, 5));
+        words = next;
+        return [{ text: words.join(' ') }];
+      } };
+      return { tools: [put], draft: () => ({ words }) };
+    },
+    check: () => [],
+    finish: (_, draft) => ({ line: draft }),
+  });
+  const together: Thinker = { id: 'ide:tay', executor: 'ide', think: async job => void (await Promise.all([...['mây', 'cây', 'bay'].map(word => job.use('row.put', { word })), job.use(SUBMIT, {})])) };
+  const { outputs } = await new Runner({ store: new Store(':memory:'), tools: [], limits: {}, thinkerFor: () => together }).run(slow, input);
+  assert.deepEqual(outputs.line.words, ['mây', 'cây', 'bay']);
 });
 
 test('when calls, money or time run out, what lies on the bench is handed in, if it is good enough', async () => {

@@ -49,6 +49,7 @@ export class AgentJob<I extends Ports = Ports, O extends Ports = Ports, D = any>
   readonly #desk: Desk;
   readonly #calls: { tool: string; input: unknown }[] = [];
   readonly #bench?: Bench<D>;
+  #last: Promise<unknown> = Promise.resolve();
 
   constructor(block: AgentBlock<I, O, D>, input: Values<I>, context: BlockContext, tools: Tool[], redo?: Redo) {
     this.block = block;
@@ -70,14 +71,22 @@ export class AgentJob<I extends Ports = Ports, O extends Ports = Ports, D = any>
   }
 
   /** Everything a thinker does goes through here. A bad call is answered, never thrown: the thinker can correct it. */
-  async use(name: string, input: unknown): Promise<Reply> {
+  use(name: string, input: unknown): Promise<Reply> {
+    const own = this.#bench?.tools.find(t => t.name === name);
+    if (!own && name !== SUBMIT) return this.#use(name, input);
+    // An IDE may ask for several things at once. There is one bench, so what is done to it is done in turn.
+    const mine = this.#last.then(() => this.#use(name, input, own));
+    this.#last = mine.catch(() => {});
+    return mine;
+  }
+
+  async #use(name: string, input: unknown, own?: Tool): Promise<Reply> {
     if (this.done) return refuse('Bài đã được nhận.');
     const offer = this.offers.find(o => o.name === name);
     if (!offer) return refuse(`Không có công cụ "${name}". Có: ${this.offers.map(o => o.name).join(', ')}.`);
     const given = offer.input.safeParse(input);
     if (!given.success) return refuse(`Sai định dạng: ${problemsOf(given.error)}`);
     if (name === SUBMIT) return this.#submit(this.#bench ? this.#bench.draft() : given.data);
-    const own = this.#bench?.tools.find(t => t.name === name);
     try {
       const parts = own ? ((await own.call(given.data)) as Part[]) : await this.#desk.tool<Part[]>(name, given.data);
       this.#calls.push({ tool: name, input: given.data });

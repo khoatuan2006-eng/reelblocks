@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { Feedback } from './agent.ts';
+import type { Feedback, Redo } from './agent.ts';
 import type { Ports, Values } from './contract.ts';
 
 /** What a running block may touch: only the tools it declared. */
@@ -87,6 +87,8 @@ export function defineBlock(block: Block): Block {
 export interface Question<I extends Ports, O extends Ports> {
   about: string;
   input: Values<I>;
+  /** For an agent: the question is to mend this earlier draft. */
+  redo?: Redo;
   mistakes(output: Values<O>): string[];
 }
 
