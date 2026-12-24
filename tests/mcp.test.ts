@@ -54,6 +54,17 @@ test('an IDE takes a job, sees its pictures, uses its tools, is told its mistake
   assert.equal((await running).outputs.word.text, 'đúng');
 });
 
+test('a job laid down for one who is told its id is handed to nobody else', async () => {
+  const running = new Runner({ store: new Store(':memory:'), tools: [big], limits: {}, thinkerFor: () => ({ id: 'ide/thử', executor: 'ide', think: job => work.put(job).done }) }).run(block, { word: { text: 'riêng' } });
+  await new Promise(r => setImmediate(r));
+  const [{ id }] = JSON.parse((await use('work_status')).content[0].text);
+  assert.match((await use('work_next')).content[0].text, /Chưa có việc mới/);
+  assert.equal((await use('work_next', { id })).content[1].text, 'chữ là riêng');
+  assert.ok((await use('work_next', { id: 'viec-99' })).isError);
+  assert.ok(!(await use('work_submit', { id, input: { text: 'đúng' } })).isError);
+  assert.equal((await running).outputs.word.text, 'đúng');
+});
+
 test('there is no other way in', async () => {
   assert.ok((await use('approve', { key: 'x' })).isError);
   assert.equal((await ask('resources/list')).error.code, -32601);

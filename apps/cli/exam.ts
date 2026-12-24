@@ -1,4 +1,4 @@
-// npm run exam -- <block> [--usd=0.5 | --ide=<model name>] [--tries=3] [--only=<text>]
+// npm run exam -- <block> [--usd=0.5 | --ide=<model name> | --agy=<model name>] [--tries=3] [--only=<text>]
 // Runs a block on its exam with nothing reused and prints every mistake. A block with a thinker is asked each question
 // several times, because its answers differ (BLUEPRINT 13.2).
 import { existsSync, globSync } from 'node:fs';
@@ -19,12 +19,13 @@ const known = globSync('*/exam/exam.ts', { cwd: fileURLToPath(blocks) }).map(p =
 const id = positionals[0] ?? '';
 if (!known.includes(id)) throw Error(`Cách dùng: npm run exam -- <block>. Block có đề thi: ${known.join(', ')}`);
 
+const thinking = thinkingFrom(values);
 const block: Block<Ports, Ports> = (await import(new URL(`${id}/block.ts`, blocks).href)).default;
 const exam: (given: ExamGiven) => Question<Ports, Ports>[] | Promise<Question<Ports, Ports>[]> = (await import(new URL(`${id}/exam/exam.ts`, blocks).href)).default;
-if (block.kind === 'agent' && values.usd === undefined && values.ide === undefined) throw Error(`${id} cần model: thêm --usd=<trần chi phí> hoặc --ide=<tên model trong IDE>`);
+if (block.kind === 'agent' && thinking.usd === undefined && thinking.ide === undefined) throw Error(`${id} cần model: thêm --usd=<trần chi phí>, --ide=<tên model trong IDE> hoặc --agy=<model của Antigravity>`);
 
 // Code that reads the library or asks a voice service is examined with empty caches. No block ever gets to reuse its own answers.
-const services = await openServices({ fresh: block.tools.some(t => t.startsWith('psd.') || t === 'voice.speak'), ...thinkingFrom(values) });
+const services = await openServices({ fresh: block.tools.some(t => t.startsWith('psd.') || t === 'voice.speak'), ...thinking });
 try {
   const { files } = services.library;
   const questions = (
@@ -41,7 +42,7 @@ try {
     })
   ).filter(q => q.about.includes(values.only ?? ''));
 
-  const tries = Number(values.tries ?? (block.kind === 'agent' && !values.ide ? 3 : 1)), started = Date.now();
+  const tries = Number(values.tries ?? (block.kind === 'agent' && !thinking.ide ? 3 : 1)), started = Date.now();
   const rounds = await Promise.all(Array.from({ length: tries }, () => services.forgetfulRunner().runEach(block, questions.map(q => q.input), { redo: questions.map(q => q.redo) })));
   let passed = 0;
   for (const [i, q] of questions.entries()) {

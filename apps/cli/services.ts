@@ -8,6 +8,7 @@ import { edge, voiceTool } from '#audio';
 import { castSheetTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
 import { AssetShelf, assetsSearchTool, libraryFileTool, LibraryNames, librarySearchTool, Meanings } from '#knowledge';
 import { fetchEmbedder, LocalEmbedder, openModels, type ModelsConfig } from '#models';
+import { CalledIde, openAntigravity } from './antigravity.ts';
 import { serveWork } from './work-server.ts';
 
 const fromRoot = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
@@ -41,16 +42,20 @@ export interface ServiceOptions {
   usd?: number;
   /** Hand agent jobs to the IDE model of this name instead of the API. */
   ide?: string;
+  /** Call Antigravity for those jobs, with that model, instead of waiting for the user to open an IDE. */
+  called?: boolean;
   /** With both an IDE and money: the blocks that ask the API. Left out, config/models.json tells which ones are for the IDE. */
   api?: string[];
 }
 
-/** `--usd`, `--ide` and `--api` of a command. */
-export const thinkingOptions = { usd: { type: 'string' }, ide: { type: 'string' }, api: { type: 'string' } } as const;
-export function thinkingFrom(values: { usd?: string; ide?: string; api?: string }): Pick<ServiceOptions, 'usd' | 'ide' | 'api'> {
-  if (values.api !== undefined && (values.usd === undefined || values.ide === undefined)) throw Error('--api=<block,block> chỉ dùng khi có cả --ide và --usd: các block đó gọi model API, còn lại do IDE làm');
+/** `--usd`, `--ide`, `--agy` and `--api` of a command. */
+export const thinkingOptions = { usd: { type: 'string' }, ide: { type: 'string' }, agy: { type: 'string' }, api: { type: 'string' } } as const;
+export function thinkingFrom(values: { usd?: string; ide?: string; agy?: string; api?: string }): Pick<ServiceOptions, 'usd' | 'ide' | 'called' | 'api'> {
+  if (values.ide !== undefined && values.agy !== undefined) throw Error('Chọn một: --ide=<model> chờ bạn mở IDE, --agy=<model> tự gọi Antigravity');
+  const ide = values.ide ?? values.agy;
+  if (values.api !== undefined && (values.usd === undefined || ide === undefined)) throw Error('--api=<block,block> chỉ dùng khi có cả --usd và --ide hay --agy: các block đó gọi model API, còn lại do IDE làm');
   if (values.usd !== undefined && !(Number(values.usd) >= 0)) throw Error(`--usd phải là số tiền, nhận "${values.usd}"`);
-  return { usd: values.usd === undefined ? undefined : Number(values.usd), ide: values.ide, api: values.api?.split(',').map(id => id.trim()) };
+  return { usd: values.usd === undefined ? undefined : Number(values.usd), ide, called: values.agy !== undefined, api: values.api?.split(',').map(id => id.trim()) };
 }
 
 /** Whether a block is work for the IDE. `forIde` is the list in config/models.json. */
@@ -64,8 +69,10 @@ export const fetchFinder = (say: (line: string) => void): Promise<void> => fetch
 export async function openServices({ fresh = false, ...thinking }: ServiceOptions = {}): Promise<Services> {
   const saved = (name: string) => (fresh ? ':memory:' : fromRoot(`data/${name}`));
   const paths = config('paths.local.json'), limits = config('limits.json'), models: ModelsConfig = config('models.json');
-  const { usd = 0, ide, api } = thinking, unknown = [...models.ide, ...(api ?? [])].filter(id => !models.blocks[id]);
+  const { usd = 0, ide, called, api } = thinking, unknown = [...models.ide, ...(api ?? [])].filter(id => !models.blocks[id]);
   if (unknown.length) throw Error(`Không có block agent nào tên ${unknown.join(', ')}. Có: ${Object.keys(models.blocks).join(', ')}`);
+  // First of all, because it may say no.
+  const call = ide !== undefined && called ? await openAntigravity(ide, fromRoot('ide-workspace')) : undefined;
   const library = openLibrary(paths.psdLibrary);
   const store = new Store(saved('reelblocks.sqlite'));
   const folder = fresh ? mkdtempSync(join(tmpdir(), 'reelblocks-')) : fromRoot('data/files'), files = new Files(folder);
@@ -78,7 +85,8 @@ export async function openServices({ fresh = false, ...thinking }: ServiceOption
 
   const purse = new Purse('lượt chạy này', usd), modelFor = openModels(models, files);
   const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files));
-  const thinkerFor = (block: { id: string }): Thinker => (desk && isForIde(block.id, thinking, models.ide) ? desk : new ModelThinker(modelFor(block.id), purse));
+  const agy = desk && call && new CalledIde(desk, call), forIde = agy ?? desk;
+  const thinkerFor = (block: { id: string }): Thinker => (forIde && isForIde(block.id, thinking, models.ide) ? forIde : new ModelThinker(modelFor(block.id), purse));
   return {
     library,
     files,
@@ -89,6 +97,7 @@ export async function openServices({ fresh = false, ...thinking }: ServiceOption
     runner: new Runner({ store, tools, limits, thinkerFor }),
     forgetfulRunner: () => new Runner({ store: new Store(':memory:'), tools, limits, thinkerFor }),
     close() {
+      agy?.close();
       server?.close();
       workers.close();
       psdRead.close();

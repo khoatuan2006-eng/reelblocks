@@ -13,7 +13,7 @@ const DESK = `http://127.0.0.1:${process.env.REELBLOCKS_WORK_PORT ?? 4310}`, WAI
 const RULES = readFileSync(new URL('../../ide-workspace/AGENTS.md', import.meta.url), 'utf8');
 const id = { type: 'string', description: 'Mã việc, do work_next trả về' };
 const tools = [
-  { name: 'work_next', description: 'Nhận một việc đang chờ: vai trò, đề bài kèm ảnh, và những công cụ được dùng cho việc đó. Chưa có việc thì đợi một lúc rồi trả lời là chưa có.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'work_next', description: 'Nhận một việc đang chờ: vai trò, đề bài kèm ảnh, và những công cụ được dùng cho việc đó. Chưa có việc thì đợi một lúc rồi trả lời là chưa có.', inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Chỉ ghi khi người gọi nêu sẵn mã việc' } } } },
   { name: 'work_tool', description: 'Gọi một công cụ của việc đang làm. Ảnh trả về là để nhìn: hãy xem rồi mới sửa tiếp hoặc nộp.', inputSchema: { type: 'object', properties: { id, tool: { type: 'string' }, input: { type: 'object' } }, required: ['id', 'tool', 'input'] } },
   { name: 'work_submit', description: 'Nộp bài. Bài sai thì nhận lại danh sách lỗi để sửa rồi nộp lại.', inputSchema: { type: 'object', properties: { id, input: { type: 'object' } }, required: ['id', 'input'] } },
   { name: 'work_status', description: 'Những việc đang mở và số lần mỗi việc bị từ chối.', inputSchema: { type: 'object', properties: {} } },
@@ -33,7 +33,7 @@ const show = (parts: Shown[]): Content[] =>
 async function call(name: string, given: any): Promise<{ content: Content[]; isError?: boolean }> {
   if (name === 'work_next') {
     for (const until = Date.now() + WAIT; ; await new Promise(r => setTimeout(r, 500))) {
-      const work = await desk('/next');
+      const work = await desk('/next', { id: given.id });
       if (work) return { content: [{ type: 'text', text: `Việc ${work.id} (${work.block})\n\n${work.role}\n\nCông cụ của việc này, gọi bằng work_tool, riêng submit thì gọi work_submit:\n${JSON.stringify(work.tools)}` }, ...show(work.parts)] };
       if (Date.now() >= until) return { content: [{ type: 'text', text: 'Chưa có việc mới. Có thể lệnh đang tính, hoặc đang chờ người dùng duyệt.' }] };
     }

@@ -6,7 +6,7 @@ export const WORK_PORT = 4310;
 /**
  * Lets an IDE reach the work desk of the command that is running. Only this machine can connect, and there is no
  * way to approve anything here (BLUEPRINT 6).
- *   POST /next                          the next job, or null
+ *   POST /next    {id?}                 the next job, or null; with an id, that job
  *   POST /tool    {id, tool, input}     use a tool of that job; `submit` hands it in
  *   POST /giveup  {id, why}
  *   POST /status
@@ -15,8 +15,8 @@ export function serveWork(desk: WorkDesk, files: Files, port = WORK_PORT): Promi
   // A picture comes with its place on disk: an IDE opens it there.
   const show = (parts: Part[]) => parts.map(p => ('picture' in p ? { ...p, path: files.pathOf(p.picture) } : p));
   const routes: Record<string, (body: any) => unknown> = {
-    '/next': () => {
-      const work = desk.next();
+    '/next': ({ id }) => {
+      const work = id === undefined ? desk.next() : desk.read(String(id));
       return work ? { ...work, parts: show(work.parts) } : null;
     },
     '/tool': async ({ id, tool, input }) => {

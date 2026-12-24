@@ -1,5 +1,5 @@
-// npm run film -- <truyện.txt> --voice=<giọng> [--speed=1] [--usd=5 | --ide=<model name>]
-// npm run film -- --example [--usd=2 | --ide=<model name>]
+// npm run film -- <truyện.txt> --voice=<giọng> [--speed=1] [--usd=5 | --ide=<model name> | --agy=<model name>]
+// npm run film -- --example [--usd=2 | --ide=<model name> | --agy=<model name>]
 // Runs a story through the film flow as far as it can, and waits at every gate for the user (BLUEPRINT 8.4).
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -17,17 +17,17 @@ const PAD = 10;
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { ...thinkingOptions, example: { type: 'boolean' }, voice: { type: 'string' }, speed: { type: 'string' } } });
 const [path] = positionals;
-if (!values.example === !path || (path && !values.voice)) throw Error('Cách dùng: npm run film -- <truyện.txt> --voice=<giọng>, hoặc npm run film -- --example. Thêm --usd=<trần chi phí> hoặc --ide=<tên model trong IDE>');
+if (!values.example === !path || (path && !values.voice)) throw Error('Cách dùng: npm run film -- <truyện.txt> --voice=<giọng>, hoặc npm run film -- --example. Thêm --usd=<trần chi phí>, --ide=<tên model trong IDE> hoặc --agy=<model của Antigravity>');
 
 const flow = new Flow(JSON.parse(readFileSync(new URL(`../../flows/${values.example ? 'scene' : 'film'}.flow.json`, import.meta.url), 'utf8')), shelf);
-const services = await openServices(thinkingFrom(values)), { runner, files, purse } = services;
+const thinking = thinkingFrom(values), services = await openServices(thinking), { runner, files, purse } = services;
 const room = await openGateRoom(runner, files);
 try {
   const given = values.example ? await exampleOf() : { source: readStory(path!), voice: await heard(values.voice!, Number(values.speed ?? 1)) };
   // The browser gets the way in directly. Printing it would show it to whoever reads this window, an IDE too.
   showUser(room.door);
   console.log('Trang duyệt đã mở trong trình duyệt. Ctrl+C để dừng, chạy lại lệnh này thì đi tiếp từ chỗ đang dở.');
-  if (values.usd === undefined && values.ide === undefined) console.log('Không có --usd hay --ide: chỉ dùng lại việc đã làm, không gọi model nào.');
+  if (thinking.usd === undefined && thinking.ide === undefined) console.log('Không có --usd, --ide hay --agy: chỉ dùng lại việc đã làm, không gọi model nào.');
   for (;;) {
     const sofar = new Map<string, Step>();
     const { done, steps } = await flow.run(runner, given, step => {

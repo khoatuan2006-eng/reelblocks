@@ -58,5 +58,6 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 
 - `--usd=0.5`: dùng model API ghi trong `config/models.json`, dừng trước khi vượt 0,5 USD. Khóa Gemini nằm ở biến môi trường `GEMINI_API_KEY`, nhiều khóa thì cách nhau bằng dấu phẩy. Khóa hỏng thì tự chuyển sang khóa kế tiếp. Hết hạn mức thì chờ, không đổi khóa (BLUEPRINT 14).
 - `--ide=<tên model>`: lệnh chờ một IDE trên cùng máy nhận việc. Mở IDE tại `ide-workspace/`, ở đó đã khai sẵn cửa MCP và Claude Code hay Antigravity chỉ còn dùng được cửa đó. Giữ nguyên tên model giữa các lần chạy, vì đổi tên là làm lại từ đầu.
-- `--ide=<tên> --usd=0.5`: **cách nên dùng lúc này.** IDE làm các block ghi ở mục `ide` trong `config/models.json` (đạo diễn và soát cảnh), các block còn lại gọi model API.
+- `--agy=<model>`: như `--ide`, nhưng lệnh tự gọi Antigravity bản dòng lệnh (`agy`) cho từng việc, không phải mở IDE nào. Cần cài `agy` và đăng nhập trước. Dùng hạn mức của tài khoản Antigravity, không tốn tiền API. Tên model lấy từ lệnh `agy models`, ví dụ `gemini-4-neon-medium`.
+- `--agy=<model> --usd=0.5` (hoặc `--ide=<tên> --usd=0.5`): **cách nên dùng lúc này.** IDE làm các block ghi ở mục `ide` trong `config/models.json` (đạo diễn và soát cảnh), các block còn lại gọi model API.
 - Thêm `--api=<block,block>` thì bỏ qua mục `ide`: đúng các block đó gọi API, còn lại IDE làm hết. Ví dụ `--api=scene.review` để cảnh không bị chính người dựng nó chấm.

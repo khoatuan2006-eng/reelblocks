@@ -301,7 +301,7 @@ Cùng block, cùng công cụ, cùng kiểm tra. Chỉ khác người suy nghĩ.
 | `work_submit` | Nộp bài. Bộ chạy tự gọi `check` và `finish`, gồm cả render |
 | `work_status` | Xem tiến độ và lý do bị trả lại |
 
-`WorkDesk` trong `core` giữ các việc đang chờ, và lệnh đang chạy mở một cổng chỉ dùng được trên máy này (`127.0.0.1:4310`). Lệnh nào cần người suy nghĩ thì nhận `--usd=<trần>` để dùng model API, hoặc `--ide=<tên model>` để chờ IDE. Ghi cả hai thì IDE làm các block ở mục `ide` của `config/models.json`, còn lại gọi API. `apps/mcp/server.ts` bọc bốn công cụ trên quanh cổng đó. IDE tự bật nó theo `ide-workspace/.mcp.json`, và ảnh được gửi thẳng vào khung nhìn của model.
+`WorkDesk` trong `core` giữ các việc đang chờ, và lệnh đang chạy mở một cổng chỉ dùng được trên máy này (`127.0.0.1:4310`). Lệnh nào cần người suy nghĩ thì nhận `--usd=<trần>` để dùng model API, hoặc `--ide=<tên model>` để chờ IDE. `--agy=<model>` thì lệnh tự gọi Antigravity bản dòng lệnh thay vì chờ. Ghi cả tiền lẫn IDE thì IDE làm các block ở mục `ide` của `config/models.json`, còn lại gọi API. `apps/mcp/server.ts` bọc bốn công cụ trên quanh cổng đó. IDE tự bật nó theo `ide-workspace/.mcp.json`, và ảnh được gửi thẳng vào khung nhìn của model.
 
 Ba lớp chống đi tắt:
 
@@ -313,7 +313,11 @@ Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
 
 **Block là cái hộp, IDE chỉ làm việc trong hộp.** Với Claude Code, `ide-workspace/.claude/settings.json` bỏ hẳn terminal, đọc và sửa file, mạng; chỉ còn bốn công cụ trên và quyền gọi subagent, subagent cũng bị khóa như vậy. File đó cũng nâng giới hạn kết quả công cụ: để mặc định 25.000 token thì một việc soát 25 ảnh chỉ tới tay model 15 ảnh **[đo]**. Lời dặn trong `ide-workspace/AGENTS.md` do cửa MCP gửi kèm, vì IDE không còn quyền đọc file.
 
-Antigravity đọc `ide-workspace/.agents/`: `mcp_config.json` khai cửa MCP, `hooks.json` hỏi `box.mjs` trước **mỗi** lần dùng công cụ, kể cả của subagent **[đo với `agy` 1.6.2]**. Antigravity không đưa ảnh của công cụ thẳng cho model mà cất vào file của cuộc trò chuyện, nên `box.mjs` cho mở đúng những file đó và không file nào khác. Nó coi một hook hỏng là đồng ý, nên hook hỏng cũng phải trả lời "không". IDE khác phải tự khóa bằng cấu hình của nó.
+Antigravity đọc `ide-workspace/.agents/`: `mcp_config.json` khai cửa MCP, `hooks.json` hỏi `box.mjs` trước **mỗi** lần dùng công cụ, kể cả của subagent **[đo với `agy` 1.6.2]**. Antigravity không đưa ảnh của công cụ thẳng cho model mà cất vào file của cuộc trò chuyện, nên `box.mjs` cho mở đúng những file đó và không file nào khác. Nó coi một hook hỏng là đồng ý, nên hook hỏng cũng phải trả lời "không".
+
+**Lệnh tự gọi Antigravity** (`apps/cli/antigravity.ts`): mỗi việc một lượt gọi mới, nên người soát không biết gì về lúc dựng. Lượt gọi được báo sẵn mã việc, việc đó không ai khác nhận được. Dừng giữa chừng thì được gọi thêm một lần trên bài đang dở, vẫn không nộp thì việc hỏng kèm lời cuối của nó. Cùng lúc nhiều nhất hai lượt (`agy` trong `config/limits.json`), mỗi lượt không quá 30 phút. Lệnh cấm thêm terminal, ghi file và mạng bằng quyền của chính Antigravity, vì một hook trả lời quá chậm cũng bị coi là đồng ý.
+
+IDE khác phải tự khóa bằng cấu hình của nó.
 
 **Giới hạn cần biết:** IDE chưa có khóa riêng, hoặc mở sai thư mục, thì vẫn có terminal trên máy bạn, nên về lý thuyết vẫn sửa được file. Mã băm giúp phát hiện kết quả bị sửa sau khi ghi, nhưng không ngăn tuyệt đối. Việc cần chắc chắn thì đặt `executors: ['api']`.
 
@@ -841,6 +845,8 @@ Mỗi câu mới thi một lần nên điểm còn dao động. `asset.cast`, `s
 **Gói miễn phí không đủ để dùng Gemini 3.8 Flash [đo]:** 20 lượt mỗi ngày, 5 lượt mỗi phút, mỗi lượt chờ 78–122 giây, lượt bị báo quá tải cũng tính vào hạn mức. Một lần thi `scene.direct` cần khoảng 60 lượt. Mới chấm được một câu `scene.review` (cây bút không có trên hình): 3.8 Flash nhìn đúng, 3.5 Flash-Lite nhìn sai. Muốn thi trọn phải bật thanh toán cho dự án.
 
 **Thử Antigravity làm IDE, 2026-12-24 [đo]:** `agy` 1.6.2 với Gemini Neon (Medium), mới bốn câu. `scene.direct` đạt 1/1 (câu tiệm sách, 354 giây). `scene.review` đạt 2/3 (mỗi lần gọi 148–186 giây), mở đủ ảnh. Câu trượt là câu "bản dựng tốt", và model chê đúng: ở khung đầu của b3.1 trong bản mẫu, Lan mang mặt cáu và cây bút lơ lửng ngoài tay. Bản mẫu đó cần sửa rồi mới thi lại. Khi đạo diễn, model không mở 16 trên 43 ảnh được trả về, và nộp bài mà không xem lại cả cảnh sau lần sửa cuối.
+
+**Cảnh mẫu bằng một lệnh, 2026-12-25 [đo]:** `npm run film -- --example --agy=gemini-4-neon-medium` tự dựng (254 giây), tự soát (101 giây), bị chê ba lỗi có thật nên tự dựng lại (308 giây), soát lại (124 giây) rồi dừng ở cổng duyệt. Lượt soát sau còn hai góp ý nhỏ và một điều phải thấy chưa rõ (động tác giũ nước mưa).
 
 Giá mỗi triệu token vào/ra, tra ngày 2026-12-24: Gemini 3.8 Flash 1,50/7,50 USD (tới hết 2026-12-31 chỉ một nửa; cấu hình ghi sẵn giá mới để trần chi phí không bị vượt), Gemini 3.5 Flash-Lite 0,30/2,50 USD, Gemini 3.1 Flash-Lite 0,25/1,50 USD. Để so: Haiku 5.5 0,10/0,50 USD, Sonnet 5.6 2/10 USD. Một ảnh là 1.120 token với Gemini 3, cỡ nào cũng vậy.
 

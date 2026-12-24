@@ -22,9 +22,10 @@ const shapes = values.shape?.split(','), only = values.only?.split(','), limit =
 if (!(['index', 'broken', 'sheets', 'cards'].includes(command ?? '') || (command === 'sheet' && wanted) || (command === 'find' && wanted && ['role', 'place', 'prop'].includes(values.kind)) || command === 'model')) {
   throw Error('Cách dùng: npm run library -- index | broken | sheet <tên hay mã file> | find <các cụm, cách nhau dấu phẩy> [--kind=role|place|prop] | model | sheets | cards. Hai lệnh cuối nhận [--shape=sheet,single] [--only=<mã hay tên>] [--limit=200]');
 }
-if (command === 'cards' && values.usd === undefined && values.ide === undefined) throw Error('Viết thẻ cần model: thêm --usd=<trần chi phí> hoặc --ide=<tên model trong IDE>');
+const thinking = thinkingFrom(values);
+if (command === 'cards' && thinking.usd === undefined && thinking.ide === undefined) throw Error('Viết thẻ cần model: thêm --usd=<trần chi phí>, --ide=<tên model trong IDE> hoặc --agy=<model của Antigravity>');
 
-const services = await openServices(thinkingFrom(values));
+const services = await openServices(thinking);
 try {
   if (command === 'sheet') await showSheets(wanted!);
   else if (command === 'sheets') await drawSheets();

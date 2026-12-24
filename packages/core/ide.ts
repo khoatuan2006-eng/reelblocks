@@ -27,7 +27,17 @@ export class WorkDesk implements Thinker {
   }
 
   think(job: AgentJob): Promise<void> {
-    return new Promise((finish, fail) => this.#open.set(`viec-${++this.#count}`, { job, taken: false, refused: 0, finish, fail }));
+    return this.#lay(job, false).done;
+  }
+
+  /** Lays down a job for one who is told its id. `next` gives it to nobody. */
+  put(job: AgentJob): { id: string; done: Promise<void> } {
+    return this.#lay(job, true);
+  }
+
+  #lay(job: AgentJob, taken: boolean): { id: string; done: Promise<void> } {
+    const id = `viec-${++this.#count}`;
+    return { id, done: new Promise((finish, fail) => this.#open.set(id, { job, taken, refused: 0, finish, fail })) };
   }
 
   /** The oldest job nobody took. Taking it again after losing it is done with `read`. */
