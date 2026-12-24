@@ -3,7 +3,7 @@ export { defineBlock, type AgentBlock, type Bench, type Block, type BlockContext
 export { AgentJob, Feedback, SUBMIT, type Offer, type Redo, type Reply, type Thinker } from './agent.ts';
 export { Flow, type BlockShelf, type Step } from './flow.ts';
 export { SentBack, Waiting, type Decision, type Pending } from './gate.ts';
-export { ModelThinker, Unbilled, type Answer, type Ask, type Embedder, type Model, type Turn } from './model.ts';
+export { Lost, ModelThinker, Unbilled, type Answer, type Ask, type Embedder, type Model, type Turn } from './model.ts';
 export { WorkDesk, type Work } from './ide.ts';
 export { OutOfBudget, Purse } from './purse.ts';
 export { Runner, type EachResult, type JobResult } from './runner.ts';

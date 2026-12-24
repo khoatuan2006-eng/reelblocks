@@ -7,13 +7,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, beforeEach, test } from 'node:test';
 import { z } from 'zod';
-import { Files, Unbilled, type Ask, type Turn } from '#core';
+import { Files, Lost, Unbilled, type Ask, type Turn } from '#core';
 import { Gemini, GeminiLine, openModels, type GeminiSettings, type ModelsConfig } from '#models';
 
 const files = new Files(mkdtempSync(join(tmpdir(), 'reelblocks-gemini-')));
 const config: ModelsConfig = JSON.parse(readFileSync(new URL('../config/models.json', import.meta.url), 'utf8'));
 
-type Said = { status: number; error: object } | object[];
+type Said = { status: number; error: object } | object[] | 'gone';
 /** What the server says next, in order. The last one is said again and again. */
 let next: Said[] = [], got: { url: string; key: string; body: any }[] = [], warned: string[] = [];
 beforeEach(() => void ((next = []), (got = []), (warned = [])));
@@ -23,6 +23,7 @@ const server = createServer((request, response) => {
   request.on('end', () => {
     got.push({ url: request.url!, key: String(request.headers['x-goog-api-key']), body: JSON.parse(body) });
     const said = next.length > 1 ? next.shift()! : next[0]!;
+    if (said === 'gone') return void request.socket.destroy();
     if (!Array.isArray(said)) return void response.writeHead(said.status, { 'content-type': 'application/json' }).end(JSON.stringify({ error: said.error }));
     response.writeHead(200, { 'content-type': 'text/event-stream' }).end(said.map(c => `data: ${JSON.stringify(c)}\r\n\r\n`).join(''));
   });
@@ -69,7 +70,7 @@ test('sends role, tools and picture; reads calls and the price', async () => {
   assert.deepEqual(body.systemInstruction, { parts: [{ text: 'Nhìn ảnh.' }] });
   assert.deepEqual(body.generationConfig, { maxOutputTokens: 5000, thinkingConfig: { thinkingLevel: 'MEDIUM' } });
   assert.deepEqual(body.contents, [{ role: 'user', parts: [{ text: 'Đây là ảnh' }, { inlineData: { mimeType: 'image/png', data: 'AQID' } }] }]);
-  assert.equal(body.toolConfig.functionCallingConfig.mode, 'VALIDATED');
+  assert.equal(body.toolConfig.functionCallingConfig.mode, 'ANY');
   const [edit, submit] = body.tools[0].functionDeclarations;
   assert.deepEqual([edit.name, edit.parametersJsonSchema.required], ['plan_edit_cut', ['cut']]);
   assert.deepEqual(submit, { name: 'submit', description: 'Nộp' }, 'công cụ không cần gì thì không gửi khuôn rỗng');
@@ -106,13 +107,19 @@ test('an answer that did not end well runs no tools', async () => {
   }
   next = [[chunk([], 'STOP', usage)]];
   assert.equal((await answer()).kind, 'spoilt');
+  next = [[chunk([{ text: '' }], 'MAX_TOKENS', usage)]];
+  assert.match((await answer()).trouble!, /không ra gì/);
+  // Broken off, but how much was written is known.
+  next = [[chunk(cut, undefined, usage)]];
+  const short = await answer();
+  assert.deepEqual([short.kind, short.usd.toFixed(6)], ['spoilt', ((10 * 1.5 + 5 * 7.5) / 1e6).toFixed(6)]);
   next = [[{ promptFeedback: { blockReason: 'PROHIBITED_CONTENT' }, usageMetadata: { promptTokenCount: 900 } }]];
   const blocked = await answer();
   assert.deepEqual([blocked.kind, blocked.usd], ['gave up', 0]);
   // Cut off half way: it may have been charged, so it must not pass for free.
   for (const half of [[chunk([{ text: 'Tôi' }])], [chunk([{ text: 'Tôi' }]), { error: { message: 'hỏng' } }]]) {
     next = [half];
-    await assert.rejects(answer(), (e: Error) => !(e instanceof Unbilled) && /giữa chừng/.test(e.message));
+    await assert.rejects(answer(), (e: Error) => e instanceof Lost && /giữa chừng/.test(e.message));
   }
 });
 
@@ -136,9 +143,9 @@ test('a dead key is put aside for good, and never shown', async () => {
 
 test('a used-up quota is waited out with the same key', async () => {
   const full = (details: object[]) => ({ status: 429, error: { message: 'hết lượt', details } });
-  next = [full([{ retryDelay: '0.01s' }]), { status: 503, error: { message: 'bận' } }, fine];
+  next = [full([{ retryDelay: '0.01s' }]), 'gone', { status: 503, error: { message: 'bận' } }, fine];
   assert.equal((await answer(gemini({ keys: 'khoa-a,khoa-b' }))).kind, 'said');
-  assert.deepEqual(got.map(g => g.key), ['khoa-a', 'khoa-a', 'khoa-a']);
+  assert.deepEqual(got.map(g => g.key), ['khoa-a', 'khoa-a', 'khoa-a', 'khoa-a']);
 
   const tries = async (said: Said, why: RegExp) => {
     got = [];
@@ -154,16 +161,22 @@ test('a used-up quota is waited out with the same key', async () => {
   assert.equal(await tries({ status: 402, error: { message: 'hết tiền' } }, /402: hết tiền/), 1);
 });
 
-test('nothing is charged when Google cannot be reached', async () => {
+test('a broken connection is free before the answer starts, and never after', async () => {
   const gone = createServer();
   await new Promise<void>(r => gone.listen(0, '127.0.0.1', r));
   const { port } = gone.address() as AddressInfo;
   await new Promise(r => gone.close(r));
   await assert.rejects(new GeminiLine({ keys: () => 'khoa-a', host: `http://127.0.0.1:${port}`, step: 1 }).send('m', {}, never), (e: Error) => e instanceof Unbilled && /ECONNREFUSED/.test(e.message));
+  // Cut off in the middle of an answer: that may have been charged.
+  const cut = createServer((_, response) => void response.writeHead(200).write('data: {"candi', () => response.socket!.destroy()));
+  await new Promise<void>(r => cut.listen(0, '127.0.0.1', r));
+  const { port: broken } = cut.address() as AddressInfo;
+  await assert.rejects(new GeminiLine({ keys: () => 'khoa-a', host: `http://127.0.0.1:${broken}`, step: 1 }).send('m', {}, never), (e: Error) => e instanceof Lost && /giữa câu trả lời/.test(e.message));
+  cut.close();
 });
 
 test('limits that Gemini has no word for are told in the description', async () => {
-  const input = z.object({ id: z.string().regex(/^psd_/).describe('Mã file'), size: z.number().min(1).max(9).default(3), kind: z.literal('a'), at: z.array(z.object({ x: z.number().positive() })).min(1) });
+  const input = z.object({ id: z.string().regex(/^psd_/).describe('Mã file'), size: z.number().min(1).max(9).default(3), kind: z.literal('a'), at: z.array(z.object({ x: z.number().positive() })).min(1), who: z.string().min(1).nullable().describe('Ai nói'), how: z.enum(['a', 'b']).nullable() });
   next = [fine];
   await answer(gemini(), { offers: [{ name: 'plan.put_cut', about: 'Ghi', input, loose: true }] });
   const { body } = got[0]!, form = body.tools[0].functionDeclarations[0].parametersJsonSchema;
@@ -172,7 +185,9 @@ test('limits that Gemini has no word for are told in the description', async () 
   assert.deepEqual(form.properties.size, { type: 'number', minimum: 1, maximum: 9, description: 'default: 3' });
   assert.deepEqual(form.properties.kind, { type: 'string', enum: ['a'] });
   assert.deepEqual(form.properties.at.items.properties.x, { type: 'number', description: 'exclusiveMinimum: 0' });
-  assert.deepEqual([form.required, form.$schema], [['id', 'kind', 'at'], undefined]);
+  assert.deepEqual(form.properties.who, { type: ['string', 'null'], description: 'Ai nói. minLength: 1' });
+  assert.equal(form.properties.how.anyOf.length, 2);
+  assert.deepEqual([form.required, form.$schema], [['id', 'kind', 'at', 'who', 'how'], undefined]);
 });
 
 test('the answer is as long as the money allows, never longer', () => {

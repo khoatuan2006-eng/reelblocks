@@ -10,6 +10,7 @@ export class Purse {
   readonly cap: number;
   spent = 0;
   #held = 0;
+  #waiting: (() => void)[] = [];
   readonly #within?: Purse;
 
   constructor(name: string, cap: number, within?: Purse) {
@@ -24,6 +25,16 @@ export class Purse {
     return Math.min(this.cap - this.spent - this.#held, this.#within?.left ?? Infinity);
   }
 
+  /** What would be left if every call under way turned out to be free. */
+  get most(): number {
+    return Math.min(this.cap - this.spent, this.#within?.most ?? Infinity);
+  }
+
+  /** Resolves when the next call under way is settled. */
+  settled(): Promise<void> {
+    return this.#within?.settled() ?? new Promise(resolve => void this.#waiting.push(resolve));
+  }
+
   /** Sets `usd` aside. Call the answer once, with the true price. */
   hold(usd: number): (actual: number) => void {
     if (usd > this.left) throw new OutOfBudget(this.#refusal(usd));
@@ -33,6 +44,7 @@ export class Purse {
       this.#held -= usd;
       this.spent += actual;
       up?.(actual);
+      for (const wake of this.#waiting.splice(0)) wake();
     };
   }
 

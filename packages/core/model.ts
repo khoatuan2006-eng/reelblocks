@@ -44,11 +44,13 @@ export interface Model {
   readonly id: string;
   /** Works out how long the answer may get for `usd`. Null when that is too little for a useful answer. */
   afford(ask: Ask, usd: number): { usd: number; tokens: number } | null;
-  /** Throws `Unbilled` when the provider surely charged nothing. */
+  /** Throws `Unbilled` when the provider surely charged nothing, and `Lost` when the answer broke off. */
   answer(ask: Ask, tokens: number, signal: AbortSignal): Promise<Answer>;
 }
 
 export class Unbilled extends Error {}
+/** The answer broke off on its way here. It may have been charged, and the same question may go through a second time. */
+export class Lost extends Error {}
 
 /** Turns texts into vectors that lie close when the texts mean the same, in whatever language each is written. */
 export interface Embedder {
@@ -111,7 +113,13 @@ export class ModelThinker implements Thinker {
   }
 
   async #ask(ask: Ask, purse: Purse, signal: AbortSignal, log: (data: object) => void): Promise<Answer> {
-    const plan = this.#model.afford(ask, purse.left);
+    let plan = this.#model.afford(ask, purse.left);
+    // Most of the money set aside for calls under way comes back. Waiting for it beats giving up, and beats asking for a short answer.
+    while ((plan?.tokens ?? 0) < (this.#model.afford(ask, purse.most)?.tokens ?? 0)) {
+      await purse.settled();
+      signal.throwIfAborted();
+      plan = this.#model.afford(ask, purse.left);
+    }
     // Asking for a hold larger than what is left makes the purse say which ceiling was hit.
     if (!plan) throw (purse.hold(purse.left + 1e-9), Error('không bao giờ tới đây'));
     const settle = purse.hold(plan.usd), started = Date.now();
@@ -126,6 +134,7 @@ export class ModelThinker implements Thinker {
       const usd = error instanceof Unbilled ? 0 : plan.usd;
       settle(usd);
       log({ model: this.id, kind: 'lost', usd, error: messageOf(error), ms: Date.now() - started });
+      if (error instanceof Lost) return { kind: 'spoilt', trouble: error.message, raw: null, text: '', calls: [], usd, size: 0, usage: {} };
       throw error;
     }
   }

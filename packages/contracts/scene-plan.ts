@@ -17,7 +17,7 @@ const Tilt = z.number().min(-360).max(360);
 
 export const CutId = z.string().regex(/^b\d+\.[1-9]\d*$/);
 /** Names a thing on stage. The same name in another cut is the same thing. */
-const ThingName = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+const ThingName = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'tên chỉ gồm chữ thường không dấu, số và gạch nối');
 
 const Look = z.object({ x: Spot, y: Spot, zoom: z.number().min(1).max(6) });
 

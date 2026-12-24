@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Answer, Ask, Files, Model, Offer, Part, Turn } from '#core';
+import { Lost, type Answer, type Ask, type Files, type Model, type Offer, type Part, type Turn } from '#core';
 import type { GeminiLine, GeminiPart } from './gemini-line.ts';
 import { afford, bytesOf, kindOf, priceFor, sentName, weigh, type PriceList } from './shared.ts';
 
@@ -43,8 +43,9 @@ export class Gemini implements Model {
         systemInstruction: { parts: [{ text: ask.role }] },
         contents: ask.turns.map((turn, i) => this.#contentOf(turn, i, ask.turns)),
         tools: [{ functionDeclarations: ask.offers.map(toolOf) }],
-        // VALIDATED holds the model to the forms. A big form may be too much for that, and the job checks what comes in anyway.
-        toolConfig: { functionCallingConfig: { mode: ask.offers.some(o => o.loose) ? 'AUTO' : 'VALIDATED' } },
+        // ANY holds the model to the forms and to using a tool: work is handed in with one, so an answer in words is a turn lost.
+        // A big form may be too much for that, and the job checks what comes in anyway.
+        toolConfig: { functionCallingConfig: { mode: ask.offers.some(o => o.loose) ? 'AUTO' : 'ANY' } },
         generationConfig: { maxOutputTokens: tokens, thinkingConfig: { thinkingLevel: effort.toUpperCase() } },
       },
       signal,
@@ -53,14 +54,14 @@ export class Gemini implements Model {
     const stop = chunks.findLast(c => c.candidates?.[0]?.finishReason)?.candidates![0]!.finishReason;
     const blocked = chunks.find(c => c.promptFeedback?.blockReason)?.promptFeedback!.blockReason;
     const count = chunks.findLast(c => c.usageMetadata)?.usageMetadata;
-    if (!blocked && !(stop && count)) throw Error(`${model}: câu trả lời đứt giữa chừng`);
+    if (!blocked && !count) throw new Lost(`${model}: câu trả lời đứt giữa chừng`);
 
     const read = count?.cachedContentTokenCount ?? 0, fresh = (count?.promptTokenCount ?? 0) + (count?.toolUsePromptTokenCount ?? 0) - read;
     const out = (count?.candidatesTokenCount ?? 0) + (count?.thoughtsTokenCount ?? 0), price = priceFor(this.#price, fresh + read);
     const nameOf = new Map(ask.offers.map(o => [sentName(o.name), o.name]));
     const calls = callsIn(parts).map(({ id, call }) => ({ id, name: nameOf.get(call.name) ?? call.name, input: call.args ?? {} }));
     return {
-      ...endOf(blocked ?? stop!, parts, calls.length > 0, tokens),
+      ...endOf(blocked ?? stop, parts, calls.length > 0, tokens),
       raw: parts,
       text: parts.map(p => p.text ?? '').join(''),
       calls,
@@ -99,9 +100,12 @@ export class Gemini implements Model {
 /** Calls come with an id since Gemini 3. Without one, the place in the answer has to do. */
 const callsIn = (parts: GeminiPart[]) => parts.flatMap(({ functionCall: call }, i) => (call ? [{ id: call.id ?? `#${i}`, call }] : []));
 
-function endOf(stop: string, parts: GeminiPart[], calls: boolean, tokens: number): Pick<Answer, 'kind' | 'trouble'> {
+function endOf(stop: string | undefined, parts: GeminiPart[], calls: boolean, tokens: number): Pick<Answer, 'kind' | 'trouble'> {
+  if (!stop) return { kind: 'spoilt', trouble: 'câu trả lời đứt giữa chừng' };
   if (stop === 'STOP' && parts.length) return { kind: calls ? 'calls' : 'said' };
   if (stop === 'STOP') return { kind: 'spoilt', trouble: 'model trả lời rỗng' };
+  // Now and then it goes on for ever without a word to show for it. That passes when asked again; a long piece of work does not.
+  if (stop === 'MAX_TOKENS' && !calls && !parts.some(p => p.text)) return { kind: 'spoilt', trouble: `model viết ${tokens} token mà không ra gì` };
   if (stop === 'MAX_TOKENS') return { kind: 'gave up', trouble: `bài dài quá ${tokens} token nên bị cắt` };
   if (REFUSED.has(stop)) return { kind: 'gave up', trouble: `model từ chối làm việc này (${stop})` };
   return { kind: 'spoilt', trouble: `model dừng vì ${stop}` };
@@ -118,6 +122,12 @@ const KNOWN = new Set(['$id', '$ref', '$anchor', 'type', 'format', 'title', 'des
 
 /** The same form in the words Gemini knows. Any other limit is told in the description, so that the model still reads it. */
 function plain(form: Form): Form {
+  const [first, second] = form.anyOf ?? [];
+  // Offered as a choice of two forms, an empty field comes back as the word "null".
+  if (form.anyOf?.length === 2 && second.type === 'null' && typeof first.type === 'string' && !first.enum && !first.properties) {
+    const { anyOf, ...rest } = form;
+    return plain({ ...first, ...rest, type: [first.type, 'null'] });
+  }
   const made: Form = {}, told: string[] = [];
   for (const [word, value] of Object.entries(form)) {
     if (word === 'properties' || word === '$defs') made[word] = Object.fromEntries(Object.entries(value).map(([name, f]) => [name, plain(f as Form)]));

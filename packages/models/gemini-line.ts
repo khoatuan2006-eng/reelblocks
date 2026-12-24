@@ -1,5 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { Unbilled } from '#core';
+import { Lost, Unbilled } from '#core';
 
 /** One piece of a streamed answer, as far as it is used here. */
 export interface Chunk {
@@ -24,8 +24,6 @@ interface Trouble {
 const TRIES = 5;
 /** A job has a time limit of its own, so a longer wait helps nobody. */
 const LONGEST_WAIT = 60_000;
-/** The question never left this machine. */
-const UNSENT = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'UND_ERR_CONNECT_TIMEOUT']);
 
 /**
  * Carries questions to Google, for all blocks together.
@@ -72,7 +70,7 @@ export class GeminiLine {
         continue;
       }
       const wait = got.wait === null ? null : got.wait || this.#step * 2 ** (tries - 1);
-      if (wait === null || wait > LONGEST_WAIT || tries++ === TRIES) throw new Unbilled(`${model} trả lỗi ${message}`);
+      if (wait === null || wait > LONGEST_WAIT || tries++ === TRIES) throw new Unbilled(`${model}: ${message}`);
       await pause(wait, undefined, { signal }).catch(() => {
         throw new Unbilled(`hết giờ khi đang chờ ${model}: ${message}`);
       });
@@ -90,17 +88,27 @@ export class GeminiLine {
         signal,
       });
     } catch (error) {
-      const code = (error as { cause?: { code?: string } }).cause?.code ?? '';
-      if (UNSENT.has(code)) return { message: `mạng: ${code}`, deadKey: false, wait: 0 };
-      throw error;
+      if (signal.aborted) throw error;
+      // Nothing is charged for a question that was dropped before the first word of its answer.
+      return { message: `mất kết nối (${lossOf(error)})`, deadKey: false, wait: 0 };
     }
-    const text = await response.text();
+    const text = await response.text().catch(error => {
+      if (signal.aborted) throw error;
+      throw new Lost(`${model}: mất kết nối giữa câu trả lời (${lossOf(error)})`, { cause: error });
+    });
     if (!response.ok) return troubleOf(response.status, text);
     const chunks: Chunk[] = text.split(/\r?\n/).flatMap(line => (line.startsWith('data:') ? [JSON.parse(line.slice(5))] : []));
     const broken = chunks.find(c => c.error);
-    if (broken) throw Error(`${model} đứt giữa chừng: ${broken.error!.message}`);
+    if (broken) throw new Lost(`${model} đứt giữa chừng: ${broken.error!.message}`);
     return chunks;
   }
+}
+
+function lossOf(error: unknown): string {
+  const cause = (error as Error).cause as (NodeJS.ErrnoException & { errors?: NodeJS.ErrnoException[] }) | undefined;
+  // Several addresses were tried, and each failed in its own way.
+  const { code, message } = cause?.errors?.[0] ?? cause ?? (error as NodeJS.ErrnoException);
+  return code || message;
 }
 
 /** An answer with an HTTP error status is never charged. */
@@ -115,7 +123,7 @@ function troubleOf(status: number, text: string): Trouble {
   const details = error.details ?? [], said = error.message ?? text.slice(0, 200);
   const daily = details.some(d => d.violations?.some(v => /PerDay/i.test(v.quotaId ?? '')));
   return {
-    message: `${status}: ${daily ? 'hết hạn mức trong ngày. ' : ''}${said}`,
+    message: `lỗi ${status}: ${daily ? 'hết hạn mức trong ngày. ' : ''}${said}`,
     deadKey: status === 401 || details.some(d => d.reason?.startsWith('API_KEY_')) || (status === 403 && /reported as leaked/i.test(said)),
     wait: daily || ![429, 500, 502, 503, 504].includes(status) ? null : 1000 * parseFloat(details.find(d => d.retryDelay)?.retryDelay ?? '0'),
   };

@@ -262,6 +262,7 @@ Trong hai lượt API có chụp ảnh ở repo cũ, chờ model chiếm 82% và
 
 - Có trần cho mỗi việc (ghi trong block) và cho cả lượt chạy (`--usd`). **Không ghi `--usd` thì trần là 0,** nên không lượt nào tiêu tiền khi bạn chưa cho phép. Trần riêng của từng cảnh **chưa làm**: hiện một lượt chạy có một trần chung.
 - Giữ chỗ theo **giá cao nhất có thể** trước khi gọi, quyết toán theo số thật sau khi gọi. Độ dài câu trả lời bị giới hạn theo số tiền còn lại, nên các việc chạy song song cũng không vượt trần.
+- Tiền đang giữ chỗ cho việc khác thì **chờ**, vì phần lớn sẽ được trả lại. Chỉ dừng khi số tiền còn lại thật sự không đủ.
 - Lượt gọi đứt giữa chừng, không biết có bị tính tiền không, thì ghi theo giá cao nhất.
 - Chạm trần mà việc có bàn nháp, như `scene.direct`, thì thứ đang nằm trên bàn được nộp luôn nếu không còn lỗi khách quan. Không nộp được thì việc hỏng, và trang duyệt cho biết lý do kèm nút chạy lại.
 
@@ -682,7 +683,7 @@ Vài sở thích đã chốt ở repo cũ cần có trong tiêu chí từ đầu
 - Đổi model embedding hay thêm PSD thì phiên bản của công cụ tìm đổi theo, và `asset.scout` tìm lại.
 - Kết quả tìm luôn kèm mã nguồn để truy lại được.
 - Kho `assets` dựng lại từ các kết quả của `asset.describe` mỗi khi chúng đổi, nên không có bản sao nào phải giữ cho khớp. Các file chép của nhau chỉ hiện một lần. Tìm được cả khi gõ thiếu dấu, và từng chữ Hán được tính riêng.
-- Mô tả cả kho bằng Gemini 3.5 Flash-Lite tốn khoảng 4–14 USD **[ước]**. Làm thử 100 nhân vật và toàn bộ đạo cụ trước (khoảng 1.000 thẻ, dưới 2,5 USD **[ước]**), chấm bằng mắt rồi mới chạy hết.
+- Mô tả cả kho bằng Gemini 3.5 Flash-Lite tốn khoảng 12 USD, tính từ 15 thẻ làm thử **[đo]**. Làm thử 100 nhân vật và toàn bộ đạo cụ trước (khoảng 1.000 thẻ, 1,5 USD), chấm bằng mắt rồi mới chạy hết.
 
 ---
 
@@ -812,13 +813,26 @@ Repo cũ rối vì cách mới được thêm vào mà cách cũ vẫn ở lại
 
 | Block | Nên thử đầu tiên | Ghi chú |
 |---|---|---|
-| `story.facts` | Gemini 3.8 Flash | Chỉ đọc chữ |
+| `story.facts` | Gemini 3.5 Flash-Lite | Chỉ đọc chữ |
 | `asset.scout` | Gemini 3.5 Flash-Lite | Chỉ đọc tên file |
 | `asset.describe` | Gemini 3.5 Flash-Lite | Việc nhiều, lặp lại |
-| `asset.cast`, `scene.review` | Gemini 3.8 Flash | Cần nhìn tốt |
-| `scene.direct` | Gemini 3.8 Flash | Tốn nhất |
+| `asset.cast`, `scene.review` | Gemini 3.5 Flash-Lite | Cần nhìn tốt |
+| `scene.direct` | Gemini 3.5 Flash-Lite | Tốn nhất |
 
 Từ 2026-12-24 chỉ dùng Gemini, để rẻ. Bộ nối Claude vẫn còn: đổi tên model trong `config/models.json` là đổi hãng.
+
+**Kết quả thi bằng Gemini 3.5 Flash-Lite, 2026-12-24, mỗi câu một lần [đo]:**
+
+| Block | Đạt | USD một câu | Nhận xét |
+|---|---|---|---|
+| `asset.scout` | 2/2 | 0,005 | Tự hỏi bằng tiếng Trung, đúng ý |
+| `asset.cast` | 11/12 | 0,008 | Dùng được |
+| `story.facts` | 8/10 | 0,009 | Một câu trượt chỉ vì chạm trần chi phí của lượt thi |
+| `asset.describe` | 12/15 | 0,0015 | Không nhận ra hình nộm, hay lẫn mặt vẽ liền với mặt rời |
+| `scene.review` | 11/18 | 0,015 | Chưa dùng được: thấy cả thứ không có trên hình, bỏ sót người biến mất |
+| `scene.direct` | 1/4 | 0,05–0,10 | Chưa dùng được: đúng người đúng chỗ nhưng máy quay đứng yên, không có cận cảnh |
+
+Mỗi câu mới thi một lần nên điểm còn dao động. `asset.cast`, `scene.review` và `scene.direct` chưa thi lại sau khi bộ nối được sửa trong cùng ngày. Hai block cuối cần model mạnh hơn, hoặc cần thử mức suy nghĩ cao hơn trước.
 
 Giá mỗi triệu token vào/ra, tra ngày 2026-12-24: Gemini 3.8 Flash 1,50/7,50 USD (tới hết 2026-12-31 chỉ một nửa; cấu hình ghi sẵn giá mới để trần chi phí không bị vượt), Gemini 3.5 Flash-Lite 0,30/2,50 USD, Gemini 3.1 Flash-Lite 0,25/1,50 USD. Để so: Haiku 5.5 0,10/0,50 USD, Sonnet 5.6 2/10 USD. Một ảnh là 1.120 token với Gemini 3, cỡ nào cũng vậy.
 

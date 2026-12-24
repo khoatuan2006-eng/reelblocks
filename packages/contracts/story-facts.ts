@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { contract, type Of } from '#core';
 
 /** Short readable names: "samehada", "truong-lao". */
-export const NeedId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+export const NeedId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'mã chỉ gồm chữ thường không dấu, số và gạch nối, ví dụ co-gai-ban-tra. Chỉ mã mới bỏ dấu, tên và lời tả vẫn giữ đủ dấu');
 export const SceneId = z.string().regex(/^S\d{2,}$/);
 export const BeatId = z.string().regex(/^b\d+$/);
 export const MustSeeId = z.string().regex(/^b\d+\.m\d+$/);

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { contract, defineBlock, ModelThinker, OutOfBudget, Purse, Runner, SentBack, Store, SUBMIT, type Answer, type Ask, type Model, type Thinker, type Tool } from '#core';
+import { contract, defineBlock, Lost, ModelThinker, OutOfBudget, Purse, Runner, SentBack, Store, SUBMIT, type Answer, type Ask, type Model, type Thinker, type Tool } from '#core';
 
 const Word = contract('Word', 1, z.object({ text: z.string().min(1) }));
 const Rhyme = contract('Rhyme', 1, z.object({ word: z.string(), with: z.string(), looked: z.number() }));
@@ -56,6 +56,30 @@ function setup(model: Model, { usd = 1, store = new Store(':memory:') } = {}) {
 }
 
 const input = { word: { text: 'bay' } };
+
+test('money set aside for a call under way is waited for, not taken for spent', async () => {
+  const talk = [call('words.look_up', { ending: 'ây' }), call('submit', { with: 'mây' })], under: { now: number; most: number } = { now: 0, most: 0 };
+  // Holds four cents for a call that costs one, so only two fit side by side.
+  const model: Model = {
+    id: 'dè dặt/1',
+    afford: (_, usd) => (usd < 0.04 ? null : { usd: 0.04, tokens: 100 }),
+    async answer(ask) {
+      under.most = Math.max(under.most, ++under.now);
+      await new Promise(r => setTimeout(r, 5));
+      under.now--;
+      return { kind: 'calls', raw: 0, text: '', calls: [], usd: 0.01, size: 10, usage: {}, ...talk[ask.turns.length >> 1] };
+    },
+  };
+  const purse = new Purse('lượt chạy này', 0.115);
+  const runner = new Runner({ store: new Store(':memory:'), tools: [lookUp], limits: { network: 9 }, thinkerFor: () => new ModelThinker(model, purse) });
+  const got = await runner.runEach(rhyme, ['bay', 'cay', 'hay', 'say'].map(text => ({ word: { text } })));
+  assert.ok(got.every(r => r.ok), JSON.stringify(got));
+  assert.equal(under.most, 2);
+  assert.equal(purse.spent.toFixed(2), '0.08');
+  // What is left now is too little for good, and nobody waits for more.
+  const late = await runner.runEach(rhyme, [{ word: { text: 'tay' } }]);
+  assert.ok(!late[0]!.ok && /hết ngân sách: trần 0.115 USD, đã tiêu 0.0800/.test(late[0]!.error));
+});
 
 test('the thinker uses tools, is told its mistakes, hands in again, and finished work is not paid for twice', async () => {
   const { model, asked } = scripted([call('submit', { with: 'bay' }), call('words.look_up', { ending: 'ây' }), call('submit', { with: 'mây' })]);
@@ -119,6 +143,10 @@ test('a spoilt answer is asked once more; a broken call is written down at its h
   const { model } = scripted([spoilt, call('words.look_up', { ending: 'ây' }), call('submit', { with: 'mây' })]);
   assert.equal((await setup(model).runner.run(rhyme, input)).outputs.rhyme.with, 'mây');
   await assert.rejects(setup(scripted([spoilt, spoilt]).model).runner.run(rhyme, input), /sai khuôn/);
+  // An answer that broke off on its way is asked for again too, and what it may have cost is kept.
+  const lost = setup(scripted([new Lost('đứt'), call('words.look_up', { ending: 'ây' }), call('submit', { with: 'mây' })]).model);
+  assert.equal((await lost.runner.run(rhyme, input)).outputs.rhyme.with, 'mây');
+  assert.equal(lost.purse.spent.toFixed(2), '0.03');
   await assert.rejects(setup(scripted([{ kind: 'gave up', trouble: 'từ chối' }]).model).runner.run(rhyme, input), /từ chối/);
 
   const { runner, purse, store } = setup(scripted([Error('đứt mạng')]).model);
