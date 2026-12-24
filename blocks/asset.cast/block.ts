@@ -27,15 +27,17 @@ Thế nào là đúng:
 - Người xem nhìn vào phải tin đó chính là thứ truyện nói tới. Nhân vật có tên tuổi thì phải ra đúng nhân vật ấy. Nhân vật do truyện đặt ra thì hợp giới tính, tuổi, thời đại, thân phận là được.
 - Người thường phải là người thường: không dùng hình nộm, robot, bóng đen hay thân hình một màu để đóng người.
 - Đồ vật có tên riêng hoặc hình dáng riêng thì phải ra đúng vật đó. Món cùng loại không thay được: thanh kiếm khác không phải là thanh kiếm ấy, vệt chém không phải là thanh kiếm.
+- Đồ vật phải đúng trạng thái truyện cần: tờ thư đã mở khác phong thư còn niêm, cốc vỡ khác cốc nguyên.
 - Nơi chốn phải hợp thời đại và giờ trong ngày, và có chỗ cho nhân vật đứng.
 
 Kho không có thứ đúng thì trả card là null. Đó là câu trả lời tốt: người dùng sẽ được báo để bổ sung. Lấy tạm một thứ na ná thì phim sai mà không ai biết.
-Khi đã thấy thứ rõ ràng đúng thì nộp luôn, không cần tìm thêm.`;
+Khi đã thấy thứ rõ ràng đúng thì nộp luôn, không cần tìm thêm.
+Khi bài bị trả lại, lời của người dùng đứng trên mọi điều ở trên: họ bảo lấy thứ khác thay được thì tìm thứ đó.`;
 
 /** BLUEPRINT 19.6. Finds what plays one need of the story, by looking and not by name, or says the library has nothing. */
 export default defineBlock({
   id: 'asset.cast',
-  version: 1,
+  version: 2,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { need: AssetNeed },

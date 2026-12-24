@@ -1,4 +1,4 @@
-"""Reads {"text", "speaker"} from stdin, writes the spoken words as MP3 to stdout.
+"""Reads {"text", "speaker"} from stdin. Writes one line of JSON to stdout, [[word, second], …], and after it the MP3.
 Ends with 2 when asking again cannot help, and with 1 when it may."""
 
 import asyncio
@@ -20,11 +20,13 @@ except ImportError:
 
 
 async def speak(text: str, speaker: str) -> bytes:
-    sound = bytearray()
-    async for piece in edge_tts.Communicate(text, speaker).stream():
+    sound, words = bytearray(), []
+    async for piece in edge_tts.Communicate(text, speaker, boundary="WordBoundary").stream():
         if piece["type"] == "audio":
             sound += piece["data"]
-    return bytes(sound)
+        elif piece["type"] == "WordBoundary":
+            words.append([piece["text"], piece["offset"] / 10_000_000])
+    return json.dumps(words).encode() + b"\n" + sound
 
 
 job = json.loads(sys.stdin.buffer.read())

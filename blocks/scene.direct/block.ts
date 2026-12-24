@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineBlock, maybe, type Part } from '#core';
-import { CutDraft, FPS, FrameSet, MusicDraft, ScenePack, ScenePlan, SceneState } from '#contracts';
+import { CutDraft, FPS, FrameSet, MusicDraft, phrasesOf, ScenePack, ScenePlan, SceneState, secondOf } from '#contracts';
 import { framesOf, openBench, planOf, soundsOf } from './bench.ts';
 import { role } from './role.ts';
 import { inOrder, standing, wrongOverall } from './rules.ts';
@@ -8,7 +8,7 @@ import { inOrder, standing, wrongOverall } from './rules.ts';
 /** BLUEPRINT 19.10. Stages one scene by looking at what it stages. */
 export default defineBlock({
   id: 'scene.direct',
-  version: 1,
+  version: 2,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { pack: ScenePack, before: maybe(SceneState) },
@@ -35,11 +35,12 @@ export default defineBlock({
 function story({ scene, timing, cast, absent }: ScenePack): Part[] {
   const nameOf = (id: string) => cast.find(c => c.need.id === id)?.need.name ?? id;
   const beats = scene.beats.map(b => {
-    const { frames, before, sound } = timing.beats.find(t => t.beat === b.id)!;
+    const read = timing.beats.find(t => t.beat === b.id)!;
+    const heard = phrasesOf(b.quote).map(({ text, letter }) => `${(read.before / FPS + secondOf(read, b.quote, letter)).toFixed(1)} ${text}`);
     const sights = b.mustSee.map(m => `- ${m.level === 'must' ? 'phải thấy' : 'nên thấy'} (${{ object: 'vật', action: 'hành động', expression: 'biểu cảm' }[m.kind]}): ${m.what}${m.uses.length ? ` [${m.uses.join(', ')}]` : ''}`);
-    return `${b.id} · dài ${(frames / FPS).toFixed(1)} giây, lời đọc từ ${(before / frames).toFixed(2)} đến ${((before + sound) / frames).toFixed(2)} · ${b.speaker ? `${nameOf(b.speaker)} nói` : 'người dẫn đọc'}:\n"${b.quote.trim()}"\n${sights.join('\n')}`;
+    return `${b.id} · dài ${(read.frames / FPS).toFixed(1)} giây · ${b.speaker ? `${nameOf(b.speaker)} nói` : 'người dẫn đọc'}:\n"${b.quote.trim()}"\nMốc đọc, giây tính từ đầu beat: ${heard.join(' | ')}\n${sights.join('\n')}`;
   });
-  return [{ text: [`Cảnh ${scene.id}: ${scene.title}`, ...beats, ...(absent.length ? [`Kho không có tranh cho: ${absent.map(a => a.name).join(', ')}. Đừng lấy thứ khác thay vào.`] : [])].join('\n\n') }];
+  return [{ text: [`Cảnh ${scene.id}: ${scene.title}`, `Có mặt: ${scene.present.map(nameOf).join(', ') || 'không có ai'}`, ...beats, ...(absent.length ? [`Kho không có tranh cho: ${absent.map(a => a.name).join(', ')}. Đừng lấy thứ khác thay vào.`] : [])].join('\n\n') }];
 }
 
 function cast({ cast }: ScenePack): Part[] {

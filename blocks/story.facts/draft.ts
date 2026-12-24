@@ -4,7 +4,7 @@ import { NeedId } from '#contracts';
 const Text = z.string().trim().min(1);
 const Sentence = z.number().int().min(1);
 
-/** What the model hands in: numbers instead of the author's words, and no ids of its own for scenes, beats and sights. */
+/** What the model writes: numbers instead of the author's words, and no ids of its own for scenes, beats and sights. */
 export const StoryDraft = z.object({
   needs: z.array(
     z.object({
@@ -19,6 +19,7 @@ export const StoryDraft = z.object({
     .array(
       z.object({
         title: Text,
+        present: z.array(NeedId).describe('Mã của mọi vai đang ở nơi này trong cảnh này, kể cả người chỉ đứng đó, chỉ nghe, hay vừa được gọi và ở trong tầm mắt'),
         beats: z
           .array(
             z.object({
@@ -44,4 +45,5 @@ export const StoryDraft = z.object({
     .min(1),
 });
 export type StoryDraft = z.infer<typeof StoryDraft>;
-export type DraftBeat = StoryDraft['scenes'][number]['beats'][number];
+export type DraftNeed = StoryDraft['needs'][number];
+export type DraftScene = StoryDraft['scenes'][number];

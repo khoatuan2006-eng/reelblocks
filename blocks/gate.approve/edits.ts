@@ -21,6 +21,7 @@ const rules: Record<string, Rule> = {
       ...beats.filter(b => !isRole(b.speaker)).map(b => `${b.id}: người nói "${b.speaker}" không phải một vai`),
       ...after.needs.filter(n => !isRole(n.usedBy)).map(n => `${n.id}: "${n.usedBy}" không phải một vai`),
       ...sights.flatMap(m => m.uses.filter(u => !needs.has(u)).map(u => `${m.id}: chưa có nhu cầu "${u}"`)),
+      ...after.scenes.flatMap(s => s.present.filter(id => !isRole(id)).map(id => `${s.id}: "${id}" không phải một vai nên không ghi là có mặt được`)),
       // scene.pack cannot build such a scene, and would only say so after the casting was paid for.
       ...after.scenes.filter(s => !s.beats.some(b => b.mustSee.some(m => m.uses.some(u => needs.get(u)?.kind === 'place')))).map(s => `${s.id}: phải còn ít nhất một nơi chốn trong các điều phải thấy`),
     ];
@@ -36,6 +37,13 @@ const rules: Record<string, Rule> = {
 export function edits(type: string, before: unknown, after: unknown): string[] {
   if (same(before, after)) return [];
   return rules[type]?.(before, after) ?? [`${type} không sửa ngay tại cổng được, hãy trả lại kèm góp ý`];
+}
+
+/** What no approval can make work, changed or not: the film would only stop later, where nothing is left to answer. */
+export function stuck(type: string, item: unknown): string[] {
+  if (type !== CastingLock.type) return [];
+  const { nowhere } = item as CastingLock;
+  return nowhere.length ? [`${nowhere.join(', ')} chưa có nơi chốn nào có hình nên không dựng được. Hãy trả lại cho phần chọn tài nguyên, ghi rõ nơi nào thay được`] : [];
 }
 
 /** Both sides went through the same schema, so their keys stand in the same order. */

@@ -2,6 +2,7 @@
   "scene": {
     "id": "S01",
     "title": "Người khách trong mưa",
+    "present": ["minh", "lan"],
     "beats": [
       {
         "id": "b1",
@@ -127,10 +128,10 @@
     {"need":{"id":"but","kind":"prop","name":"Chiếc bút","looks":"Bút máy","usedBy":null,"neededFor":[],"quotes":[]},"card":"psd_d0576d7713d07ca3772f#9"}
   ],
   "beats": [
-    {"beat":"b1","seconds":1.72,"before":8,"sound":52,"after":4,"frames":64},
-    {"beat":"b2","seconds":3.87,"before":4,"sound":116,"after":4,"frames":124},
-    {"beat":"b3","seconds":3.51,"before":6,"sound":105,"after":6,"frames":117},
-    {"beat":"b4","seconds":3.1,"before":4,"sound":93,"after":14,"frames":111}
+    {"beat":"b1","seconds":1.72,"marks":[],"before":8,"sound":52,"after":4,"frames":64},
+    {"beat":"b2","seconds":3.87,"marks":[],"before":4,"sound":116,"after":4,"frames":124},
+    {"beat":"b3","seconds":3.51,"marks":[],"before":6,"sound":105,"after":6,"frames":117},
+    {"beat":"b4","seconds":3.1,"marks":[],"before":4,"sound":93,"after":14,"frames":111}
   ],
   "cuts": [
     {"id":"b1.1","share":1,"place":"pho-mua","enter":"black","camera":{"from":{"x":640,"y":360,"zoom":1},"to":{"x":690,"y":400,"zoom":1.18},"how":"steady"},"things":[],"effects":[{"name":"rain","strength":1.6},{"name":"lightning","at":0.2,"until":0.4,"x":430,"y":60,"size":300}],"sounds":[{"name":"thunder-crack","at":0.15,"volume":0.7}]},

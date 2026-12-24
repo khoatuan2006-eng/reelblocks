@@ -14,6 +14,8 @@ Phần 2, "faults": những lỗi khác một người xem sẽ nhận ra. Khôn
 - Chữ che mặt, bong bóng chỉ sai người, chữ khó đọc.
 - Vật cầm tay lơ lửng, vật to nhỏ vô lý, người đứng xuyên qua đồ đạc.
 - Người đổi chỗ, đổi cỡ, biến mất giữa hai cut liền nhau mà truyện không nói.
+- Người có mặt trong cảnh mà không cut nào cho thấy.
+- Hình không khớp với lời đang nghe ở cut đó: lời nói một việc, hình là việc khác hoặc việc ấy đã qua.
 - Mặt hoặc dáng trái với cảm xúc của câu. Các khung gần như giống hệt nhau suốt cảnh. Nhân vật phụ bị làm mờ hoặc giấu đi.
 - weight: wrong là người xem thấy có gì đó sai. better là không sai nhưng nên đẹp hơn.
 - mend: scene khi dựng lại là sửa được. asset khi chính tranh của một thứ không dùng được, và ghi mã của nó vào "need". user khi chỉ người dùng quyết được.
@@ -24,7 +26,7 @@ Phần 2, "faults": những lỗi khác một người xem sẽ nhận ra. Khôn
 /** BLUEPRINT 19.11. Looks at the frames of a scene with fresh eyes. It never sees the plan or the director's reasons. */
 export default defineBlock({
   id: 'scene.review',
-  version: 1,
+  version: 2,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { brief: SceneBrief, frames: FrameSet },
@@ -40,9 +42,9 @@ export default defineBlock({
     return [
       { text: `Ai là ai, theo số trên ảnh:\n${who.names.map((n, i) => `${i + 1}. ${n.name} [${n.need}]: ${n.looks}`).join('\n')}` },
       { picture: who.picture },
-      { text: [`Cảnh ${scene.id}: ${scene.title}`, ...beats].join('\n\n') },
+      { text: [`Cảnh ${scene.id}: ${scene.title}`, `Có mặt: ${scene.present.map(nameOf).join(', ') || 'không có ai'}`, ...beats].join('\n\n') },
       ...frames.cuts.flatMap((c): Part[] => [
-        { text: `Cut ${c.cut}, trong lúc đọc ${c.beat}, dài ${c.seconds.toFixed(1)} giây. Đầu, giữa, cuối:` },
+        { text: `Cut ${c.cut}, dài ${c.seconds.toFixed(1)} giây, ${c.heard ? `nghe đọc: ${c.heard}` : 'không có lời đọc'}. Đầu, giữa, cuối:` },
         ...[...new Set([c.first, c.middle, c.last])].map(picture => ({ picture })),
       ]),
     ];

@@ -11,7 +11,7 @@ export async function openExample({ runner, files }: Services, voices: (Uint8Arr
   const choices = await Promise.all(
     (example.cast as { need: CastingLock['choices'][number]['need']; card: string }[]).map(async ({ need, card }) => ({ need, asset: await runner.tool<Taken>('assets.cut', { card, faces: null }), why: 'chọn tay cho cảnh mẫu', passed: [] })),
   );
-  const casting: CastingLock = { choices, gaps: [], remarks: [] };
+  const casting: CastingLock = { choices, gaps: [], nowhere: [], remarks: [] };
   const beats = example.beats.map((b, i) => ({ ...b, file: voices[i] ? files.put(voices[i], 'mp3') : files.put(hum(b.sound / FPS), 'wav') }));
   const timing: TimingLock = { scene: scene.id, fps: FPS, voice: { id: 'none.example', speed: 1, pad: 0 }, beats, frames: beats.reduce((sum, b) => sum + b.frames, 0) };
   const { pack, brief } = (await runner.run(scenePack, { scene, casting, timing })).outputs;

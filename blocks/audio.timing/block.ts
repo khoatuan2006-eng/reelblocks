@@ -17,7 +17,7 @@ function restAfter({ quote, speaker }: Beat): number {
 /** BLUEPRINT 19.8. Has every beat of a scene read aloud and counts how many frames it lasts. The pictures follow the voice. */
 export default defineBlock({
   id: 'audio.timing',
-  version: 1,
+  version: 2,
   kind: 'code',
   input: { scene: Scene, voice: Voice },
   output: { timing: TimingLock },
@@ -26,9 +26,9 @@ export default defineBlock({
   async run({ scene, voice }, { tool }) {
     const beats = await Promise.all(
       scene.beats.map(async (beat, i) => {
-        const { file, seconds } = await tool<Spoken>('voice.speak', { text: beat.quote, voice: voice.id, speed: voice.speed });
+        const { file, seconds, marks } = await tool<Spoken>('voice.speak', { text: beat.quote, voice: voice.id, speed: voice.speed });
         const before = i ? 0 : OPENING, sound = Math.max(SHORTEST, Math.ceil(seconds * FPS)), after = restAfter(beat);
-        return { beat: beat.id, file, seconds, before, sound, after, frames: before + sound + voice.pad + after };
+        return { beat: beat.id, file, seconds, marks, before, sound, after, frames: before + sound + voice.pad + after };
       }),
     );
     const timing: TimingLock = { scene: scene.id, fps: FPS, voice, beats, frames: beats.reduce((sum, b) => sum + b.frames, 0) };

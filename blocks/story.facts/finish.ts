@@ -1,4 +1,5 @@
 import type { Scene, StoryFacts } from '#contracts';
+import { sceneId } from './check.ts';
 import type { StoryDraft } from './draft.ts';
 
 /** Lines of the story that go along with a need, for whoever looks for its picture. */
@@ -7,9 +8,12 @@ const QUOTES = 3;
 /** Turns an accepted draft into facts: numbers become the author's own words, and everything gets its id. */
 export function factsFrom(sentences: string[], draft: StoryDraft): StoryFacts {
   let n = 0;
-  const scenes: Scene[] = draft.scenes.map(({ title, beats }, i) => ({
-    id: `S${String(i + 1).padStart(2, '0')}`,
+  const roles = draft.needs.filter(n => n.kind === 'role').map(n => n.id);
+  const scenes: Scene[] = draft.scenes.map(({ title, present, beats }, i) => ({
+    id: sceneId(i),
     title,
+    // Whoever speaks or does something is there, said or not.
+    present: roles.filter(id => present.includes(id) || beats.some(b => b.speaker === id || b.mustSee.some(m => m.uses.includes(id)))),
     beats: beats.map(({ from, to, speaker, mustSee }) => {
       const id = `b${++n}`;
       return { id, quote: sentences.slice(from - 1, to).join(''), speaker, mustSee: mustSee.map((m, k) => ({ id: `${id}.m${k + 1}`, ...m, uses: [...new Set(m.uses)] })) };

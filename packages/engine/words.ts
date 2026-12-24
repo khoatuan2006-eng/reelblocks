@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { createCanvas, GlobalFonts, type SKRSContext2D as Context } from '@napi-rs/canvas';
-import { VIEW, type Words } from '#contracts';
+import { phrasesOf, VIEW, type Words } from '#contracts';
 import { HEX, INK, seeThrough } from './colors.ts';
 
 const TALK = 'Reel Talk', LETTERS = 'Reel Letters';
@@ -196,7 +196,7 @@ const GLANCE = 44;
 /** What shows at once: whole phrases, short enough to read at a glance. */
 function captionsOf(quote: string): string[][] {
   const shown: string[] = [];
-  for (const phrase of quote.replace(/\s+/g, ' ').trim().split(/(?<=[,.!?;:…]["”»’)]*) /)) {
+  for (const phrase of phrasesOf(quote).map(p => p.text)) {
     const last = shown.at(-1);
     if (last !== undefined && last.length + 1 + phrase.length <= GLANCE) shown[shown.length - 1] = `${last} ${phrase}`;
     else shown.push(phrase);
@@ -207,11 +207,11 @@ function captionsOf(quote: string): string[][] {
   });
 }
 
-/** The part of `quote` being read when `along` (0 to 1) of it has been heard. */
-export function captionAt(quote: string, along: number): string[] {
-  const all = captionsOf(quote), lengths = all.map(rows => rows.join(' ').length), total = lengths.reduce((sum, l) => sum + l, 0);
-  let heard = 0;
-  return all.find((_, i) => along * total < (heard += lengths[i]!)) ?? all.at(-1) ?? [];
+/** The part of `quote` being read when so many letters of it were heard. */
+export function captionAt(quote: string, letters: number): string[] {
+  const all = captionsOf(quote);
+  let shown = 0;
+  return all.find(rows => letters < (shown += rows.join(' ').length + 1)) ?? all.at(-1) ?? [];
 }
 
 export function drawCaption(ctx: Context, rows: string[]): void {

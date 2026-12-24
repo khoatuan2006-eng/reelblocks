@@ -3,7 +3,7 @@ import { SentBack, type Bench, type Desk, type Part, type Tool } from '#core';
 import { CutDraft, CutId, FPS, MusicDraft, NeedId, type FrameSet, type ScenePack, type ScenePlan, type SceneState, type Taken } from '#contracts';
 import type { SoundInfo } from '#assets';
 import type { FrameJob, Frames } from '#engine';
-import { framed, inOrder, notesOn, timed, unheard, wrongIn, type Draft } from './rules.ts';
+import { framed, heardIn, inOrder, notesOn, timed, unheard, wrongIn, type Draft } from './rules.ts';
 
 const Text = z.string().trim().min(1);
 const Moment = z.number().min(0).max(1);
@@ -23,8 +23,8 @@ function draw(desk: Tools, cuts: CutDraft[], pack: ScenePack, shots: FrameJob['s
 
 /** Start, middle and end of every cut, large. */
 export async function framesOf(desk: Tools, cuts: CutDraft[], pack: ScenePack): Promise<FrameSet> {
-  const film = timed(cuts, pack), { pictures } = await draw(desk, cuts, pack, film.flatMap(c => [0, 0.5, 1].map(moment => ({ cut: c.id, moment }))), false);
-  return { scene: pack.scene.id, cuts: film.map((c, i) => ({ cut: c.id, beat: c.beat, seconds: c.frames / FPS, first: pictures[3 * i]!, middle: pictures[3 * i + 1]!, last: pictures[3 * i + 2]! })) };
+  const film = timed(cuts, pack), heard = heardIn(cuts, pack), { pictures } = await draw(desk, cuts, pack, film.flatMap(c => [0, 0.5, 1].map(moment => ({ cut: c.id, moment }))), false);
+  return { scene: pack.scene.id, cuts: film.map((c, i) => ({ cut: c.id, beat: c.beat, seconds: c.frames / FPS, heard: heard.get(c.id)!, first: pictures[3 * i]!, middle: pictures[3 * i + 1]!, last: pictures[3 * i + 2]! })) };
 }
 
 /** The plan as others read it: every cut with its length, every sound with its file. */
@@ -49,6 +49,7 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
     const lines = timed(cuts, pack).map(c => `${c.id} (${seconds(c.frames)})`), open = pack.scene.beats.filter(b => !cuts.some(c => c.id.startsWith(`${b.id}.`))).map(b => b.id);
     return `Trên bàn: ${lines.join(', ') || 'chưa có cut nào'}.${open.length ? ` Chưa dựng: ${open.join(', ')}.` : ' Mọi beat đều có cut.'}`;
   };
+  const listen = (id: string): string => `${id} nghe đọc: ${heardIn(cuts, pack).get(id) || '(không có lời)'}`;
   const need = (id: string) => {
     if (!cuts.some(c => c.id === id)) throw Error(`Chưa có cut ${id}. ${plan()}`);
   };
@@ -66,7 +67,7 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
       if (cropped.length) throw Error(`Chưa ghi ${cut.id}: mép khung cắt mất chữ ${cropped.map(c => `"${c.text}"`).join(', ')}`);
       cuts = next;
       const notes = [...moved, ...notesOn(cut, cuts, before, pack)];
-      return [{ text: [plan(), ...(notes.length ? [`Số đo để bạn cân nhắc, không phải lỗi:\n- ${notes.join('\n- ')}`] : [])].join('\n') }, ...pictures.map(picture => ({ picture }))];
+      return [{ text: [plan(), listen(cut.id), ...(notes.length ? [`Số đo để bạn cân nhắc, không phải lỗi:\n- ${notes.join('\n- ')}`] : [])].join('\n') }, ...pictures.map(picture => ({ picture }))];
     }, true),
     tool('plan.drop_cut', 'Bỏ một cut khỏi bàn.', z.object({ id: CutId }), async ({ id }) => {
       need(id);
@@ -86,7 +87,8 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
     tool('plan.overview', 'Xem cả cảnh: ảnh giữa của mọi cut theo thứ tự. Dùng để soát mạch, nhịp và bố trí trước khi nộp.', z.object({}), async () => {
       if (!cuts.length) throw Error(plan());
       const pages = Array.from({ length: Math.ceil(cuts.length / ON_ONE) }, (_, i) => cuts.slice(i * ON_ONE, (i + 1) * ON_ONE));
-      const drawn: Part[] = [{ text: plan() }];
+      const unseen = pack.cast.filter(({ need }) => pack.scene.present.includes(need.id) && !cuts.some(c => c.things.some(t => t.what === need.id))).map(c => c.need.name);
+      const drawn: Part[] = [{ text: [plan(), ...cuts.map(c => listen(c.id)), ...(unseen.length ? [`Có mặt mà chưa cut nào cho thấy: ${unseen.join(', ')}`] : [])].join('\n') }];
       for (const page of pages) drawn.push(...(await draw(desk, cuts, pack, page.map(c => ({ cut: c.id, moment: 0.5 })), true)).pictures.map(picture => ({ picture })));
       return drawn;
     }),

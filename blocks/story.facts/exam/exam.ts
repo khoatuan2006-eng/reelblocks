@@ -25,6 +25,15 @@ const shows = (words: string, ...names: RegExp[]): Say => story => {
   const used = (beatWith(story, words)?.mustSee ?? []).filter(m => m.level === 'must').flatMap(m => m.uses.map(id => nameOf(story, id)));
   return names.filter(name => !used.some(u => name.test(u))).map(name => `beat có "${words}" phải thấy ${name}, nhận ${used.join(', ') || 'không có gì'}`);
 };
+/** The scene of these words has them there, or it has not. */
+const there = (words: string, who: RegExp): Say => story => (presentAt(story, words).some(n => who.test(n)) ? [] : [`ở cảnh có "${words}" phải có mặt ${who}, nhận ${presentAt(story, words).join(', ') || 'không ai'}`]);
+const away = (words: string, who: RegExp, why: string): Say => story => presentAt(story, words).filter(n => who.test(n)).map(n => `${n} không có mặt ở cảnh có "${words}": ${why}`);
+const presentAt = (story: StoryFacts, words: string): string[] => (sceneWith(story, words)?.present ?? []).map(id => nameOf(story, id));
+/** One thing that looks different later on needs a picture for each. */
+const states = (name: RegExp, count: number, why: string): Say => story => {
+  const found = named(story, 'prop', name).map(n => n.name);
+  return found.length >= count ? [] : [`cần ${count} đồ vật khớp ${name} vì ${why}, nhận ${found.join(', ') || 'không có'}`];
+};
 const apart = (words: string, later: string): Say => story => (sceneWith(story, words) === sceneWith(story, later) ? [`"${words}" và "${later}" phải ở hai cảnh khác nhau`] : []);
 const owned = (thing: RegExp, owner: RegExp): Say => story => named(story, 'prop', thing).filter(n => !n.usedBy || !owner.test(nameOf(story, n.usedBy))).map(n => `${n.name} phải thuộc về ${owner}`);
 
@@ -40,7 +49,7 @@ const always = (source: StorySource): Say => story => [
 
 const tale = (title: string, ...paragraphs: string[]): StorySource => ({ title, text: paragraphs.join('\n\n') });
 
-/** The traps of BLUEPRINT 13.1, set again with people and words made up for this exam. */
+/** The traps of BLUEPRINT 13.1 and of the first whole film, set again with people and words made up for this exam. */
 const cases: [StorySource, Say[]][] = [
   [
     tale(
@@ -181,6 +190,88 @@ const cases: [StorySource, Say[]][] = [
       says('Con thử đi', /bố/i),
       shows('đưa cho tôi chiếc chìa khóa', /bố/i, /chìa khóa/i),
       apart('tích tắc, tích tắc', 'Tối hôm đó'),
+    ],
+  ],
+  [
+    tale(
+      'Hẹn trước cổng trường',
+      'Sáng hôm sau, Minh đứng chờ trước cổng trường. Cậu nhìn đồng hồ, thở dài.',
+      'Cậu rút điện thoại gọi cho mẹ. Đầu dây bên kia không ai nhấc máy.',
+      '"Lan ơi, ở đây!" Minh bỗng vẫy tay gọi lớn.',
+    ),
+    [
+      one('role', /minh/i),
+      one('role', /lan/i),
+      never('role', /mẹ/i, 'ở đầu dây bên kia, không xuất hiện'),
+      one('place', /cổng|trường/i),
+      one('prop', /đồng hồ/i),
+      one('prop', /điện thoại/i),
+      there('Lan ơi, ở đây', /lan/i),
+      says('Lan ơi, ở đây', /minh/i),
+      shows('vẫy tay gọi lớn', /minh/i),
+    ],
+  ],
+  [
+    tale(
+      'Tin từ cha',
+      'Lan nhận phong thư dán sáp đỏ từ tay người đưa thư.',
+      'Cô ngồi xuống bậc thềm, bóc lớp sáp, rút tờ thư ra đọc. Nét chữ của cha nghiêng nghiêng, nhòe đi vì nước mưa.',
+      '"Cha sắp về rồi!" Lan reo lên với con mèo đang nằm cạnh.',
+    ),
+    [
+      one('role', /lan/i),
+      one('role', /đưa thư/i),
+      one('role', /mèo/i),
+      never('role', /cha/i, 'chưa về, chỉ được nhắc tới'),
+      states(/thư/i, 2, 'phong thư còn niêm và tờ thư đã mở là hai hình khác nhau'),
+      there('Cha sắp về rồi', /mèo/i),
+      says('Cha sắp về rồi', /lan/i),
+      shows('rút tờ thư ra đọc', /lan/i, /thư/i),
+    ],
+  ],
+  [
+    tale(
+      'Chuyến tàu đêm',
+      'Chín giờ tối, sân ga chỉ còn vài ngọn đèn vàng. Duy kéo chiếc va li nâu chạy dọc theo con tàu.',
+      '"Còn một phút nữa là tàu chạy!" Bác soát vé giục.',
+      'Duy nhảy lên bậc cửa vừa lúc còi hú. Con tàu rùng mình chuyển bánh.',
+      'Trong toa số năm, một bà cụ ngồi bên cửa sổ, ôm chiếc giỏ tre trong lòng. Duy đặt va li lên giá rồi ngồi xuống đối diện.',
+      '"Cháu về đâu?" Bà cụ hỏi.',
+      '"Dạ, cháu về ga Đá Trắng. Ông nội cháu ốm."',
+      'Bà cụ gật đầu, mở giỏ lấy ra một quả cam đưa cho Duy. Quả cam còn nguyên cuống lá xanh.',
+      'Nửa đêm, tàu dừng ở một ga nhỏ trên núi. Sương trắng phủ kín đường ray. Duy bước xuống sân ga, hít một hơi thật sâu.',
+      'Một con chó gầy từ trong sương đi ra, nhìn cậu không chớp mắt. Duy bóc quả cam, chia cho nó một múi. Nó ngửi rồi quay đi.',
+      '"Lên tàu thôi cháu ơi!" Bà cụ thò đầu ra cửa sổ gọi.',
+      'Khi Duy trở lại toa số năm, bà cụ đã ngủ. Chiếc giỏ tre lăn dưới chân ghế. Cậu nhặt lên, khẽ đặt lại vào lòng bà.',
+      'Trong giỏ có một tấm ảnh cũ. Duy giật mình. Người đàn ông trẻ trong ảnh giống hệt ông nội.',
+      'Sáng sớm, tàu vào ga Đá Trắng. Nắng trải vàng trên mái ngói. Ông nội chống gậy đứng đợi ở cuối sân ga.',
+      '"Ông khỏe rồi ạ?" Duy chạy tới ôm chầm lấy ông.',
+      '"Ông khỏe. Có người nhắn là hôm nay cháu về." Ông cười, mắt nhìn qua vai cậu.',
+      'Duy quay lại. Cửa sổ toa số năm trống không. Trên ghế chỉ còn một quả cam nằm lăn lóc.',
+    ),
+    [
+      one('role', /duy/i),
+      one('role', /bà cụ/i),
+      one('role', /ông nội/i),
+      one('role', /chó/i),
+      one('place', /toa/i),
+      one('prop', /va li/i),
+      one('prop', /giỏ/i),
+      one('prop', /ảnh/i),
+      apart('Con tàu rùng mình', 'một bà cụ ngồi bên cửa sổ'),
+      apart('đưa cho Duy', 'Nửa đêm'),
+      apart('Nó ngửi rồi quay đi', 'bà cụ đã ngủ'),
+      apart('giống hệt ông nội', 'Sáng sớm'),
+      says('Còn một phút nữa', /soát vé/i),
+      says('Cháu về đâu', /bà cụ/i),
+      says('Dạ, cháu về ga', /duy/i),
+      says('Lên tàu thôi', /bà cụ/i),
+      says('Có người nhắn', /ông nội/i),
+      there('Lên tàu thôi', /bà cụ/i),
+      away('một bà cụ ngồi bên cửa sổ', /ông nội/i, 'chỉ được nhắc tới'),
+      away('Người đàn ông trẻ trong ảnh', /ông nội/i, 'chỉ có trong tấm ảnh'),
+      away('Cửa sổ toa số năm trống không', /bà cụ/i, 'đã biến mất'),
+      shows('chia cho nó một múi', /duy/i, /chó/i, /cam/i),
     ],
   ],
 ];

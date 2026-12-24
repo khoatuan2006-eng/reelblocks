@@ -23,7 +23,7 @@ async function ask(path, body) {
 }
 
 const STATES = { done: ['✓', 'xong'], waiting: ['●', 'chờ bạn'], failed: ['✕', 'hỏng'], blocked: ['·', 'chưa tới lượt'] };
-const NAMES = { facts: 'Đọc truyện', okStory: 'Duyệt truyện', cast: 'Chọn tài nguyên', join: 'Gom tài nguyên', okCasting: 'Duyệt tài nguyên', timing: 'Đọc lời', scene: 'Cảnh', pack: 'Gom gói', direct: 'Dựng', review: 'Soát', okScene: 'Duyệt cảnh', render: 'Xuất cảnh', video: 'Ghép phim' };
+const NAMES = { facts: 'Đọc truyện', okStory: 'Duyệt truyện', scout: 'Dò kho', index: 'Đọc file', sheet: 'Vẽ xem thử', describe: 'Lập thẻ', cast: 'Chọn tài nguyên', join: 'Gom tài nguyên', okCasting: 'Duyệt tài nguyên', timing: 'Đọc lời', scene: 'Cảnh', pack: 'Gom gói', direct: 'Dựng', review: 'Soát', okScene: 'Duyệt cảnh', render: 'Xuất cảnh', video: 'Ghép phim' };
 const WAYS = { author: 'Viết lại phần truyện', asset: 'Chọn lại tài nguyên', scene: 'Dựng lại cảnh' };
 const nameOf = at => at.split('/').map(p => NAMES[p] ?? p).join(' · ');
 
@@ -134,12 +134,14 @@ const VIEWS = {
       draw();
       return box;
     };
+    const here = scene => h('div', { class: 'card' }, h('span', {}, 'Ai có mặt trong cảnh: '), roles.map(r => h('label', { class: 'pick' },
+      h('input', { type: 'checkbox', checked: scene.present.includes(r.id), onchange: e => (scene.present = roles.filter(o => (o === r ? e.target.checked : scene.present.includes(o.id))).map(o => o.id)) }), r.name)));
     return {
       about: 'Sửa được mọi thứ, trừ lời truyện.',
       show: [
         h('h3', {}, 'Cần có hình của'),
         h('div', { class: 'grid' }, story.needs.map(n => h('div', { class: 'card' }, h('span', { class: 'tag' }, KINDS[n.kind]), field('Tên', n.name, v => (n.name = v)), field('Trông thế nào', n.looks, v => (n.looks = v), true)))),
-        story.scenes.map(s => [h('h2', { style: { marginTop: '28px' } }, `${s.id}. ${s.title}`), s.beats.map(b => h('div', { class: 'card' }, h('p', { class: 'quote' }, b.quote.trim()),
+        story.scenes.map(s => [h('h2', { style: { marginTop: '28px' } }, `${s.id}. ${s.title}`), here(s), s.beats.map(b => h('div', { class: 'card' }, h('p', { class: 'quote' }, b.quote.trim()),
           h('label', {}, 'Người nói', h('select', { onchange: e => (b.speaker = e.target.value || null) }, [[null, 'người dẫn đọc'], ...roles.map(r => [r.id, r.name])].map(([id, name]) => h('option', { value: id ?? '', selected: id === b.speaker }, name)))),
           h('label', {}, 'Người xem phải thấy'), sights(b)))]),
       ],
@@ -159,6 +161,7 @@ const VIEWS = {
     return {
       about: casting.gaps.length ? 'Kho còn thiếu vài thứ. Hãy trả lời từng chỗ.' : 'Đủ tài nguyên cho mọi cảnh.',
       show: [
+        casting.nowhere.length > 0 && h('div', { class: 'card' }, h('h3', { class: 'bad' }, `Chưa duyệt được: ${casting.nowhere.join(', ')} chưa có nơi chốn nào có hình`), h('p', { style: { margin: 0 } }, 'Hãy trả lại phần chọn tài nguyên cho nơi đó và ghi nơi nào thay được, hoặc thêm file vào kho.')),
         casting.gaps.map(g => [h('h3', { class: 'so' }, `Không có hình của: ${name(g.need)}`), g.lost.map(answer)]),
         casting.remarks.length > 0 && h('div', { class: 'card' }, h('h3', {}, 'Để bạn cân nhắc'), h('ul', {}, casting.remarks.map(r => h('li', {}, r)))),
         h('div', { class: 'grid' }, casting.choices.map(({ need, asset, why, passed }) => h('div', { class: 'card' }, asset ? figure(asset) : h('div', { class: 'figure' }), h('span', { class: 'tag' }, KINDS[need.kind]), h('h3', { style: { marginTop: '6px' } }, need.name), h('p', { class: 'sub', style: { margin: '0 0 8px' } }, need.looks), h('p', { style: { margin: 0 } }, asset ? `Chọn "${asset.card.name}". ${why}` : `Không chọn. ${why}`),

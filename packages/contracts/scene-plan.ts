@@ -161,8 +161,9 @@ export type ScenePlan = Of<typeof ScenePlan>;
 /** Three moments of every cut, as a viewer sees them. */
 export const FrameSet = contract(
   'FrameSet',
-  1,
-  z.object({ scene: SceneId, cuts: z.array(z.object({ cut: CutId, beat: BeatId, seconds: z.number().positive(), first: FileName, middle: FileName, last: FileName })).min(1) }),
+  2,
+  /** `heard`: the words read while the cut is on. */
+  z.object({ scene: SceneId, cuts: z.array(z.object({ cut: CutId, beat: BeatId, seconds: z.number().positive(), heard: z.string(), first: FileName, middle: FileName, last: FileName })).min(1) }),
 );
 export type FrameSet = Of<typeof FrameSet>;
 

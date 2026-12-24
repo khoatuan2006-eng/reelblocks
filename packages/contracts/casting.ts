@@ -27,7 +27,11 @@ export type Taken = z.infer<typeof Taken>;
 const Passed = z.object({ card: CardId, name: Text, why: Text });
 
 /** What plays one need of the story. No asset is a valid answer: a near miss would put a wrong thing into the film. */
-export const CastChoice = contract('CastChoice', 1, z.object({ need: AssetNeed.schema, asset: Taken.nullable(), why: Text, passed: z.array(Passed) }));
+export const CastChoice = contract(
+  'CastChoice',
+  1,
+  z.object({ need: AssetNeed.schema, asset: Taken.nullable(), why: Text, passed: z.array(Passed) }),
+);
 export type CastChoice = Of<typeof CastChoice>;
 
 /** What the user wants for a sight that has no asset. Null: not decided, so its scene waits (BLUEPRINT 7.3). */
@@ -46,10 +50,12 @@ const Gap = z.object({
 
 export const CastingLock = contract(
   'CastingLock',
-  1,
+  2,
   z.object({
     choices: z.array(CastChoice.schema),
     gaps: z.array(Gap),
+    /** Scenes none of whose places has a picture. They cannot be built, so the gate does not let them through. */
+    nowhere: z.array(SceneId),
     /** For the user to judge. They stop nothing. */
     remarks: z.array(Text),
   }),

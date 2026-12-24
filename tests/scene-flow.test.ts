@@ -20,7 +20,7 @@ const tools: Tool[] = [
 ];
 const given = {
   scene, before: null,
-  casting: { choices: pack.cast.map(c => ({ ...c, why: 'x', passed: [] })), gaps: [], remarks: [] },
+  casting: { choices: pack.cast.map(c => ({ ...c, why: 'x', passed: [] })), gaps: [], nowhere: [], remarks: [] },
   timing: { ...timing, beats: timing.beats.map(b => ({ ...b, file: files.put(hum(1), 'wav') })) } satisfies TimingLock,
 };
 const text = (parts: Part[]) => parts.flatMap(p => ('text' in p ? [p.text] : [])).join('\n');

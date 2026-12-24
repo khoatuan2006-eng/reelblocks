@@ -4,7 +4,7 @@ import { CastingLock, Scene, SceneBrief, ScenePack, TimingLock, type MustSee } f
 /** BLUEPRINT 19.9. Gathers what one scene needs, and parts what the reviewer may see from what the director gets. */
 export default defineBlock({
   id: 'scene.pack',
-  version: 1,
+  version: 2,
   kind: 'code',
   input: { scene: Scene, casting: CastingLock, timing: TimingLock },
   output: { pack: ScenePack, brief: SceneBrief },
@@ -14,7 +14,7 @@ export default defineBlock({
     const told = timing.beats.map(b => b.beat), beats = scene.beats.map(b => b.id);
     if (timing.scene !== scene.id || told.join() !== beats.join()) throw Error(`Lời đọc là của ${timing.scene} (${told.join(', ')}), còn cảnh ${scene.id} có ${beats.join(', ')}`);
 
-    const used = new Set(scene.beats.flatMap(b => [...(b.speaker ? [b.speaker] : []), ...b.mustSee.flatMap(m => m.uses)]));
+    const used = new Set([...scene.present, ...scene.beats.flatMap(b => [...(b.speaker ? [b.speaker] : []), ...b.mustSee.flatMap(m => m.uses)])]);
     const strange = [...used].filter(id => !casting.choices.some(c => c.need.id === id));
     if (strange.length) throw Error(`${scene.id} cần thứ chưa qua casting: ${strange.join(', ')}`);
     const mine = casting.choices.filter(c => used.has(c.need.id));
@@ -32,7 +32,7 @@ export default defineBlock({
       }
       return now;
     };
-    const settled: Scene = { ...scene, beats: scene.beats.map(b => ({ ...b, mustSee: b.mustSee.map(settle) })) };
+    const settled: Scene = { ...scene, present: scene.present.filter(id => cast.some(c => c.need.id === id)), beats: scene.beats.map(b => ({ ...b, mustSee: b.mustSee.map(settle) })) };
     if (open.length) throw Error(`${scene.id} còn chỗ thiếu chưa được quyết: ${open.join(', ')}`);
 
     const picture = await tool<string>('pictures.tile', { tiles: cast.map(c => c.asset.card.seen[0]!) });

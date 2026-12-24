@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Runner, Store, WorkDesk } from '#core';
 import type { StoryFacts } from '#contracts';
+import { openBench } from '../blocks/story.facts/bench.ts';
 import facts from '../blocks/story.facts/block.ts';
 import { problemsIn } from '../blocks/story.facts/check.ts';
 import type { StoryDraft } from '../blocks/story.facts/draft.ts';
@@ -14,9 +15,12 @@ import { numbered, sentencesOf } from '../blocks/story.facts/source.ts';
 type Needs = Record<string, [kind: 'role' | 'place' | 'prop', name: string, usedBy?: string]>;
 /** First sentence, last sentence, speaker, and what is used by what must be seen. */
 type Told = [from: number, to: number, speaker: string | null, uses: string[]];
-const drafted = (needs: Needs, ...scenes: Told[][]): StoryDraft => ({
+type Acted = Told[] & { present?: string[] };
+/** A scene with someone in it who neither speaks nor does anything that must be seen. */
+const beside = (present: string[], ...beats: Told[]): Acted => Object.assign(beats, { present });
+const drafted = (needs: Needs, ...scenes: Acted[]): StoryDraft => ({
   needs: Object.entries(needs).map(([id, [kind, name, usedBy = null]]) => ({ id, kind, name, looks: name, usedBy })),
-  scenes: scenes.map(beats => ({ title: 'Cảnh', beats: beats.map(([from, to, speaker, uses]) => ({ from, to, speaker, mustSee: [{ kind: 'action', what: 'Việc trong truyện', uses, level: 'must' }] })) })),
+  scenes: scenes.map(beats => ({ title: 'Cảnh', present: beats.present ?? [], beats: [...beats].map(([from, to, speaker, uses]) => ({ from, to, speaker, mustSee: [{ kind: 'action', what: 'Việc trong truyện', uses, level: 'must' }] })) })),
 });
 
 test('put together again the sentences are the story, whatever it is written like', () => {
@@ -46,12 +50,13 @@ test('numbers become words, ids run through the whole story, and needs know wher
   assert.equal(scenes[0]!.beats[0]!.quote, 'Lan thắp đèn. Đèn sáng.\n\n');
   assert.deepEqual(scenes[0]!.beats[0]!.mustSee[0]!.uses, ['lan', 'den', 'bep']);
   assert.deepEqual(needs.map(n => [n.id, n.neededFor]), [['lan', ['b1.m1', 'b4.m1', 'b5.m1']], ['den', ['b1.m1']], ['bep', ['b1.m1', 'b2.m1']], ['vuon', ['b3.m1']]]);
+  assert.deepEqual(scenes.map(s => s.present), [['lan'], ['lan']], 'ai nói hay làm thì có mặt, dù không ghi');
   assert.deepEqual(needs[0]!.quotes.map(q => q.trim()), ['Lan thắp đèn. Đèn sáng.', '"Ai đó?" Lan hỏi.', 'Lan ngồi.'], 'ba beat đầu, kể cả beat chỉ nói');
 });
 
 test('all mistakes come back at once, each with its place', () => {
   const sentences = sentencesOf('Một. Hai. Ba.\n***\nNăm. Sáu.'), needs: Needs = { lan: ['role', 'Lan'], bep: ['place', 'Bếp'] };
-  const wrong = (n: Needs, ...scenes: Told[][]) => problemsIn(sentences, drafted(n, ...scenes));
+  const wrong = (n: Needs, ...scenes: Acted[]) => problemsIn(sentences, drafted(n, ...scenes));
   assert.deepEqual(wrong(needs, [[1, 6, 'lan', ['bep']]]), []);
   assert.deepEqual(wrong(needs, [[1, 1, 'lan', ['bep']], [3, 5, null, ['lan']]]), ['S01 b2 (câu 3–5): bỏ sót câu 2 ở ngay trước', 'bỏ sót câu 6 ở cuối truyện']);
   assert.deepEqual(wrong(needs, [[1, 3, 'lan', ['bep']], [2, 6, null, ['lan']]]), ['S01 b2 (câu 2–6): phải bắt đầu từ câu 4, vì các câu trước đã dùng rồi']);
@@ -61,15 +66,56 @@ test('all mistakes come back at once, each with its place', () => {
     'den: usedBy "bep" không phải một role trong "needs"',
     'S01 b1 (câu 1–5): người nói "bep" không phải một role trong "needs"',
     'S02 b2 (câu 6): dùng "meo" mà "needs" không có',
-    'S02: chưa có nơi chốn nào trong "uses"',
-    'không beat nào dùng tới: den. Thêm vào "uses" đúng chỗ, hoặc bỏ khỏi "needs"',
+    'S02 chưa có nơi chốn nào trong "uses"',
+    'không cảnh nào dùng tới: den. Thêm vào đúng chỗ, hoặc bỏ khỏi "needs"',
   ]);
+  assert.deepEqual(wrong(needs, [[1, 3, null, ['bep']]], beside(['bep', 'lan'], [5, 6, null, ['bep']])), ['S02: bỏ sót câu 4 ở ngay trước', 'S02 "present" có "bep", không phải một role trong "needs"']);
   const twice = drafted(needs, [[1, 6, 'lan', ['bep']]]);
   assert.deepEqual(problemsIn(sentences, { ...twice, needs: [...twice.needs, twice.needs[0]!] }), ['"needs" trùng mã: lan']);
 });
 
+test('a story is laid out scene by scene, and one of them is done over without the rest', async () => {
+  const text = `Lan thắp đèn. Bà Tư ngồi bên cửa. ${'Mưa rơi mãi trên mái ngói cũ kỹ của căn nhà. '.repeat(6)}\n\nSáng ra, vườn trống. "Lan ơi!" Nam gọi.`, sentences = sentencesOf(text);
+  const { needs, scenes: [night, morning] } = drafted({ lan: ['role', 'Lan'], tu: ['role', 'Bà Tư bán trà'], nam: ['role', 'Nam'], bep: ['place', 'Bếp'], vuon: ['place', 'Vườn'] }, [[1, 2, null, ['lan', 'bep']], [3, 8, null, ['bep']]], [[9, 9, null, ['vuon']], [10, 11, 'nam', ['nam']]]);
+  const { tools, draft } = openBench(sentences, undefined), use = async (name: string, input: unknown = {}) => ((await tools.find(t => t.name === name)!.call(input)) as { text: string }[])[0]!.text;
+  await assert.rejects(use('story.put_scene', night), /Chưa ghi cảnh "Cảnh".*\n- b1 \(câu 1–2\): dùng "lan" mà "needs" không có/);
+  await assert.rejects(use('story.put_needs', { needs: [...needs, { ...needs[0]!, usedBy: 'bep' }], drop: [] }), /trùng mã: lan\n- lan: usedBy "bep"/);
+  assert.match(await use('story.put_needs', { needs, drop: [] }), /5 thứ cần có hình; chưa có cảnh nào\. Chưa có: câu 1–11\./);
+  const first = await use('story.put_scene', night);
+  assert.match(first, /S01 "Cảnh" \(câu 1–8, 2 beat\)\. Chưa có: câu 9–11\./);
+  assert.match(first, /b2 \(câu 3–8\) đọc lên khoảng 2\d giây/);
+  assert.match(first, /Bà Tư bán trà được nhắc ở câu 2 mà không có mặt ở S01/);
+  assert.match(await use('story.put_scene', morning), /Mọi câu đều đã có chỗ.*\n.*\n- Lan được nhắc ở câu 10 mà không có mặt ở S02.*thêm "lan" vào "present"/);
+  // Once the notes were read: the old woman is there, and so is Lan, who was called.
+  assert.doesNotMatch(await use('story.put_scene', { ...night!, present: ['tu'] }), /được nhắc/);
+  assert.doesNotMatch(await use('story.put_scene', { ...morning!, present: ['lan'] }), /Số đo/);
+  assert.deepEqual([draft().scenes.length, problemsIn(sentences, draft())], [2, []]);
+  // A scene that reaches into the next one takes its place, and what it held is open again.
+  assert.match(await use('story.put_scene', { ...night!, beats: [...night!.beats, { ...morning!.beats[0]!, mustSee: night!.beats[0]!.mustSee }] }), /S01 "Cảnh" \(câu 1–9, 3 beat\)\. Chưa có: câu 10–11\./);
+  assert.match(await use('story.show'), /- tu \[role\] Bà Tư bán trà: .*\n[^]*S01\. Cảnh\. Có mặt: không ghi ai\nb1 \(câu 1–2\): Việc trong truyện \[action, must: lan, bep\]/);
+  const again = openBench(sentences, draft());
+  assert.deepEqual(again.draft(), draft(), 'bài bị trả lại nằm sẵn trên bàn');
+});
+
 /** What a careful reader hands in for each story of the exam. */
 const good: Record<string, StoryDraft> = {
+  'Hẹn trước cổng trường': drafted({ minh: ['role', 'Minh'], lan: ['role', 'Lan'], 'dong-ho': ['prop', 'Đồng hồ đeo tay', 'minh'], 'dien-thoai': ['prop', 'Điện thoại', 'minh'], cong: ['place', 'Cổng trường'] }, beside(['lan'],
+    [1, 2, null, ['minh', 'dong-ho', 'cong']], [3, 4, null, ['minh', 'dien-thoai']], [5, 6, 'minh', ['minh']],
+  )),
+  'Tin từ cha': drafted({ lan: ['role', 'Lan'], 'dua-thu': ['role', 'Người đưa thư'], meo: ['role', 'Con mèo'], 'thu-niem': ['prop', 'Phong thư còn niêm'], 'thu-mo': ['prop', 'Tờ thư đã mở'], them: ['place', 'Bậc thềm trước nhà'] }, beside(['meo'],
+    [1, 1, null, ['lan', 'dua-thu', 'thu-niem', 'them']], [2, 3, null, ['lan', 'thu-mo']], [4, 5, 'lan', ['lan']],
+  )),
+  'Chuyến tàu đêm': drafted({
+    duy: ['role', 'Duy'], 'soat-ve': ['role', 'Bác soát vé'], 'ba-cu': ['role', 'Bà cụ'], cho: ['role', 'Con chó gầy'], 'ong-noi': ['role', 'Ông nội'],
+    'va-li': ['prop', 'Va li nâu', 'duy'], gio: ['prop', 'Giỏ tre', 'ba-cu'], cam: ['prop', 'Quả cam'], anh: ['prop', 'Tấm ảnh cũ', 'ba-cu'],
+    'san-ga': ['place', 'Sân ga đêm'], toa: ['place', 'Toa tàu số năm'], 'ga-nui': ['place', 'Ga nhỏ trên núi'], 'da-trang': ['place', 'Ga Đá Trắng'],
+  },
+    [[1, 2, null, ['duy', 'va-li', 'san-ga']], [3, 4, 'soat-ve', ['soat-ve']], [5, 6, null, ['duy']]],
+    [[7, 8, null, ['ba-cu', 'gio', 'duy', 'toa']], [9, 10, 'ba-cu', ['ba-cu']], [11, 12, 'duy', ['duy']], [13, 14, null, ['ba-cu', 'cam', 'duy']]],
+    [[15, 17, null, ['duy', 'ga-nui']], [18, 20, null, ['cho', 'duy', 'cam']], [21, 22, 'ba-cu', ['ba-cu']]],
+    [[23, 25, null, ['duy', 'gio', 'ba-cu', 'toa']], [26, 28, null, ['anh', 'duy']]],
+    [[29, 31, null, ['ong-noi', 'da-trang']], [32, 33, 'duy', ['duy', 'ong-noi']], [34, 36, 'ong-noi', ['ong-noi']], [37, 39, null, ['duy', 'toa', 'cam']]],
+  ),
   'Trận đấu trên cầu đá': drafted({ vu: ['role', 'Vũ'], 'hac-sa': ['role', 'Hắc Sa'], 'cu-xi': ['prop', 'Rìu Cự Xỉ', 'hac-sa'], cau: ['place', 'Cầu đá bắc qua vực'] }, [
     [1, 2, null, ['vu', 'cau']], [3, 4, null, ['hac-sa', 'cu-xi']], [5, 6, 'hac-sa', ['hac-sa']], [7, 9, null, ['vu']], [10, 10, null, ['hac-sa', 'cu-xi']], [11, 12, 'vu', ['vu']],
   ]),
@@ -104,7 +150,11 @@ test('good answers go through the block and pass the exam', async () => {
     await new Promise(setImmediate);
     const { id, parts } = desk.next()!;
     assert.match((parts[0] as { text: string }).text, new RegExp(`^Truyện: ${about}\n\n1\\. `));
-    assert.deepEqual((await desk.use(id, 'submit', good[about])).failed, false, about);
+    const { needs, scenes } = good[about]!;
+    for (const [tool, given] of [['story.put_needs', { needs, drop: [] }], ...scenes.map(s => ['story.put_scene', s]), ['submit', {}]] as [string, object][]) {
+      const { parts, failed } = await desk.use(id, tool, given);
+      assert.equal(failed, false, `${about}, ${tool}: ${parts.map(p => ('text' in p ? p.text : '')).join()}`);
+    }
     assert.deepEqual(mistakes((await running).outputs), [], about);
   }
 });
@@ -139,4 +189,11 @@ test('every trap of the exam is caught, and named', () => {
   caught('Phiên chợ cuối năm', s => s.needs.push(need('ga', 'role', 'Con gà trống')), /tò he/);
   caught('Chiếc đồng hồ trên gác', s => s.needs.push(need('ngoai', 'role', 'Bà ngoại')), /đã mất/);
   caught('Chiếc đồng hồ trên gác', s => (beats(s)[2]!.speaker = 'toi'), /Tôi vặn ba vòng.*người kể/);
+  caught('Hẹn trước cổng trường', s => (s.scenes[0]!.present = ['minh']), /Lan ơi, ở đây.*phải có mặt/);
+  caught('Hẹn trước cổng trường', s => s.needs.push(need('me', 'role', 'Mẹ')), /đầu dây bên kia/);
+  caught('Tin từ cha', s => (s.needs = s.needs.filter(n => n.id !== 'thu-mo')), /cần 2 đồ vật|phải thấy \/thư/);
+  caught('Tin từ cha', s => (s.scenes[0]!.present = ['lan', 'dua-thu']), /phải có mặt \/mèo/);
+  caught('Chuyến tàu đêm', s => s.scenes[1]!.present.push('ong-noi'), /chỉ được nhắc tới/);
+  caught('Chuyến tàu đêm', s => s.scenes[4]!.present.push('ba-cu'), /đã biến mất/);
+  caught('Chuyến tàu đêm', s => (s.scenes = [...s.scenes.slice(0, 2), { ...s.scenes[2]!, beats: [...s.scenes[2]!.beats, ...s.scenes[3]!.beats] }, s.scenes[4]!]), /hai cảnh khác nhau/);
 });

@@ -1,5 +1,5 @@
 import type { SoundInfo } from '#assets';
-import { EFFECTS, VIEW, type Cut, type CutDraft, type MusicDraft, type ScenePack, type SceneState, type Taken, type Thing } from '#contracts';
+import { EFFECTS, FPS, secondOf, spoken, VIEW, type Cut, type CutDraft, type MusicDraft, type ScenePack, type SceneState, type Taken, type Thing } from '#contracts';
 
 export interface Draft {
   cuts: CutDraft[];
@@ -24,6 +24,21 @@ export function timed(cuts: CutDraft[], { timing }: ScenePack): TimedCut[] {
       return { ...cut, beat, frames: own };
     });
   });
+}
+
+/** The words that are read while each cut is on, by the id of the cut. */
+export function heardIn(cuts: CutDraft[], pack: ScenePack): Map<string, string> {
+  const film = timed(cuts, pack);
+  return new Map(pack.timing.beats.flatMap(read => {
+    const mine = film.filter(c => c.beat === read.beat), quote = pack.scene.beats.find(b => b.id === read.beat)!.quote;
+    const words = [...spoken(quote).matchAll(/\S+/g)].map(({ 0: word, index }) => ({ word, at: read.before + secondOf(read, quote, index) * FPS }));
+    let end = 0;
+    return mine.map(({ id, frames }): [string, string] => {
+      const start = end;
+      end += frames;
+      return [id, words.filter(w => w.at >= start && w.at < end).map(w => w.word).join(' ')];
+    });
+  }));
 }
 
 /** How things stand when a cut is over. */

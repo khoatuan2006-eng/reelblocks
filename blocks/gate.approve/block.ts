@@ -1,5 +1,5 @@
 import { defineBlock, type Contract, type HumanBlock, type Ports } from '#core';
-import { edits } from './edits.ts';
+import { edits, stuck } from './edits.ts';
 
 /**
  * BLUEPRINT 19.5. Where the user approves one kind of data or sends it back. `show` is what is laid beside it, such as
@@ -8,11 +8,11 @@ import { edits } from './edits.ts';
 export default function gate<T, S extends Ports>(item: Contract<T>, show = {} as S): HumanBlock<{ item: Contract<T> } & S, { item: Contract<T> }> {
   return defineBlock<{ item: Contract<T> } & S, { item: Contract<T> }>({
     id: 'gate.approve',
-    version: 1,
+    version: 2,
     kind: 'human',
     input: { item, ...show },
     output: { item },
     tools: [],
-    check: (given, approved) => edits(item.type, (given as { item: T }).item, (approved as { item: T }).item),
+    check: (given, approved) => [...edits(item.type, (given as { item: T }).item, (approved as { item: T }).item), ...stuck(item.type, (approved as { item: T }).item)],
   });
 }

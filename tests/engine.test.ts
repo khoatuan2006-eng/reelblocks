@@ -97,8 +97,8 @@ test('words cut off by the edge are reported, captions and rulers are drawn', as
 
 test('captions show whole phrases at a glance, never cutting a number', () => {
   const quote = 'Minh đẩy cửa bước vào tiệm sách cũ, giũ nước mưa khỏi vai áo và nhìn quanh.\n';
-  assert.deepEqual([0, 0.44, 0.5, 1].map(at => captionAt(quote, at).join('/')), ['Minh đẩy cửa bước vào tiệm sách cũ,', 'Minh đẩy cửa bước vào tiệm sách cũ,', 'giũ nước mưa khỏi vai áo và nhìn quanh.', 'giũ nước mưa khỏi vai áo và nhìn quanh.']);
-  assert.deepEqual(captionAt('Lúc 8:30, có 3.000 người.', 0.9), ['Lúc 8:30, có 3.000 người.']);
+  assert.deepEqual([0, 34, 36, 75].map(letters => captionAt(quote, letters).join('/')), ['Minh đẩy cửa bước vào tiệm sách cũ,', 'Minh đẩy cửa bước vào tiệm sách cũ,', 'giũ nước mưa khỏi vai áo và nhìn quanh.', 'giũ nước mưa khỏi vai áo và nhìn quanh.']);
+  assert.deepEqual(captionAt('Lúc 8:30, có 3.000 người.', 20), ['Lúc 8:30, có 3.000 người.']);
   assert.equal(captionAt('từ '.repeat(40), 0).length, 2);
 });
 

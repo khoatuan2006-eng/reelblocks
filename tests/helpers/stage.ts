@@ -32,13 +32,13 @@ const letter = plain('thư', '#ffff00', [500, 500, 600, 550]);
 export const prop: Taken = { card: card('c', 'prop', letter.picture), canvas: [1920, 1080], pictures: [letter], faces: [], worn: [] };
 
 export const scene: Scene = {
-  id: 'S01', title: 'Bức thư',
+  id: 'S01', title: 'Bức thư', present: ['lan'],
   beats: [
     { id: 'b1', quote: 'Lan cầm phong thư.', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'object', what: 'phong thư trong tay Lan', uses: ['lan', 'thu', 'phong'], level: 'must' }] },
     { id: 'b2', quote: '"Ai bảo anh đến đây?" cô hỏi.', speaker: 'lan', mustSee: [{ id: 'b2.m1', kind: 'expression', what: 'Lan cảnh giác', uses: ['lan'], level: 'nice' }] },
   ],
 };
-const beat = (id: string, frames: number) => ({ beat: id, file: files.put(Buffer.from(id), 'mp3'), seconds: 1, before: 0, sound: frames - 10, after: 0, frames });
+const beat = (id: string, frames: number) => ({ beat: id, file: files.put(Buffer.from(id), 'mp3'), seconds: 1, marks: [], before: 0, sound: frames - 10, after: 0, frames });
 export const timing: TimingLock = { scene: 'S01', fps: 30, voice: { id: 'edge.thu', speed: 1, pad: 10 }, beats: [beat('b1', 60), beat('b2', 41)], frames: 101 };
 const need = (id: string, kind: 'role' | 'place' | 'prop') => ({ id, kind, name: id.toUpperCase(), looks: id, usedBy: null, neededFor: [], quotes: [] });
 export const pack: ScenePack = { scene, timing, cast: [{ need: need('lan', 'role'), asset: role }, { need: need('phong', 'place'), asset: room }, { need: need('thu', 'prop'), asset: prop }], absent: [] };

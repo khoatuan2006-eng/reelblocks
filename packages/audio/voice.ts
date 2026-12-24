@@ -3,9 +3,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { run, type Files, type Tool } from '#core';
+import { spoken } from '#contracts';
 
-/** One voice service: speaks a text at its own natural pace and answers with a sound file of any kind. */
-export type Service = (text: string, speaker: string) => Promise<Uint8Array>;
+/** One voice service: speaks a text at its own natural pace. */
+export type Service = (text: string, speaker: string) => Promise<Speech>;
+export interface Speech {
+  /** A sound file of any kind. */
+  sound: Uint8Array;
+  /** The words in order, each with the second it is said at. Left out by a service that does not know. */
+  words?: [word: string, second: number][];
+}
 
 /** Asking the service again cannot help. */
 export class Unspeakable extends Error {}
@@ -14,10 +21,12 @@ export interface Spoken {
   file: string;
   /** Of the file itself, silence at both ends already cut away. */
   seconds: number;
+  /** Letters of the text, each with the second it is read at. Empty when the service does not know. */
+  marks: [letter: number, second: number][];
 }
 
 /** Bump when the same words would come out as another sound. */
-const VERSION = 1;
+const VERSION = 2;
 const TRIES = 8;
 /** Edge drops about half of all calls on a bad day (measured). One call waits up to about a minute in all. */
 const pauseAfter = (attempt: number): number => 2000 * attempt;
@@ -34,12 +43,12 @@ export function voiceTool(options: { services: Record<string, Service>; files: F
   if (cachePath !== ':memory:') mkdirSync(dirname(cachePath), { recursive: true });
   const db = new DatabaseSync(cachePath);
   db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;
-    CREATE TABLE IF NOT EXISTS spoken(voice TEXT, speed REAL, text TEXT, version INTEGER, file TEXT NOT NULL, seconds REAL NOT NULL, PRIMARY KEY(voice, speed, text, version)) WITHOUT ROWID`);
-  const find = db.prepare('SELECT file, seconds FROM spoken WHERE voice = ? AND speed = ? AND text = ? AND version = ?');
-  const save = db.prepare('INSERT OR REPLACE INTO spoken(voice, speed, text, version, file, seconds) VALUES(?, ?, ?, ?, ?, ?)');
+    CREATE TABLE IF NOT EXISTS lines(voice TEXT, speed REAL, text TEXT, version INTEGER, file TEXT NOT NULL, seconds REAL NOT NULL, marks TEXT NOT NULL, PRIMARY KEY(voice, speed, text, version)) WITHOUT ROWID`);
+  const find = db.prepare('SELECT file, seconds, marks FROM lines WHERE voice = ? AND speed = ? AND text = ? AND version = ?');
+  const save = db.prepare('INSERT OR REPLACE INTO lines(voice, speed, text, version, file, seconds, marks) VALUES(?, ?, ?, ?, ?, ?, ?)');
   const underway = new Map<string, Promise<Spoken>>();
 
-  async function ask(text: string, voice: string): Promise<Uint8Array> {
+  async function ask(text: string, voice: string): Promise<Speech> {
     const [name = ''] = voice.split('.'), service = services[name];
     if (!service) throw Error(`Không có dịch vụ giọng "${name}". Có: ${Object.keys(services).join(', ')}`);
     for (let attempt = 1; ; attempt++) {
@@ -56,7 +65,7 @@ export function voiceTool(options: { services: Record<string, Service>; files: F
   }
 
   /** Passes a sound through ffmpeg and measures what comes out. */
-  async function made(from: (folder: string) => string, filter: string): Promise<Spoken> {
+  async function made(from: (folder: string) => string, filter: string): Promise<Omit<Spoken, 'marks'>> {
     const folder = mkdtempSync(join(tmpdir(), 'reelblocks-voice-')), out = join(folder, 'out.flac');
     try {
       await run('ffmpeg', ['-v', 'error', '-i', from(folder), '-af', filter, '-ac', '1', '-sample_fmt', 's16', out]);
@@ -69,19 +78,21 @@ export function voiceTool(options: { services: Record<string, Service>; files: F
   }
 
   async function speak(text: string, voice: string, speed: number): Promise<Spoken> {
-    const kept = find.get(voice, speed, text, VERSION) as Spoken | undefined;
-    if (kept && files.has(kept.file)) return { file: kept.file, seconds: kept.seconds };
-    let spoken: Spoken;
+    const kept = find.get(voice, speed, text, VERSION) as { file: string; seconds: number; marks: string } | undefined;
+    if (kept && files.has(kept.file)) return { file: kept.file, seconds: kept.seconds, marks: JSON.parse(kept.marks) };
+    let line: Spoken;
     if (speed === 1) {
-      const bytes = await ask(text, voice);
-      spoken = await made(folder => (writeFileSync(join(folder, 'in'), bytes), join(folder, 'in')), TRIM);
+      const { sound, words = [] } = await ask(text, voice);
+      const file = await made(folder => (writeFileSync(join(folder, 'in'), sound), join(folder, 'in')), TRIM);
+      line = { ...file, marks: marksOf(text, words, file.seconds) };
     } else {
       // Another pace is the same recording played faster, pitch kept: no need to ask the service.
       const natural = await once(text, voice, 1);
-      spoken = await made(() => files.pathOf(natural.file), `atempo=${speed}`);
+      const file = await made(() => files.pathOf(natural.file), `atempo=${speed}`);
+      line = { ...file, marks: natural.marks.map(([letter, second]) => [letter, Math.min(file.seconds, second / speed)]) };
     }
-    save.run(voice, speed, text, VERSION, spoken.file, spoken.seconds);
-    return spoken;
+    save.run(voice, speed, text, VERSION, line.file, line.seconds, JSON.stringify(line.marks));
+    return line;
   }
 
   /** The same line asked for twice at the same moment is spoken once. */
@@ -97,7 +108,22 @@ export function voiceTool(options: { services: Record<string, Service>; files: F
     name: 'voice.speak',
     version: VERSION,
     needs: 'tts',
-    call: ({ text, voice, speed }: { text: string; voice: string; speed: number }) => once(text.replace(/\s+/g, ' ').trim(), voice, speed),
+    call: ({ text, voice, speed }: { text: string; voice: string; speed: number }) => once(spoken(text), voice, speed),
     close: () => db.close(),
   };
+}
+
+/**
+ * Where each word stands in the text and when it is heard in the trimmed file. Edge names a word some 0.06 s before it
+ * sounds (measured), about as much as TRIM leaves in front, so the first word marks the start.
+ */
+function marksOf(text: string, words: [string, number][], seconds: number): Spoken['marks'] {
+  const start = words[0]?.[1] ?? 0;
+  let from = 0;
+  return words.flatMap(([word, second]): Spoken['marks'] => {
+    const letter = text.indexOf(word, from);
+    if (letter < 0) return [];
+    from = letter + word.length;
+    return [[letter, Math.round(1000 * Math.min(seconds, second - start)) / 1000]];
+  });
 }

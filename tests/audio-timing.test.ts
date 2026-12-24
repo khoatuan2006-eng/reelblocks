@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { edge, Unspeakable, voiceTool, type Service } from '#audio';
 import { Files, Runner, Store } from '#core';
-import type { Scene, TimingLock, Voice } from '#contracts';
+import { lettersBy, phrasesOf, secondOf, type Scene, type TimingLock, type Voice } from '#contracts';
 import timing from '../blocks/audio.timing/block.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'reelblocks-test-')), files = new Files(join(folder, 'files'));
@@ -28,7 +28,7 @@ function service(fails: Error[] = []) {
     asked.push(`${speaker}: ${text}`);
     const error = fails.shift();
     if (error) throw error;
-    return note(text.length / 10);
+    return { sound: note(text.length / 10), words: [...text.matchAll(/\p{L}+/gu)].map(w => [w[0], 0.2 + w.index / 10]) };
   };
   const open = (cachePath = ':memory:') => voiceTool({ services: { thu: speak }, files, cachePath, sleep: async ms => void slept.push(ms) });
   return { asked, slept, open };
@@ -64,6 +64,19 @@ test('a line is asked for once: not again for another pace, another run or a twi
   later.close();
 });
 
+test('the file knows when each word is read, at any pace, and a service that does not say so is read evenly', async () => {
+  const tool = service().open(), marksOf = async (more: object = {}) => ((await tool.call({ ...say, ...more })) as { marks: [number, number][] }).marks;
+  assert.deepEqual(await marksOf(), [[0, 0], [5, 0.5], [9, 0.9]]);
+  (await marksOf({ speed: 2 })).forEach(([letter, second], i) => assert.deepEqual([letter, Math.round(second * 1000)], [[0, 0], [5, 250], [9, 450]][i]));
+  const quiet = voiceTool({ services: { thu: async text => ({ sound: note(text.length / 10) }) }, files, cachePath: ':memory:' });
+  assert.deepEqual(((await quiet.call(say)) as { marks: unknown[] }).marks, []);
+
+  const quote = 'Trời\n mưa, to', slow = { seconds: 4, marks: [[0, 0], [5, 3]] as [number, number][] }, even = { seconds: 4, marks: [] };
+  assert.deepEqual(phrasesOf(quote), [{ text: 'Trời mưa,', letter: 0 }, { text: 'to', letter: 10 }]);
+  assert.deepEqual([secondOf(slow, quote, 5), secondOf(slow, quote, 10), lettersBy(slow, quote, 3), lettersBy(slow, quote, 1.5), lettersBy(slow, quote, 9)].map(n => Math.round(n * 100) / 100), [3, 3.71, 5, 2.5, 12]);
+  assert.deepEqual([secondOf(even, quote, 6), lettersBy(even, quote, 2)], [2, 6]);
+});
+
 test('a passing trouble is waited out longer and longer; a lasting one is told, and never answered in another voice', async () => {
   const passing = service([Error('mạng đứt'), Error('mạng đứt')]), tool = passing.open();
   await tool.call(say);
@@ -77,7 +90,7 @@ test('a passing trouble is waited out longer and longer; a lasting one is told, 
   await assert.rejects(never.open().call(say), /không có giọng này$/);
   assert.equal(never.asked.length, 1);
   await assert.rejects(tool.call({ ...say, voice: 'la.Lan' }), /Không có dịch vụ giọng "la". Có: thu/);
-  const mute = voiceTool({ services: { thu: async () => note(0) }, files, cachePath: ':memory:' });
+  const mute = voiceTool({ services: { thu: async () => ({ sound: note(0) }) }, files, cachePath: ':memory:' });
   await assert.rejects(mute.call(say), /không có tiếng nào/);
 });
 
@@ -91,7 +104,7 @@ test('the Edge door tells what cannot be helped from what may pass', async () =>
 });
 
 const beat = (n: number, quote: string, speaker: string | null = null): Scene['beats'][number] => ({ id: `b${n}`, quote, speaker, mustSee: [{ id: `b${n}.m1`, kind: 'action', what: 'Mưa rơi', uses: [], level: 'must' }] });
-const scene: Scene = { id: 'S01', title: 'Mưa', beats: [beat(4, 'Mưa rơi...'), beat(5, '"Đi thôi!"\n\n'), beat(6, 'Rồi nắng lên!'), beat(7, 'Chạy mau!', 'lan'), beat(8, '"Khoan đã…"'), beat(9, 'Ừ')] };
+const scene: Scene = { id: 'S01', title: 'Mưa', present: ['lan'], beats: [beat(4, 'Mưa rơi...'), beat(5, '"Đi thôi!"\n\n'), beat(6, 'Rồi nắng lên!'), beat(7, 'Chạy mau!', 'lan'), beat(8, '"Khoan đã…"'), beat(9, 'Ừ')] };
 const voice: Voice = { id: 'thu.Lan', speed: 1, pad: 10 };
 
 test('every beat lasts as long as it is heard, with the rests the words ask for', async () => {

@@ -1,6 +1,6 @@
 import { createCanvas, loadImage, Path2D, type Canvas, type Image, type SKRSContext2D as Context } from '@napi-rs/canvas';
 import type { Files } from '#core';
-import { EFFECTS, VIEW, type Beat, type Cutout, type Effect } from '#contracts';
+import { EFFECTS, FPS, lettersBy, VIEW, type Beat, type Cutout, type Effect } from '#contracts';
 import { HEX, mix, seeThrough } from './colors.ts';
 import {
   buildMoodFilterCss, compileLightingOverlay, compileMoodOverlay, drawEmote, drawForeground, drawImpact, drawLighting, drawLightning,
@@ -211,13 +211,13 @@ export class Theatre {
 /** The words of the beat being read at frame `n`. */
 function readingAt(film: Film, n: number, beats: readonly Beat[]): string[] {
   let start = 0;
-  for (const { beat, before, sound, frames } of film.timing.beats) {
-    const heard = n - start - before;
-    if (n < start + frames) {
-      const quote = beats.find(b => b.id === beat)?.quote;
-      return quote && heard >= 0 && heard <= sound ? captionAt(quote, heard / sound) : [];
+  for (const read of film.timing.beats) {
+    const heard = n - start - read.before;
+    if (n < start + read.frames) {
+      const quote = beats.find(b => b.id === read.beat)?.quote;
+      return quote && heard >= 0 && heard <= read.sound ? captionAt(quote, lettersBy(read, quote, heard / FPS)) : [];
     }
-    start += frames;
+    start += read.frames;
   }
   return [];
 }

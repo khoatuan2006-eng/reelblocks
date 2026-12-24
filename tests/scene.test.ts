@@ -6,7 +6,7 @@ import { CutDraft, type CastingLock, type FrameSet, type SceneBrief, type SceneS
 import { castSheetTool, framesDrawTool } from '#engine';
 import type { SoundInfo } from '#assets';
 import direct from '../blocks/scene.direct/block.ts';
-import { framed, notesOn, timed, wrongIn, wrongOverall } from '../blocks/scene.direct/rules.ts';
+import { framed, heardIn, notesOn, timed, wrongIn, wrongOverall } from '../blocks/scene.direct/rules.ts';
 import packBlock from '../blocks/scene.pack/block.ts';
 import review from '../blocks/scene.review/block.ts';
 import { colorAt, cut, files, pack, role, room, scene, timing } from './helpers/stage.ts';
@@ -21,6 +21,13 @@ test('frames of a beat are handed out by share, to the last one', () => {
   assert.deepEqual([lengths(1), lengths(1, 1, 1), lengths(1, 2), lengths(5, 1, 1)], [[60, 41], [20, 20, 20, 41], [20, 40, 41], [43, 8, 9, 41]]);
   const order = timed(['b2.1', 'b1.10', 'b1.9'].map(id => read(id)), pack).map(c => c.id);
   assert.deepEqual(order, ['b1.9', 'b1.10', 'b2.1']);
+});
+
+test('each cut knows which words are read over it', () => {
+  // b1 is 2 seconds long and read in the first 1; with marks its last word waits until 0.9.
+  const cuts = [read('b1.1'), read('b1.2'), read('b2.1')], told = (marks: [number, number][]) => [...heardIn(cuts, { ...pack, timing: { ...timing, beats: [{ ...timing.beats[0]!, seconds: 1.6, marks }, timing.beats[1]!] } }).values()];
+  assert.deepEqual(told([]), ['Lan cầm phong', 'thư.', '"Ai bảo anh đến đây?" cô hỏi.']);
+  assert.deepEqual(told([[0, 0], [4, 1.1], [8, 1.2], [14, 1.4]]), ['Lan', 'cầm phong thư.', '"Ai bảo anh đến đây?" cô hỏi.']);
 });
 
 test('objective problems of a cut are named, with what would do instead', () => {
@@ -82,14 +89,15 @@ const wordsOf = (parts: Part[]) => parts.flatMap(p => ('text' in p ? [p.text] : 
 test('the director writes cut by cut, sees each, and hands in what lies on the bench', async () => {
   const { runner, open } = studio(), { work, use, running } = await open(runner.run(direct, { pack, before: null }));
   assert.match(wordsOf(work.parts), /phải thấy \(vật\): phong thư trong tay Lan \[lan, thu, phong\]/);
-  assert.match(wordsOf(work.parts), /b2 · dài 1\.4 giây.* · LAN nói/);
+  assert.match(wordsOf(work.parts), /Có mặt: LAN\n/);
+  assert.match(wordsOf(work.parts), /b2 · dài 1\.4 giây · LAN nói:\n.*\nMốc đọc, giây tính từ đầu beat: 0\.0 "Ai bảo anh đến đây\?" \| 0\.8 cô hỏi\./);
 
   assert.match((await use('submit')).text, /chưa có cut nào/);
   const refused = await use('plan.put_cut', cut('b1.1', { things: [{ ...lan, face: 'khóc' }] }));
   assert.ok(refused.failed && /Chưa ghi b1.1/.test(refused.text));
   const first = await use('plan.put_cut', cut('b1.1', { things: [lan, { name: 'thu', what: 'thu', picture: 'thư', x: 480, y: 420, size: 90, on: 'lan' }], sounds: [{ name: 'giấy' }] }));
   assert.deepEqual([first.failed, first.pictures.length], [false, 1]);
-  assert.match(first.text, /b1.1 \(2.0 giây\).*Chưa dựng: b2/);
+  assert.match(first.text, /b1.1 \(2.0 giây\).*Chưa dựng: b2\.\nb1\.1 nghe đọc: Lan cầm phong thư\./);
   assert.match((await use('submit')).text, /b2 chưa có cut nào/);
   const cropped = await use('plan.put_cut', cut('b2.1', { words: [{ kind: 'speech', text: 'Ai bảo anh đến đây?', x: 30, y: 100 }] }));
   assert.ok(cropped.failed && /mép khung cắt mất chữ/.test(cropped.text));
@@ -123,7 +131,7 @@ test('work sent back lies on the bench again, and an asset that cannot do sends 
 
 const casting = (answer: CastingLock['gaps'][number]['lost'][number]['answer'], more: Partial<CastingLock> = {}): CastingLock => ({
   choices: [...pack.cast.map(c => ({ need: c.need, asset: c.need.id === 'thu' ? null : c.asset, why: 'x', passed: [] }))],
-  gaps: [{ need: 'thu', lost: [{ mustSee: 'b1.m1', scene: 'S01', what: 'phong thư', answer }] }], remarks: [], ...more,
+  gaps: [{ need: 'thu', lost: [{ mustSee: 'b1.m1', scene: 'S01', what: 'phong thư', answer }] }], nowhere: [], remarks: [], ...more,
 });
 
 test('a scene is packed with what the user said about its gaps, and not at all while a gap is open', async () => {
@@ -141,7 +149,7 @@ test('a scene is packed with what the user said about its gaps, and not at all w
 
 test('the reviewer sees frames and the story only; code decides whether the scene passes', async () => {
   const picture = role.pictures[0]!.picture, brief: SceneBrief = { scene, who: { picture, names: [{ need: 'lan', name: 'Lan', looks: 'cô gái' }] } };
-  const frames: FrameSet = { scene: 'S01', cuts: [{ cut: 'b1.1', beat: 'b1', seconds: 2, first: picture, middle: picture, last: room.pictures[0]!.picture }] };
+  const frames: FrameSet = { scene: 'S01', cuts: [{ cut: 'b1.1', beat: 'b1', seconds: 2, heard: 'Lan cầm phong thư.', first: picture, middle: picture, last: room.pictures[0]!.picture }] };
   const desk = new WorkDesk('thử');
   const judge = async (answers: object[], faults: object[] = []) => {
     const running = new Runner({ store: new Store(':memory:'), tools: [], limits: {}, thinkerFor: () => desk }).run(review, { brief, frames });

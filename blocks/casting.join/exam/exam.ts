@@ -1,21 +1,28 @@
-import type { AssetNeed, CastChoice, CastingLock, StoryFacts } from '#contracts';
+import type { AssetNeed, CastChoice, CastingLock, ExamGiven, StoryFacts } from '#contracts';
 import type { Contract, Question } from '#core';
 
 const need = (id: string, kind: AssetNeed['kind'], usedBy: string | null = null): AssetNeed => ({ id, kind, name: id, looks: id, usedBy, neededFor: [], quotes: [] });
 const sight = (id: string, what: string, uses: string[], level: 'must' | 'nice' = 'must') => ({ id, kind: 'action' as const, what, uses, level });
+const place = (id: string): AssetNeed => need(id, 'place');
 const missing = (n: AssetNeed): CastChoice => ({ need: n, asset: null, why: 'kho không có', passed: [] });
 
 /** The casting of an old episode went on without the sword that two of its scenes are about (BLUEPRINT 13.1). */
 const story: StoryFacts = {
-  needs: [need('kisame', 'role'), need('naruto', 'role'), need('samehada', 'prop', 'kisame'), need('kunai', 'prop', 'naruto')],
+  needs: [need('kisame', 'role'), need('naruto', 'role'), need('sakura', 'role'), place('rung'), place('cau'), need('samehada', 'prop', 'kisame'), need('kunai', 'prop', 'naruto')],
   scenes: [
-    { id: 'S03', title: 'Rút đao', beats: [{ id: 'b11', quote: 'Lời kể một.', speaker: null, mustSee: [sight('b11.m1', 'Samehada trong tay Kisame', ['samehada', 'kisame']), sight('b11.m3', 'Kisame khinh thường', ['kisame'], 'nice')] }] },
-    { id: 'S04', title: 'Va chạm', beats: [{ id: 'b15', quote: 'Lời kể hai.', speaker: null, mustSee: [sight('b15.m1', 'Samehada và kunai va vào nhau', ['samehada', 'kunai'])] }] },
+    { id: 'S03', title: 'Rút đao', present: ['kisame'], beats: [{ id: 'b11', quote: 'Lời kể một.', speaker: null, mustSee: [sight('b11.m1', 'Samehada trong tay Kisame', ['samehada', 'kisame', 'rung']), sight('b11.m3', 'Kisame khinh thường', ['kisame'], 'nice')] }] },
+    { id: 'S04', title: 'Va chạm', present: ['kisame', 'naruto', 'sakura'], beats: [{ id: 'b15', quote: 'Lời kể hai.', speaker: null, mustSee: [sight('b15.m1', 'Samehada và kunai va vào nhau', ['samehada', 'kunai', 'cau'])] }] },
   ],
 };
 
-export default function exam(): Question<{ story: typeof StoryFacts; choices: Contract<CastChoice[]> }, { casting: typeof CastingLock }>[] {
+/** The example lends real pictures, so that something can be there. */
+export default async function exam({ example }: ExamGiven): Promise<Question<{ story: typeof StoryFacts; choices: Contract<CastChoice[]> }, { casting: typeof CastingLock }>[]> {
+  const { choices } = (await example()).casting, lent = (kind: AssetNeed['kind']) => choices.find(c => c.need.kind === kind)!.asset;
+  const having = (...ids: string[]) => story.needs.map(n => (ids.includes(n.id) ? { ...missing(n), asset: lent(n.kind) } : missing(n)));
+  const same = (what: string, got: unknown, want: unknown): string[] => (JSON.stringify(got) === JSON.stringify(want) ? [] : [`${what}: cần ${JSON.stringify(want)}, nhận ${JSON.stringify(got)}`]);
   return [
+    { about: 'cảnh không có nơi chốn nào có hình', input: { story, choices: having('kisame', 'naruto', 'rung') }, mistakes: ({ casting }) => same('không dựng được', casting.nowhere, ['S04']) },
+    { about: 'người chỉ có mặt mà không có hình', input: { story, choices: having('kisame', 'naruto', 'rung', 'cau') }, mistakes: ({ casting }) => [...same('không dựng được', casting.nowhere, []), ...(casting.remarks.some(r => /^sakura có mặt ở S04 /.test(r)) ? [] : [`không báo sakura thiếu hình: ${casting.remarks.join(' | ')}`])] },
     {
       about: 'thiếu Samehada ở hai cảnh, kunai ở một cảnh',
       input: { story, choices: story.needs.map(missing) },

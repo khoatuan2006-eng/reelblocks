@@ -49,10 +49,16 @@ const Beat = z.object({
 });
 export type Beat = z.infer<typeof Beat>;
 
-const sceneShape = z.object({ id: SceneId, title: Text, beats: z.array(Beat).min(1) });
-export const Scene = contract('Scene', 1, sceneShape);
+const sceneShape = z.object({
+  id: SceneId,
+  title: Text,
+  /** Every role that is there, also one that only stands by or is called to. Their pictures go to the director. */
+  present: z.array(NeedId),
+  beats: z.array(Beat).min(1),
+});
+export const Scene = contract('Scene', 2, sceneShape);
 export type Scene = Of<typeof Scene>;
 
 /** Everything the film must show, scene by scene. References between its parts are checked by story.facts. */
-export const StoryFacts = contract('StoryFacts', 1, z.object({ needs: z.array(needShape), scenes: z.array(sceneShape).min(1) }));
+export const StoryFacts = contract('StoryFacts', 2, z.object({ needs: z.array(needShape), scenes: z.array(sceneShape).min(1) }));
 export type StoryFacts = Of<typeof StoryFacts>;
