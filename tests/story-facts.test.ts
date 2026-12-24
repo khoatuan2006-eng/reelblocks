@@ -86,6 +86,13 @@ const good: Record<string, StoryDraft> = {
     [[1, 2, null, ['ha', 'ba-lo', 'ben']], [3, 4, 'nam', ['nam']], [5, 5, 'ha', ['ha']], [6, 6, 'nam', ['nam']], [7, 7, 'ha', ['ha']], [8, 9, null, ['nam']]],
     [[10, 10, null, ['me', 'ba-lo', 'bep']], [11, 12, 'me', ['me']]],
   ),
+  'Phiên chợ cuối năm': drafted({ sau: ['role', 'Ông Sáu'], ti: ['role', 'Thằng Tí'], rong: ['prop', 'Con rồng tò he'], cho: ['place', 'Phiên chợ dưới gốc đa'] }, [
+    [1, 2, null, ['sau', 'cho']], [3, 4, null, ['ti', 'rong']], [5, 5, null, ['sau', 'ti', 'rong']], [6, 6, 'sau', ['sau']], [7, 8, null, ['ti', 'sau']],
+  ]),
+  'Chiếc đồng hồ trên gác': drafted({ toi: ['role', 'Tôi'], bo: ['role', 'Bố'], 'dong-ho': ['prop', 'Đồng hồ quả lắc'], chia: ['prop', 'Chìa khóa đồng', 'bo'], gac: ['place', 'Căn gác'], bep: ['place', 'Căn bếp'] },
+    [[1, 3, null, ['toi', 'dong-ho', 'gac']], [4, 5, 'bo', ['bo', 'chia']], [6, 7, null, ['toi', 'dong-ho']]],
+    [[8, 9, null, ['toi', 'bo', 'bep']]],
+  ),
 };
 const question = (about: string) => exam().find(q => q.about === about)!;
 
@@ -125,4 +132,11 @@ test('every trap of the exam is caught, and named', () => {
   caught('Người khách trong mưa', s => (beats(s)[2]!.mustSee[0]!.uses = ['lan', 'thu']), /bút/);
   caught('Chiếc ba lô đỏ', s => (beats(s)[4]!.speaker = 'nam'), /Khi nào mẹ hết giận/);
   caught('Chiếc ba lô đỏ', s => (s.scenes = [{ ...s.scenes[0]!, beats: beats(s) }]), /hai cảnh khác nhau/);
+  caught('Phiên chợ cuối năm', s => {
+    const [a, b, c, ...rest] = beats(s);
+    s.scenes[0]!.beats = [{ ...a!, quote: a!.quote + b!.quote + c!.quote, mustSee: [...a!.mustSee, ...b!.mustSee, ...c!.mustSee] }, ...rest];
+  }, /^b1 dài \d+ chữ cái/);
+  caught('Phiên chợ cuối năm', s => s.needs.push(need('ga', 'role', 'Con gà trống')), /tò he/);
+  caught('Chiếc đồng hồ trên gác', s => s.needs.push(need('ngoai', 'role', 'Bà ngoại')), /đã mất/);
+  caught('Chiếc đồng hồ trên gác', s => (beats(s)[2]!.speaker = 'toi'), /Tôi vặn ba vòng.*người kể/);
 });

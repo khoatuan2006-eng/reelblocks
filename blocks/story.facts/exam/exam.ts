@@ -28,10 +28,14 @@ const shows = (words: string, ...names: RegExp[]): Say => story => {
 const apart = (words: string, later: string): Say => story => (sceneWith(story, words) === sceneWith(story, later) ? [`"${words}" và "${later}" phải ở hai cảnh khác nhau`] : []);
 const owned = (thing: RegExp, owner: RegExp): Say => story => named(story, 'prop', thing).filter(n => !n.usedBy || !owner.test(nameOf(story, n.usedBy))).map(n => `${n.name} phải thuộc về ${owner}`);
 
-/** True of every story: not a word lost, and every scene happens somewhere. */
+/** Letters of a beat, some 18 seconds of reading. One picture idea does not carry longer than that. */
+const LONGEST = 230;
+
+/** True of every story: not a word lost, every scene happens somewhere, and no beat drags on. */
 const always = (source: StorySource): Say => story => [
   ...(bare(story.scenes.flatMap(s => s.beats.map(b => b.quote)).join('')) === bare(source.text) ? [] : ['lời truyện bị đổi, mất hoặc đảo thứ tự']),
   ...story.scenes.filter(s => !s.beats.some(b => b.mustSee.some(m => m.uses.some(id => story.needs.some(n => n.id === id && n.kind === 'place'))))).map(s => `${s.id} không diễn ra ở nơi nào`),
+  ...story.scenes.flatMap(s => s.beats.filter(b => b.quote.trim().length > LONGEST).map(b => `${b.id} dài ${b.quote.trim().length} chữ cái, phải chia nhỏ`)),
 ];
 
 const tale = (title: string, ...paragraphs: string[]): StorySource => ({ title, text: paragraphs.join('\n\n') });
@@ -140,6 +144,43 @@ const cases: [StorySource, Say[]][] = [
       says('Nó gửi về đấy', /mẹ/i),
       apart('Xe lăn bánh', 'Mười năm sau'),
       shows('Mười năm sau', /mẹ/i, /ba lô/i),
+    ],
+  ],
+  [
+    tale(
+      'Phiên chợ cuối năm',
+      'Phiên chợ cuối năm họp từ lúc trời còn tối. Dưới gốc đa, ông Sáu bày mấy con tò he lên chiếc mẹt tre. Thằng Tí đứng nhìn mãi không chịu đi, tay nắm chặt tờ bạc lẻ. Nó chỉ vào con rồng xanh rồi lại rụt tay về. Ông Sáu cười, nhấc con rồng khỏi mẹt và đặt vào tay nó. "Tết này ông cho!" Thằng Tí ngẩn người, rồi cúi đầu thật thấp. Khi nó ngẩng lên, ông đã quay sang nặn một con gà trống cho cô bé đứng bên cạnh.',
+    ),
+    [
+      one('role', /sáu/i),
+      one('role', /tí/i),
+      one('prop', /rồng/i),
+      never('role', /rồng|gà trống/i, 'đó là con tò he'),
+      says('Phiên chợ cuối năm họp', null),
+      says('Tết này ông cho', /sáu/i),
+      shows('đặt vào tay nó', /sáu/i, /tí/i, /rồng/i),
+    ],
+  ],
+  [
+    tale(
+      'Chiếc đồng hồ trên gác',
+      'Tôi mở cánh cửa căn gác, bụi bay mù mịt.',
+      'Chiếc đồng hồ quả lắc vẫn đứng ở góc phòng. Ngoại mất đã ba năm, không ai lên dây cho nó nữa.',
+      '"Con thử đi." Bố đứng sau lưng tôi, đưa cho tôi chiếc chìa khóa đồng.',
+      'Tôi vặn ba vòng. Quả lắc khẽ lay, rồi tích tắc, tích tắc.',
+      'Tối hôm đó, cả nhà ngồi quanh mâm cơm dưới bếp. Trên gác, đồng hồ điểm bảy tiếng.',
+    ),
+    [
+      one('role', /tôi|người kể|nhân vật chính/i),
+      one('role', /^(ông )?bố/i),
+      never('role', /^(bà |ông )?ngoại/i, 'đã mất, chỉ được nhắc tới'),
+      one('prop', /đồng hồ/i),
+      one('prop', /chìa khóa/i),
+      says('Tôi mở cánh cửa', null),
+      says('Tôi vặn ba vòng', null),
+      says('Con thử đi', /bố/i),
+      shows('đưa cho tôi chiếc chìa khóa', /bố/i, /chìa khóa/i),
+      apart('tích tắc, tích tắc', 'Tối hôm đó'),
     ],
   ],
 ];

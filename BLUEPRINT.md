@@ -944,7 +944,7 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Chặn khi:** có câu bị bỏ sót, dùng hai lần hoặc đảo thứ tự; người nói, `usedBy` hoặc `uses` không có trong `needs`; `needs` trùng mã hoặc không ai dùng; beat không có chữ nào để đọc; beat có 0 hoặc quá 4 điều phải thấy; cảnh không dùng nơi chốn nào, vì `scene.pack` không dựng được cảnh như vậy. Điều cuối được kiểm lại ở cổng duyệt khi bạn sửa truyện.
 - **Không chặn:** cách chia cảnh, chọn điều phải thấy. Bạn xem và sửa ở cổng duyệt.
 - **Máy và ngân sách:** `network`. 4 lần gọi, 0,40 USD, 10 phút. EP09 có 71 đoạn, bản cũ chia thành 9 cảnh và 39 beat **[đo]**.
-- **Đề thi:** 5 truyện ngắn tự đặt, cài lại các bẫy của EP09, `kim-dung`, `tayduky` và `smoke-api-demo`: tên chiêu thức, tác giả được trích lời, một người nhiều tên, vật được nói là không có, lời đối đáp không ghi ai nói. `tests/story-facts.test.ts` thử chính cái đề: bài đúng phải đạt, mỗi bẫy phải bị bắt.
+- **Đề thi:** 7 truyện ngắn tự đặt. Năm truyện cài lại các bẫy của EP09, `kim-dung`, `tayduky` và `smoke-api-demo`: tên chiêu thức, tác giả được trích lời, một người nhiều tên, vật được nói là không có, lời đối đáp không ghi ai nói. Hai truyện thêm sau: một đoạn văn dài phải chia thành nhiều beat, và truyện kể ngôi "tôi" có nhắc người đã mất. Ở mọi truyện, beat dài quá 230 chữ cái (khoảng 18 giây đọc) là trượt. `tests/story-facts.test.ts` thử chính cái đề: bài đúng phải đạt, mỗi bẫy phải bị bắt.
 - **File truyện:** `apps/cli/story-file.ts` đọc file UTF-8 và bỏ các dòng chỉ có `* * *` hay `---`, để giọng đọc không phải đọc chúng.
 - **Từ repo cũ:** ý của `verifyStoryBeats` trong `cũ:agent/src/pipeline/stage1-beats.mjs`.
 

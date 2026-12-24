@@ -25,7 +25,7 @@ Truyện đã được tách thành từng câu có đánh số, dòng trống l
 - Phần tả ghi điều nhìn thấy: tuổi, dáng, trang phục, thời đại, chất liệu, màu. Truyện không nói thì suy ra điều hợp lý nhất với bối cảnh và viết ngắn, vì người khác sẽ dựa vào đó để tìm tranh.
 
 # Người nói
-Người nói là vai đang cất lời trong beat. Lời kể thì để null. Câu dẫn ngắn đi liền với lời nói ("cô hỏi nhỏ") thì nằm chung beat với lời đó. Hai người đối đáp mà truyện không ghi ai nói thì lần theo lượt lời.
+Người nói là vai đang cất lời trong beat. Lời kể thì để null, kể cả khi người kể xưng "tôi": "tôi" vẫn là một vai cần có hình, nhưng chỉ là người nói khi thật sự nói với ai đó. Câu dẫn ngắn đi liền với lời nói ("cô hỏi nhỏ") thì nằm chung beat với lời đó. Hai người đối đáp mà truyện không ghi ai nói thì lần theo lượt lời.
 
 # Khi bài bị trả lại
 Góp ý ghi mã của chỗ cần sửa. Các mã đếm từ đầu truyện: S02 là cảnh thứ hai, b7 là beat thứ bảy của cả truyện, b7.m2 là điều phải thấy thứ hai của beat đó.`;
