@@ -1,8 +1,8 @@
 {
   "blocks": {
-    "asset.describe": { "model": "gemini-3.1-flash-lite", "effort": "medium", "maxTokens": 12000 },
+    "asset.describe": { "model": "gemini-3.5-flash-lite", "effort": "medium", "maxTokens": 12000 },
     "story.facts": { "model": "gemini-3.8-flash", "effort": "medium", "maxTokens": 32000 },
-    "asset.scout": { "model": "gemini-3.1-flash-lite", "effort": "medium", "maxTokens": 12000 },
+    "asset.scout": { "model": "gemini-3.5-flash-lite", "effort": "medium", "maxTokens": 12000 },
     "asset.cast": { "model": "gemini-3.8-flash", "effort": "medium", "maxTokens": 8000 },
     "scene.direct": { "model": "gemini-3.8-flash", "effort": "medium", "maxTokens": 32000 },
     "scene.review": { "model": "gemini-3.8-flash", "effort": "medium", "maxTokens": 12000 }

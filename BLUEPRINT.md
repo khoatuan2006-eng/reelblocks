@@ -682,7 +682,7 @@ Vài sở thích đã chốt ở repo cũ cần có trong tiêu chí từ đầu
 - Đổi model embedding hay thêm PSD thì phiên bản của công cụ tìm đổi theo, và `asset.scout` tìm lại.
 - Kết quả tìm luôn kèm mã nguồn để truy lại được.
 - Kho `assets` dựng lại từ các kết quả của `asset.describe` mỗi khi chúng đổi, nên không có bản sao nào phải giữ cho khớp. Các file chép của nhau chỉ hiện một lần. Tìm được cả khi gõ thiếu dấu, và từng chữ Hán được tính riêng.
-- Mô tả cả kho bằng Gemini 3.1 Flash-Lite tốn khoảng 3–9 USD **[ước]**. Làm thử 100 nhân vật và toàn bộ đạo cụ trước (khoảng 1.000 thẻ, dưới 1,5 USD **[ước]**), chấm bằng mắt rồi mới chạy hết.
+- Mô tả cả kho bằng Gemini 3.5 Flash-Lite tốn khoảng 4–14 USD **[ước]**. Làm thử 100 nhân vật và toàn bộ đạo cụ trước (khoảng 1.000 thẻ, dưới 2,5 USD **[ước]**), chấm bằng mắt rồi mới chạy hết.
 
 ---
 
@@ -813,16 +813,16 @@ Repo cũ rối vì cách mới được thêm vào mà cách cũ vẫn ở lại
 | Block | Nên thử đầu tiên | Ghi chú |
 |---|---|---|
 | `story.facts` | Gemini 3.8 Flash | Chỉ đọc chữ |
-| `asset.scout` | Gemini 3.1 Flash-Lite | Chỉ đọc tên file |
-| `asset.describe` | Gemini 3.1 Flash-Lite | Việc nhiều, lặp lại |
+| `asset.scout` | Gemini 3.5 Flash-Lite | Chỉ đọc tên file |
+| `asset.describe` | Gemini 3.5 Flash-Lite | Việc nhiều, lặp lại |
 | `asset.cast`, `scene.review` | Gemini 3.8 Flash | Cần nhìn tốt |
 | `scene.direct` | Gemini 3.8 Flash | Tốn nhất |
 
 Từ 2026-12-24 chỉ dùng Gemini, để rẻ. Bộ nối Claude vẫn còn: đổi tên model trong `config/models.json` là đổi hãng.
 
-Giá mỗi triệu token vào/ra, tra ngày 2026-12-24: Gemini 3.8 Flash 1,50/7,50 USD (tới hết 2026-12-31 chỉ một nửa; cấu hình ghi sẵn giá mới để trần chi phí không bị vượt), Gemini 3.1 Flash-Lite 0,25/1,50 USD, Gemini 3.5 Flash-Lite 0,30/2,50 USD. Để so: Haiku 5.5 0,10/0,50 USD, Sonnet 5.6 2/10 USD. Một ảnh là 1.120 token với Gemini 3, cỡ nào cũng vậy.
+Giá mỗi triệu token vào/ra, tra ngày 2026-12-24: Gemini 3.8 Flash 1,50/7,50 USD (tới hết 2026-12-31 chỉ một nửa; cấu hình ghi sẵn giá mới để trần chi phí không bị vượt), Gemini 3.5 Flash-Lite 0,30/2,50 USD, Gemini 3.1 Flash-Lite 0,25/1,50 USD. Để so: Haiku 5.5 0,10/0,50 USD, Sonnet 5.6 2/10 USD. Một ảnh là 1.120 token với Gemini 3, cỡ nào cũng vậy.
 
-Gemini 3.1 Flash-Lite ngừng ngày 2027-05-07. Google chỉ sang Gemini 3.5 Flash-Lite.
+Chọn 3.5 Flash-Lite thay vì 3.1 rẻ hơn vì 3.1 có thể ngừng từ 2027-05-07, còn 3.5 chưa có ngày ngừng. Không dùng tên có đuôi `-latest` hay `-preview`: model phía sau có thể bị đổi hoặc ngừng, chỉ báo trước hai tuần.
 
 Chi phí một cảnh có vòng nhìn và sửa: khoảng 0,4–1,2 USD **[ước]**. Đo lại ở cảnh đầu tiên rồi mới đặt trần.
 
