@@ -448,15 +448,16 @@ flowchart LR
     P["scene.pack"] --> D["scene.direct"]
     P --> R["scene.review"]
     D --> R
-    R --> G3{{"⏸ duyệt cảnh"}}
+    D --> SR["scene.render"]
+    R --> G3{{"⏸ xem và duyệt cảnh"}}
+    SR --> G3
     R -.->|"trả lại: lỗi dựng"| D
     G3 -.->|"trả lại: góp ý"| D
   end
   G2 --> P
   T --> P
   R -.->|"trả lại: lỗi tài nguyên"| C
-  G3 --> SR["scene.render<br/>mỗi cảnh một việc"]
-  SR --> V["video.render"]
+  G3 --> V["video.render"]
 ```
 
 Mũi tên nét đứt là việc bị trả lại (mục 5.5).
@@ -475,7 +476,7 @@ Cách làm việc, điều kiện chặn và ngân sách của từng block nằ
 | `scene.pack` | code | một cảnh, `CastingLock`, `TimingLock` → `ScenePack`, `SceneBrief` | – |
 | `scene.direct` | agent | `ScenePack`, `SceneState` của cảnh trước → `ScenePlan`, `FrameSet`, `SceneState` | series, craft |
 | `scene.review` | agent | `SceneBrief`, `FrameSet` → `ReviewReport` | craft (chỉ tiêu chí) |
-| `scene.render` | code | `ScenePack`, `ScenePlan` đã duyệt → `SceneVideo` | – |
+| `scene.render` | code | `ScenePack`, `ScenePlan` → `SceneVideo` | – |
 | `video.render` | code | các `SceneVideo` theo thứ tự → `Video` | – |
 
 ### 8.2 Block chuẩn bị kho, chạy trước và độc lập
@@ -522,11 +523,11 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
         "pack":    { "block": "scene.pack@1",   "in": { "scene": "$each", "casting": "okCasting.item", "timing": "timing[$key].timing" } },
         "direct":  { "block": "scene.direct@1", "in": { "pack": "pack.pack", "before": "$prev.direct.state" }, "sendBack": { "asset": "cast" }, "max": 2 },
         "review":  { "block": "scene.review@1", "in": { "brief": "pack.brief", "frames": "direct.frames" }, "sendBack": { "scene": "direct", "asset": "cast" }, "max": 2 },
-        "okScene": { "block": "gate.approve@1", "in": { "item": "direct.plan", "frames": "direct.frames", "brief": "pack.brief", "report": "review.report" }, "sendBack": { "scene": "direct", "asset": "cast" } }
+        "render":  { "block": "scene.render@1", "in": { "pack": "pack.pack", "plan": "direct.plan" } },
+        "okScene": { "block": "gate.approve@1", "in": { "item": "render.video", "plan": "direct.plan", "frames": "direct.frames", "brief": "pack.brief", "report": "review.report" }, "sendBack": { "scene": "direct", "asset": "cast" } }
       }
     },
-    "render":    { "block": "scene.render@1",  "each": "okStory.item.scenes", "in": { "pack": "scene[$key].pack.pack", "plan": "scene[$key].okScene.item" } },
-    "video":     { "block": "video.render@1",  "in": { "scenes": "render[*].video" } }
+    "video":     { "block": "video.render@1",  "in": { "scenes": "scene[*].okScene.item" } }
   }
 }
 ```
@@ -534,7 +535,8 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
 Cách đọc:
 
 - `each` tạo một việc cho mỗi phần tử. Phần tử phải có `id`. `$each` là phần tử, `$key` là `id` của nó, `cast[*]` gom kết quả của mọi phần tử theo thứ tự.
-- `scene` là một **nhóm**: các node bên trong chạy lại cho từng cảnh, luôn lần lượt. Cảnh sau chỉ bắt đầu khi cảnh trước đã được duyệt. `render` nằm ngoài nhóm, nên cảnh sau không phải chờ cảnh trước xuất xong.
+- `scene` là một **nhóm**: các node bên trong chạy lại cho từng cảnh, luôn lần lượt. Cảnh sau chỉ bắt đầu khi cảnh trước đã được duyệt.
+- **`render` chạy trước cổng, và thứ bạn ký là video của cảnh.** Bạn xem đúng thứ sẽ vào phim, có tiếng. Nó chạy song song với `review`. Đổi lại, bản bị trả lại cũng tốn một lần xuất, tuy không tốn tiền model.
 - `gate.approve` nhận `item` và bất kỳ đầu vào nào khác. Mọi thứ nối vào đều hiện ra và đều được ký.
 - `$prev` là kết quả của cảnh ngay trước. Ở cảnh đầu nó trống, nên đầu vào `before` phải là tùy chọn.
 - `sendBack` nối mỗi hướng trả lại với một node `agent` (mục 5.5). `max` là số lần một agent được trả lại.
@@ -611,9 +613,9 @@ Vòng lặp trong một cảnh:
 
 ### 9.4 Duyệt và góp ý
 
-- Bạn thấy ba khung hình của từng cut dưới lời đọc của nó, kết quả từng điều phải thấy và lỗi reviewer nêu.
+- Bạn xem cả cảnh có tiếng, và nhảy được tới từng cut. Bên dưới là ba khung hình của từng cut kèm lời đọc của nó, kết quả từng điều phải thấy và lỗi reviewer nêu.
 - Góp ý bằng chữ, gắn vào cảnh hoặc cut. Góp ý đi **nguyên văn** vào lượt dựng kế tiếp.
-- **Chưa làm:** tô phần khác so với bản trước, xem thử có tiếng trước khi duyệt, và nút "nhớ cho các cảnh sau" (góp ý đi vào kho tay nghề).
+- **Chưa làm:** tô phần khác so với bản trước, và nút "nhớ cho các cảnh sau" (góp ý đi vào kho tay nghề).
 
 ---
 
@@ -1036,8 +1038,8 @@ Cách làm việc: mục 9.3.
 
 ### 19.12 `scene.render` · code · mốc 4 · đã viết
 
-- **Nhận:** `ScenePack` và `ScenePlan` đã duyệt. **Trả:** `SceneVideo`, 1920 × 1080, 30 khung mỗi giây, có tiếng.
-- **Hình:** cùng hàm vẽ với khung hình bạn đã duyệt. Các luồng phụ chia nhau vẽ, ffmpeg nén.
+- **Nhận:** `ScenePack` và `ScenePlan`. **Trả:** `SceneVideo`, 1920 × 1080, 30 khung mỗi giây, có tiếng.
+- **Hình:** cùng hàm vẽ với khung hình mà đạo diễn và reviewer đã xem. Các luồng phụ chia nhau vẽ, ffmpeg nén.
 - **Tiếng:** mọi lời đọc được đưa về cùng độ to, −15 LUFS. Nhạc nền ở −25, lùi về −31 khi có lời và không nhấp nhô ở quãng lấy hơi. Tiếng nền ở −29 và −34, tiếng động ở −17 và −21.
 - **Mỗi cảnh có khóa dùng lại riêng.** Sửa một cảnh thì chỉ xuất lại cảnh đó.
 - **Chặn khi:** kế hoạch là của cảnh khác; hình không dài bằng lời đọc; video ra thiếu khung hoặc không có tiếng.
@@ -1048,5 +1050,5 @@ Cách làm việc: mục 9.3.
 
 - **Nhận:** các `SceneVideo` theo thứ tự cảnh. **Trả:** `Video`.
 - **Ghép không nén lại hình,** nên nhanh và không giảm chất lượng. Tiếng trong từng cảnh để nguyên không nén, tới lúc ghép mới nén một lần.
-- **Chặn khi:** không có cảnh nào; một cảnh ghép hai lần; tổng khung sai; tiếng nhỏ đi sau khi ghép. Cảnh chưa duyệt không thể tới đây, vì `scene.render` lấy kế hoạch từ cổng duyệt.
+- **Chặn khi:** không có cảnh nào; một cảnh ghép hai lần; tổng khung sai; tiếng nhỏ đi sau khi ghép. Cảnh chưa duyệt không thể tới đây, vì block này lấy video từ cổng duyệt.
 - **Đề thi:** 1 câu.

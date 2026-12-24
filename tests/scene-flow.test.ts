@@ -60,12 +60,12 @@ test('a scene goes from its words to a video: mended after the review, mended ag
   const store = new Store(':memory:'), { told, thinker } = crew(), open = () => new Runner({ store, tools, limits: { render: 1 }, thinkerFor: () => thinker });
   let runner = open(), end = await flow.run(runner, given);
   assert.deepEqual(end.steps.flatMap(s => s.error ?? []), []);
-  assert.deepEqual([told.length, at(end.steps, 'okScene').state, at(end.steps, 'render').state], [2, 'waiting', 'blocked']);
+  assert.deepEqual([told.length, at(end.steps, 'okScene').state, at(end.steps, 'render').state], [2, 'waiting', 'done']);
   assert.match(told[1]!, /Phải thấy "phong thư trong tay Lan".*không thấy.*tay không/);
   assert.equal((at(end.steps, 'review').outputs as any).report.passed, true);
 
   const gate = at(end.steps, 'okScene').gate!;
-  assert.deepEqual([gate.directions, Object.keys(gate.given).sort()], [['scene'], ['brief', 'frames', 'item', 'report']]);
+  assert.deepEqual([gate.directions, Object.keys(gate.given).sort()], [['scene'], ['brief', 'frames', 'item', 'plan', 'report']]);
   runner.decide(gate.key, { sendBack: 'scene', notes: [{ by: 'user', about: 'b2.1', text: 'Cho Lan sang phải.' }] });
   runner = open();
   end = await flow.run(runner, given);
@@ -77,7 +77,9 @@ test('a scene goes from its words to a video: mended after the review, mended ag
   runner.decide(next.key, { approve: null });
   end = await flow.run(open(), given);
   assert.deepEqual([end.done, told.length], [true, 3]);
-  const { file, frames } = (at(end.steps, 'render').outputs as { video: SceneVideo }).video;
+  // What was signed is the very film that was shown.
+  const { file, frames } = (at(end.steps, 'okScene').outputs as { item: SceneVideo }).item;
+  assert.equal(file, (next.given.item as SceneVideo).file);
   assert.equal(frames, 101);
   const pixel = (n: number, x: number, y: number) => [...spawnSync('ffmpeg', ['-v', 'error', '-i', files.pathOf(file), '-vf', `select=eq(n\\,${n}),crop=2:2:${x}:${y}`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']).stdout.subarray(0, 3)].map(v => (v < 64 ? 0 : v < 192 ? 128 : 255)).join();
   // 1280 x 720 on the stage is 1920 x 1080 in the video.

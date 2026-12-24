@@ -14,10 +14,10 @@
         "pack": { "block": "scene.pack@1", "in": { "scene": "$each", "casting": "okCasting.item", "timing": "timing[$key].timing" } },
         "direct": { "block": "scene.direct@1", "in": { "pack": "pack.pack", "before": "$prev.direct.state" }, "sendBack": { "asset": "cast" }, "max": 2 },
         "review": { "block": "scene.review@1", "in": { "brief": "pack.brief", "frames": "direct.frames" }, "sendBack": { "scene": "direct", "asset": "cast" }, "max": 2 },
-        "okScene": { "block": "gate.approve@1", "in": { "item": "direct.plan", "frames": "direct.frames", "brief": "pack.brief", "report": "review.report" }, "sendBack": { "scene": "direct", "asset": "cast" } }
+        "render": { "block": "scene.render@1", "in": { "pack": "pack.pack", "plan": "direct.plan" } },
+        "okScene": { "block": "gate.approve@1", "in": { "item": "render.video", "plan": "direct.plan", "frames": "direct.frames", "brief": "pack.brief", "report": "review.report" }, "sendBack": { "scene": "direct", "asset": "cast" } }
       }
     },
-    "render": { "block": "scene.render@1", "each": "okStory.item.scenes", "in": { "pack": "scene[$key].pack.pack", "plan": "scene[$key].okScene.item" } },
-    "video": { "block": "video.render@1", "in": { "scenes": "render[*].video" } }
+    "video": { "block": "video.render@1", "in": { "scenes": "scene[*].okScene.item" } }
   }
 }

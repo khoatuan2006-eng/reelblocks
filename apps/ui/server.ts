@@ -78,7 +78,7 @@ export async function openGateRoom(runner: Pick<Runner, 'decide'>, files: Files,
 const same = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 /** Which view fits. Told by what the thing holds, since values do not carry the name of their type. */
-const typeOf = (item: any): 'story' | 'casting' | 'plan' | 'other' => (item?.needs && item?.scenes ? 'story' : item?.choices && item?.gaps ? 'casting' : item?.cuts && item?.music ? 'plan' : 'other');
+const typeOf = (item: any): 'story' | 'casting' | 'scene' | 'other' => (item?.needs && item?.scenes ? 'story' : item?.choices && item?.gaps ? 'casting' : item?.scene && item?.file ? 'scene' : 'other');
 
 /** Serves a part when asked for one, so that a video can be wound to any place. */
 function stream(path: string, request: IncomingMessage, response: ServerResponse): void {

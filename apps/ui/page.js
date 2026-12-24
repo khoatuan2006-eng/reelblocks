@@ -170,20 +170,24 @@ const VIEWS = {
     };
   },
 
-  plan({ item, frames, brief, report }) {
+  scene({ item, plan, frames, brief, report }) {
     const asked = new Map(brief.scene.beats.flatMap(b => b.mustSee.map(m => [m.id, m]))), quote = new Map(brief.scene.beats.map(b => [b.id, b.quote.trim()]));
     const says = { seen: ['good', 'thấy'], 'not seen': ['bad', 'không thấy'], unsure: ['so', 'không chắc'] };
-    let last = null;
+    const film = h('video', { src: file(item.file), controls: true, preload: 'metadata' });
+    const playFrom = at => () => ((film.currentTime = at), film.play(), film.scrollIntoView({ block: 'center' }));
+    let last = null, at = 0;
     return {
-      about: `${brief.scene.title}. ${item.cuts.length} cut, ${frames.cuts.reduce((sum, c) => sum + c.seconds, 0).toFixed(1)} giây.`,
+      about: `${brief.scene.title}. ${plan.cuts.length} cut, ${frames.cuts.reduce((sum, c) => sum + c.seconds, 0).toFixed(1)} giây.`,
       show: [
+        film,
         h('div', { class: 'card' }, h('h3', {}, 'Người soát: ', h('span', { class: `tag ${report.passed ? 'good' : 'bad'}` }, report.passed ? 'đạt' : 'chưa đạt')),
           h('ul', {}, report.answers.map(a => h('li', {}, h('span', { class: says[a.verdict][0] }, says[a.verdict][1]), `: ${asked.get(a.mustSee)?.what ?? a.mustSee}. ${a.cut ? `[${a.cut}] ` : ''}${a.sees}`))),
           report.faults.length > 0 && [h('h3', { style: { marginTop: '14px' } }, 'Lỗi khác'), h('ul', {}, report.faults.map(f => h('li', { class: f.weight === 'wrong' ? 'bad' : '' }, `${f.cut ? `[${f.cut}] ` : ''}${f.what}`)))]),
         frames.cuts.map(c => {
-          const head = c.beat !== last && h('p', { class: 'quote' }, quote.get(c.beat));
+          const head = c.beat !== last && h('p', { class: 'quote' }, quote.get(c.beat)), start = at;
           last = c.beat;
-          return h('div', { class: 'card' }, head, h('p', { class: 'sub', style: { margin: '0 0 8px' } }, `${c.cut} · ${c.seconds.toFixed(1)} giây`), h('div', { class: 'frames' }, [['đầu', c.first], ['giữa', c.middle], ['cuối', c.last]].map(([when, picture]) => h('img', { src: file(picture), alt: `${c.cut}, ${when}`, loading: 'lazy', onclick: () => zoom(picture) }))));
+          at += c.seconds;
+          return h('div', { class: 'card' }, head, h('p', { class: 'sub', style: { margin: '0 0 8px' } }, `${c.cut} · ${c.seconds.toFixed(1)} giây `, h('button', { class: 'small', style: { padding: '2px 10px', marginLeft: '6px' }, onclick: playFrom(start) }, 'Xem từ đây')), h('div', { class: 'frames' }, [['đầu', c.first], ['giữa', c.middle], ['cuối', c.last]].map(([when, picture]) => h('img', { src: file(picture), alt: `${c.cut}, ${when}`, loading: 'lazy', onclick: () => zoom(picture) }))));
         }),
       ],
       parts: to => (to === 'asset' ? brief.who.names.map(n => [n.need, n.name]) : [[null, 'cả cảnh'], ...frames.cuts.map(c => [c.cut, `cut ${c.cut}`])]),

@@ -89,7 +89,7 @@ test('a story in plain text becomes a film once the user has signed the story, t
   assert.deepEqual([end.done, signed], [true, ['okStory', 'okCasting', 'scene/S01/okScene', 'scene/S02/okScene']]);
   assert.deepEqual(end.steps.map(s => s.at), [
     'facts', 'okStory', 'cast/lan', 'cast/phong', 'cast/thu', 'join', 'okCasting', 'timing/S01', 'timing/S02',
-    ...['S01', 'S02'].flatMap(id => ['pack', 'direct', 'review', 'okScene'].map(n => `scene/${id}/${n}`)), 'render/S01', 'render/S02', 'video',
+    ...['S01', 'S02'].flatMap(id => ['pack', 'direct', 'review', 'render', 'okScene'].map(n => `scene/${id}/${n}`)), 'video',
   ]);
   // Nothing done once is done or paid for again.
   assert.deepEqual(Object.fromEntries([...Map.groupBy(thought, t => t)].map(([id, all]) => [id, all.length])), { 'story.facts': 1, 'asset.cast': 3, 'scene.direct': 2, 'scene.review': 2 });
