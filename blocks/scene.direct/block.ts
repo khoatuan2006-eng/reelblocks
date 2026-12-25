@@ -1,23 +1,23 @@
 import { z } from 'zod';
 import { defineBlock, maybe, type Part } from '#core';
-import { CutDraft, FPS, FrameSet, MusicDraft, phrasesOf, ScenePack, ScenePlan, SceneState, secondOf } from '#contracts';
-import { framesOf, looksOf, openBench, planOf, soundsOf } from './bench.ts';
-import { numbered } from './numbers.ts';
+import { CutDraft, FPS, FrameSet, Mark, MusicDraft, phrasesOf, ScenePack, ScenePlan, SceneState, secondOf } from '#contracts';
+import { framesOf, knownMarks, looksOf, openBench, planOf, soundsOf } from './bench.ts';
+import { numbered, numberOfMark } from './numbers.ts';
 import { role } from './role.ts';
 import { inOrder, standing, wrongOverall } from './rules.ts';
 
 /** BLUEPRINT 19.10. Stages one scene by looking at what it stages. */
 export default defineBlock({
   id: 'scene.direct',
-  version: 5,
+  version: 6,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { pack: ScenePack, before: maybe(SceneState) },
   output: { plan: ScenePlan, frames: FrameSet, state: SceneState },
-  tools: ['frames.draw', 'frames.seen', 'cast.sheet', 'sounds.list', 'sounds.take'],
+  tools: ['frames.draw', 'frames.seen', 'cast.sheet', 'cast.spots', 'sounds.list', 'sounds.take'],
   budget: { calls: 40, usd: 1.2, minutes: 20 },
   role,
-  draft: z.object({ cuts: z.array(CutDraft).min(1, 'chưa có cut nào'), music: MusicDraft }),
+  draft: z.object({ cuts: z.array(CutDraft).min(1, 'chưa có cut nào'), marks: z.array(Mark), music: MusicDraft }),
   bench: openBench,
 
   brief: ({ pack, before }) => [...story(pack), ...cast(pack), ...past(pack, before)],
@@ -28,10 +28,10 @@ export default defineBlock({
 
   owed: (_input, _draft, { calls }) => (looksOf(calls).changed ? ['Bạn đã sửa mà chưa nhìn lại cả cảnh. Gọi plan.overview, xem kỹ ảnh trả về, rồi mới nộp.'] : []),
 
-  async finish({ pack, before }, { cuts: drafts, music }, desk) {
+  async finish({ pack, before }, { cuts: drafts, marks, music }, desk) {
     const scene = pack.scene.id;
     const last = new Map([...drafts].sort(inOrder).map(c => [c.place, { place: c.place, scene, things: standing(c) }]));
-    return { plan: await planOf(desk, { cuts: drafts, music }, pack), frames: await framesOf(desk, drafts, pack), state: { places: [...(before?.places ?? []).filter(p => !last.has(p.place)), ...last.values()] } };
+    return { plan: await planOf(desk, { cuts: drafts, marks, music }, pack), frames: await framesOf(desk, { cuts: drafts, marks }, pack), state: { marks: [...(before?.marks ?? []).filter(m => !marks.some(n => n.what === m.what && n.picture === m.picture && n.spot === m.spot)), ...marks], places: [...(before?.places ?? []).filter(p => !last.has(p.place)), ...last.values()] } };
   },
 });
 
@@ -62,7 +62,9 @@ function cast({ cast }: ScenePack): Part[] {
   });
 }
 
-function past({ cast }: ScenePack, before: SceneState | null): Part[] {
+function past(pack: ScenePack, before: SceneState | null): Part[] {
+  const { cast } = pack, spots = Map.groupBy(knownMarks(pack, before), m => `${m.what} hình số ${numberOfMark(m, cast)}`);
   const known = (before?.places ?? []).filter(p => cast.some(c => c.need.id === p.place));
-  return known.map(p => ({ text: `Bố trí cuối ở ${p.place} (cảnh ${p.scene}), hãy bắt đầu từ đây:\n${p.things.map(t => JSON.stringify(numbered(t, cast))).join('\n')}` }));
+  const marked = [...spots].map(([where, all]) => `- ${where}: ${all.map(m => m.spot).join(', ')}`);
+  return [...known.map(p => ({ text: `Bố trí cuối ở ${p.place} (cảnh ${p.scene}), hãy bắt đầu từ đây:\n${p.things.map(t => JSON.stringify(numbered(t, cast))).join('\n')}` })), ...(marked.length ? [{ text: `Chỗ gắn đã đánh dấu từ cảnh trước, dùng lại được ngay:\n${marked.join('\n')}` }] : [])];
 }

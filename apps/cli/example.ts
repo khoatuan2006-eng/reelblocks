@@ -20,8 +20,8 @@ export async function openExample({ runner, files }: Services, name: ExampleName
   const { pack, brief } = (await runner.run(scenePack, { scene, casting, timing })).outputs;
   // A place has one picture, named by whoever described it.
   const cuts = example.cuts.map(c => CutDraft.parse({ ...c, placePicture: choices.find(x => x.need.id === c.place)!.asset.pictures[0]!.name }));
-  const plan = await planOf(runner, { cuts, music }, pack);
-  const show = (cuts: CutDraft[]) => framesOf(runner, cuts, pack);
+  const plan = await planOf(runner, { cuts, marks: [], music }, pack);
+  const show = (cuts: CutDraft[]) => framesOf(runner, { cuts, marks: [] }, pack);
   const approved = async (): Promise<Approved[]> => {
     let from = 0;
     return (await show(cuts)).cuts.flatMap(({ cut, shots }, i) => {

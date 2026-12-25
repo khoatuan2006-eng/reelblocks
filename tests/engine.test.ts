@@ -13,7 +13,7 @@ import { colorAt, cut, files, pack, pixelAt, prop, role, room } from './helpers/
 const tool = framesDrawTool(files), cast: Record<string, Taken> = { lan: role, phong: room, thu: prop };
 async function shoot(drafts: object[], moment: number, options: { ruler?: boolean; sheet?: boolean; beats?: Beat[] } = {}): Promise<Frames & { at(x: number, y: number): Promise<string> }> {
   const cuts = timed(drafts.map(d => CutDraft.parse(d)), pack);
-  const film = { cuts, cast, timing: pack.timing };
+  const film = { cuts, cast, marks: [], timing: pack.timing };
   const frames = (await tool.call({ film, beats: options.beats ?? [], shots: [{ cut: cuts.at(-1)!.id, moment, ruler: options.ruler }], sheet: options.sheet ?? false } satisfies FrameJob)) as Frames;
   return { ...frames, at: (x, y) => colorAt(frames.pictures[0]!, x, y) };
 }
@@ -34,7 +34,7 @@ test('the camera frames the place and moves nothing in it', async () => {
 test('it is known where every face is in the picture, and whose', () => {
   const faces = (things: object[], camera: object = { from: { x: 640, y: 360, zoom: 1 } }) => {
     const cuts = timed([CutDraft.parse(cut('b1.1', { things, camera }))], pack);
-    return facesAt({ cuts, cast, timing: pack.timing }, cuts[0]!, 0, 30).map(f => [f.who, f.face, ...f.box]);
+    return facesAt({ cuts, cast, marks: [], timing: pack.timing }, cuts[0]!, 0, 30).map(f => [f.who, f.face, ...f.box]);
   };
   // 40 wide on a body 200 tall that stands 400 tall here.
   assert.deepEqual(faces([lan, { ...thu, x: 900 }]), [['lan', 'cười', 360, 220, 440, 300]]);
@@ -61,7 +61,7 @@ test('how things stand at the end of a cut, held ones too, is what the stage sho
     'vật tự động đậy trên vật khác': [{ ...lan, steps: [walks] }, { ...thu, tilt: 10, on: 'lan', steps: [{ at: 0.3, until: 0.9, x: 450, tilt: -40, size: 140 }] }, { ...box, on: 'thu', mirror: true }],
   };
   const draw = (draft: object, local: (frames: number) => number) => {
-    const [one] = timed([CutDraft.parse(draft)], pack), film = { cuts: [one!], cast, timing: pack.timing };
+    const [one] = timed([CutDraft.parse(draft)], pack), film = { cuts: [one!], cast, marks: [], timing: pack.timing };
     return one!.things.map(t => thingAt(film, one!, 0, t.name, local(one!.frames)).matrix);
   };
   for (const [about, things] of Object.entries(cases)) {
@@ -141,7 +141,7 @@ test('rain fills a cut to its last frame, and comes softly when it starts in the
 test('cuts enter from black, by dissolving and by wiping, and moment 0 is when nothing is left of that', async () => {
   const stage = new Theatre(files), pixel = async (enter: string, n: number, x: number) => {
     const cuts = timed([cut('b1.1', { things: [{ ...thu, x: 640, y: 360, size: 1200 }] }), cut('b2.1', { enter, things: [] })].map(d => CutDraft.parse(d)), pack);
-    return [...(await stage.frame({ cuts, cast, timing: pack.timing }, n, 1280)).getContext('2d').getImageData(x, 360, 1, 1).data.slice(0, 3)];
+    return [...(await stage.frame({ cuts, cast, marks: [], timing: pack.timing }, n, 1280)).getContext('2d').getImageData(x, 360, 1, 1).data.slice(0, 3)];
   };
   const [old, black, both, left, right, done] = await Promise.all([pixel('black', 59, 640), pixel('black', 70, 640), pixel('dissolve', 66, 640), pixel('wipe-right', 66, 100), pixel('wipe-right', 66, 1100), pixel('dissolve', 80, 640)]);
   assert.deepEqual([old, done, left, right], [[255, 255, 0], [128, 128, 128], [128, 128, 128], [255, 255, 0]]);

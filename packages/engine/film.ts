@@ -29,11 +29,11 @@ export interface Made {
 /** Tool `film.scene`: a whole scene as a video. Its sound is kept unharmed, for scenes to be joined. */
 export const filmSceneTool = (files: Files): Tool => ({
   name: 'film.scene',
-  version: 3,
+  version: 4,
   needs: 'render',
   call: ({ plan, cast, timing, beats }: SceneFilmJob): Promise<Made> =>
     inFolder(async folder => {
-      const film: Film = { cuts: plan.cuts, cast, timing }, frames = plan.cuts.reduce((sum, c) => sum + c.frames, 0);
+      const film: Film = { cuts: plan.cuts, cast, marks: plan.marks, timing }, frames = plan.cuts.reduce((sum, c) => sum + c.frames, 0);
       const out = join(folder, 'scene.mp4'), sound = join(folder, 'sound.raw');
       const mix = await soundOf(plan, timing, files);
       writeFileSync(sound, Buffer.from(mix.buffer, mix.byteOffset, mix.byteLength));

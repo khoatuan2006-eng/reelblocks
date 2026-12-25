@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Runner, SentBack, Store, WorkDesk, type Part, type Tool } from '#core';
 import { CutDraft, type CastingLock, type FrameSet, type SceneBrief, type SceneState } from '#contracts';
-import { castSheetTool, framesDrawTool, framesSeenTool } from '#engine';
+import { castSheetTool, castSpotsTool, framesDrawTool, framesSeenTool } from '#engine';
 import type { SoundInfo } from '#assets';
 import direct from '../blocks/scene.direct/block.ts';
 import { framesOf } from '../blocks/scene.direct/bench.ts';
@@ -47,7 +47,7 @@ test('objective problems of a cut are named, with what would do instead', () => 
   assert.match(wrong({ effects: [{ name: 'rain', on: 'lan' }] }), /rain không gắn vào vật/);
   assert.match(wrong({ sounds: [{ name: 'mưa' }] }), /không có âm thanh "mưa"/);
   assert.match(wrong({ sounds: [{ name: 'đêm' }] }), /đặt bằng plan.set_music/);
-  assert.match(wrongOverall({ cuts: [read('b1.1')], music: [{ name: 'giấy', from: 'b1.2', until: null, volume: 1 }] }, pack, sounds).join(), /b2 chưa có cut nào,"giấy" là tiếng động ngắn.*,nhạc "giấy": không có cut b1.2/);
+  assert.match(wrongOverall({ cuts: [read('b1.1')], marks: [], music: [{ name: 'giấy', from: 'b1.2', until: null, volume: 1 }] }, pack, sounds).join(), /b2 chưa có cut nào,"giấy" là tiếng động ngắn.*,nhạc "giấy": không có cut b1.2/);
 });
 
 test('a camera pointed past the edge of the place stops at the edge, and says so', () => {
@@ -66,7 +66,7 @@ test('what changed between cuts of one place is measured, not forbidden', () => 
   const left = read('b1.1', { things: [{ ...lan, steps: [{ at: 0, until: 1, x: 700 }] }] }), stays = read('b1.2', { things: [{ ...lan, x: 700 }] }), jumps = read('b1.2', { things: [{ ...lan, x: 200, face: null }] });
   assert.deepEqual(notesOn(stays, [left, stays], null, pack), []);
   assert.match(notesOn(jumps, [left, jumps], null, pack).join('|'), /không có mặt.*cuối b1.1 ở \(700, 600\) cỡ 400, đầu b1.2 ở \(200, 600\)/);
-  const before: SceneState = { places: [{ place: 'phong', scene: 'S00', things: [{ name: 'minh', what: 'minh', picture: 'đứng', face: null, x: 1, y: 1, size: 9, mirror: false, tilt: 0, on: null }] }] };
+  const before: SceneState = { marks: [], places: [{ place: 'phong', scene: 'S00', things: [{ name: 'minh', what: 'minh', picture: 'đứng', face: null, x: 1, y: 1, size: 9, mirror: false, tilt: 0, on: null, spot: null, grip: null, behind: false }] }] };
   assert.match(notesOn(left, [left], before, pack).join(), /"minh" có ở cuối cảnh trước nhưng không có ở b1.1/);
 });
 
@@ -77,7 +77,7 @@ function studio() {
     { name: 'sounds.take', version: 1, call: async ({ name }) => fileOf(name) },
   ];
   const tile: Tool = { name: 'pictures.tile', version: 1, call: async () => room.pictures[0]!.picture };
-  const runner = new Runner({ store: new Store(':memory:'), tools: [...shelf, tile, framesDrawTool(files), framesSeenTool, castSheetTool(files)], limits: { render: 1 }, thinkerFor: () => desk });
+  const runner = new Runner({ store: new Store(':memory:'), tools: [...shelf, tile, framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files)], limits: { render: 1 }, thinkerFor: () => desk });
   const open = async <T>(running: Promise<T>) => {
     running.catch(() => {});
     await new Promise(r => setImmediate(r));
@@ -121,7 +121,7 @@ test('the director writes cut by cut, sees each, and hands in what lies on the b
 });
 
 test('the director chooses by number, and is never told a name that says something else than the picture', async () => {
-  const { runner, open } = studio(), before: SceneState = { places: [{ place: 'phong', scene: 'S00', things: [{ name: 'lan', what: 'lan', picture: 'giơ tay', face: 'cười', x: 1, y: 1, size: 9, mirror: false, tilt: 0, on: null }] }] };
+  const { runner, open } = studio(), before: SceneState = { marks: [], places: [{ place: 'phong', scene: 'S00', things: [{ name: 'lan', what: 'lan', picture: 'giơ tay', face: 'cười', x: 1, y: 1, size: 9, mirror: false, tilt: 0, on: null, spot: null, grip: null, behind: false }] }] };
   const { work, use, running } = await open(runner.run(direct, { pack, before })), told: string[] = [wordsOf(work.parts)];
   running.catch(() => {});
   const full = cut('b1.1', { things: [{ ...lan, steps: [{ at: 0.4, until: 0.4, picture: 'giơ tay', face: null }] }] });
@@ -151,12 +151,12 @@ test('what comes and goes between start, middle and end is drawn too, and what n
   await use('submit');
   const { outputs: { frames, state } } = await running, [first] = frames.cuts;
   assert.deepEqual(first!.shots.map(s => s.moment), [0, 0.2, 0.5, 1]);
-  const dark = await framesOf(runner, [cut('b1.1', { enter: 'black' }), cut('b2.1')].map(c => CutDraft.parse(c)), pack);
+  const dark = await framesOf(runner, { cuts: [cut('b1.1', { enter: 'black' }), cut('b2.1')].map(c => CutDraft.parse(c)), marks: [] }, pack);
   assert.deepEqual(dark.cuts[0]!.shots.map(s => Math.round(s.moment * 59)), [20, 30, 59], 'giờ ghi trên khung là giờ thật của khung');
   assert.deepEqual(await Promise.all(first!.shots.map(s => colorAt(s.picture, 900, 300))), ['phòng', 'thư', 'phòng', 'phòng']);
   assert.deepEqual(state.places[0]!.things.map(t => t.name), ['lan'], 'thứ đã mờ hết thì không còn ở đó');
 
-  const again = await open(runner.run(direct, { pack, before: { places: [] } }));
+  const again = await open(runner.run(direct, { pack, before: { marks: [], places: [] } }));
   await again.use('plan.put_cut', cut('b1.1', { things: [lan, { ...thu, steps: [], opacity: 1, x: 1500 }], caption: false }));
   assert.match((await again.use('plan.overview')).text, /b1\.m1 \(phong thư trong tay Lan\): "thu" không lọt vào khung hình lúc nào trong b1/);
   assert.match((await again.use('plan.put_cut', cut('b1.1', { caption: false }))).text, /phụ đề tắt mà không có bong bóng nào, nên người xem không đọc được: "Lan cầm phong thư\."/);
@@ -175,7 +175,7 @@ test('work sent back lies on the bench again, and an asset that cannot do sends 
   await again.use('submit');
   assert.deepEqual((await again.running).outputs.plan.cuts.map(c => c.things[0]!.x), [400, 900]);
 
-  const third = await open(runner.run(direct, { pack, before: { places: [] } }));
+  const third = await open(runner.run(direct, { pack, before: { marks: [], places: [] } }));
   await assert.rejects(third.use('cast.refuse', { need: 'lan', why: 'không có dáng ngồi' }));
   await assert.rejects(third.running, (e: unknown) => e instanceof SentBack && e.to === 'asset' && e.notes[0]!.about === 'lan');
 });
@@ -290,4 +290,33 @@ test('the reviewer looks once more, close by, at every face and at what it is in
 
   const weigh = (answers: object[], faults: object[]) => review.faults!({ brief, frames }, { report: { answers, faults } } as never);
   assert.deepEqual([weigh(answers, []), weigh(answers, [fault]), weigh([{ ...answers[0], verdict: 'unsure' }, { ...answers[1], verdict: 'not seen' }], [{ ...fault, weight: 'better' }])], [0, 100, 101], 'điều "nên có" không tính là lỗi');
+});
+
+test('the director marks a spot once, and whatever is held there is in the hand in every pose and in the next scene', async () => {
+  const { runner, open } = studio(), first = await open(runner.run(direct, { pack, before: null }));
+  const thu = { name: 'thu', what: 'thu', picture: 'thư', x: 0, y: 0, size: 100, on: 'lan', spot: 'tay' }, raises = { ...lan, steps: [{ at: 0.5, until: 0.5, picture: 'giơ tay' }] };
+  const refused = await first.use('plan.put_cut', cut('b1.1', { things: [raises, thu] }));
+  assert.ok(refused.failed && /"thu" ở chỗ "tay", mà hình số 1, 2 của "lan" chưa đánh dấu chỗ đó/.test(refused.text), refused.text);
+  const looked = await first.use('cast.mark', { need: 'lan', picture: 1 });
+  assert.deepEqual([looked.failed, looked.pictures.length, looked.text], [false, 1, 'Hình số 1 của "lan": chưa đánh dấu chỗ nào.']);
+  assert.match((await first.use('cast.mark', { need: 'lan', picture: 1, spots: [{ spot: 'tay', x: 600, y: 200 }] })).text, /"tay" \(600, 200\) nằm ngoài hình. Hình này từ \(100, 100\) tới \(200, 300\)/);
+  await first.use('cast.mark', { need: 'lan', picture: 1, spots: [{ spot: 'tay', x: 190, y: 190 }] });
+  assert.equal((await first.use('cast.mark', { need: 'lan', picture: 1, spots: [{ spot: 'tay', x: 200, y: 200 }] })).text, 'Hình số 1 của "lan": tay (200, 200) hướng 0.', 'ghi lại thì thay chỗ cũ');
+  await first.use('cast.mark', { need: 'lan', picture: 2, spots: [{ spot: 'tay', x: 260, y: 120, tilt: 90 }] });
+  assert.equal((await first.use('plan.put_cut', cut('b1.1', { things: [raises, thu] }))).failed, false);
+  await first.use('plan.put_cut', cut('b2.1', { things: [{ ...lan, picture: 'giơ tay' }, thu] }));
+  await first.use('plan.overview');
+  await first.use('cast.mark', { need: 'lan', picture: 2, spots: [{ spot: 'tay', x: 250, y: 120, tilt: 90 }] });
+  assert.match((await first.use('submit')).text, /chưa nhìn lại cả cảnh/, 'dời chỗ gắn là đổi hình');
+  await first.use('plan.overview');
+  await first.use('submit');
+  const { outputs: { plan, frames, state } } = await first.running;
+  assert.deepEqual([plan.marks.map(m => [m.what, m.picture, m.spot, m.x]), state.marks.length], [[['lan', 'đứng', 'tay', 200], ['lan', 'giơ tay', 'tay', 250]], 2]);
+  assert.deepEqual([await colorAt(frames.cuts[0]!.shots[0]!.picture, 500, 400), await colorAt(frames.cuts[0]!.shots.at(-1)!.picture, 600, 240)], ['thư', 'thư']);
+  assert.deepEqual(state.places[0]!.things.map(t => [t.name, t.on, t.spot]), [['lan', null, null], ['thu', 'lan', 'tay']]);
+
+  const next = await open(runner.run(direct, { pack, before: state }));
+  assert.match(wordsOf(next.work.parts), /Chỗ gắn đã đánh dấu từ cảnh trước[^]*- lan hình số 1: tay\n- lan hình số 2: tay/);
+  assert.equal((await next.use('plan.put_cut', cut('b1.1', { things: [lan, thu] }))).failed, false);
+  next.running.catch(() => {});
 });

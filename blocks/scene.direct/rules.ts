@@ -1,8 +1,10 @@
 import type { SoundInfo } from '#assets';
-import { EFFECTS, entryOf, FPS, secondOf, spoken, VIEW, type Cut, type CutDraft, type MusicDraft, type ScenePack, type SceneState, type Taken, type Thing } from '#contracts';
+import { EFFECTS, entryOf, FPS, secondOf, spoken, VIEW, type Cut, type CutDraft, type Mark, type MusicDraft, type ScenePack, type SceneState, type Taken, type Thing } from '#contracts';
 
 export interface Draft {
   cuts: CutDraft[];
+  /** The spots by which things are held, on every picture they were marked on. */
+  marks: Mark[];
   music: MusicDraft;
 }
 export type TimedCut = Omit<Cut, 'sounds'> & Pick<CutDraft, 'sounds'>;
@@ -42,15 +44,42 @@ export function heardIn(cuts: CutDraft[], pack: ScenePack): Map<string, string> 
 }
 
 const inTime = (steps: Thing['steps']): Thing['steps'] => [...steps].sort((a, b) => a.at - b.at);
+/** Whether a step lets a thing go, or puts it at another spot. */
+const handsOver = ({ on, spot }: Partial<Thing['steps'][number]>): boolean => on !== undefined || spot !== undefined;
 
-/** A thing when its own steps are done. */
-function settled({ steps, name, what, picture, face, x, y, size, mirror, tilt, opacity, on }: Thing): Place[number] & { opacity: number } {
-  const now = { name, what, picture, face, x, y, size, mirror, tilt, opacity, on };
-  for (const { at: _, until: __, how: ___, ...change } of inTime(steps)) Object.assign(now, Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)));
+type Settled = Place[number] & { opacity: number };
+
+/** A thing when its own steps up to `by` are done. The same sums as in the engine, which tests hold it to. */
+function settled({ steps, name, what, picture, face, x, y, size, mirror, tilt, opacity, on, spot, grip, behind }: Thing, all: Thing[], by = 1): Settled {
+  const now: Settled = { name, what, picture, face, x, y, size, mirror, tilt, opacity, on, spot, grip, behind };
+  for (const { at, until: _, how: __, ...change } of inTime(steps).filter(s => s.until <= by)) {
+    if (handsOver(change)) {
+      const just = Math.max(0, at - 1e-6), real = now.size * grown(now.on, all, just), holder = change.on === undefined ? now.on : change.on;
+      if (holder === null) Object.assign(now, { size: real, mirror: now.mirror !== flipped(now, all, just), spot: null });
+      else Object.assign(now, { on: holder, x: 0, y: 0, tilt: 0, mirror: false, size: real / grown(holder, all, at) });
+    }
+    Object.assign(now, Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)));
+  }
   return now;
 }
 
-/** Takes something along with what it is on, the way the stage does: turned, grown and flipped about the same point. */
+/** How many times its written size a holder has become. */
+function grown(name: string | null, all: Thing[], by: number): number {
+  const holder = all.find(t => t.name === name);
+  if (!holder) return 1;
+  const then = settled(holder, all, by);
+  return (then.size * grown(then.on, all, by)) / holder.size;
+}
+
+/** Whether what is held is seen the other way round because of its holder. A spot turns with the picture it is on, a body only when it turns round. */
+function flipped({ on, spot }: Settled, all: Thing[], by: number): boolean {
+  const holder = all.find(t => t.name === on);
+  if (!holder) return false;
+  const then = settled(holder, all, by);
+  return (then.mirror !== flipped(then, all, by)) !== (spot === null && holder.mirror);
+}
+
+/** Takes something along with what it sticks to, the way the stage does: turned, grown and flipped about the same point. */
 function along<T extends Place[number]>(one: T, before: Thing, after: Place[number]): T {
   const grown = after.size / before.size, flipped = after.mirror !== before.mirror, turn = (by: number, [x, y]: readonly [number, number]) => {
     const a = (by * Math.PI) / 180;
@@ -63,16 +92,21 @@ function along<T extends Place[number]>(one: T, before: Thing, after: Place[numb
 
 /** How things stand when a cut is over. What is held went along with its holder, and who left is not there any more. */
 export function standing({ things }: Pick<CutDraft, 'things'>): Place {
-  return things.flatMap(thing => {
-    let now = settled(thing);
-    for (let holder = things.find(t => t.name === thing.on); holder; holder = things.find(t => t.name === holder!.on)) {
-      const then = settled(holder);
+  const end = (thing: Thing): Place[number] | null => {
+    let now = settled(thing, things);
+    const whole = (left: Place[number]) => ({ ...left, x: Math.round(left.x), y: Math.round(left.y), size: Math.round(left.size), tilt: Math.round(left.tilt) });
+    if (now.spot !== null) {
+      const holder = things.find(t => t.name === now.on), { opacity, ...left } = now;
+      return opacity < 0.05 || !holder || !end(holder) ? null : whole({ ...left, size: left.size * grown(left.on, things, 1) });
+    }
+    for (let holder = now.on === null ? undefined : things.find(t => t.name === now.on); holder; holder = things.find(t => t.name === holder!.on)) {
+      const then = settled(holder, things);
       now = { ...along(now, holder, then), opacity: now.opacity * then.opacity };
     }
     const { opacity, ...left } = now, { x, y, size } = left;
-    if (opacity < 0.05 || x < -size / 2 || x > VIEW.width + size / 2 || y < -size / 2 || y > VIEW.height + size) return [];
-    return [{ ...left, x: Math.round(x), y: Math.round(y), size: Math.round(size), tilt: Math.round(left.tilt) }];
-  });
+    return opacity < 0.05 || x < -size / 2 || x > VIEW.width + size / 2 || y < -size / 2 || y > VIEW.height + size ? null : whole(left);
+  };
+  return things.flatMap(thing => end(thing) ?? []);
 }
 
 /** The moment at which nothing is left of the cut before. Earlier ones are drawn as this one. */
@@ -93,7 +127,11 @@ export function momentsOf({ things, words, effects, frames, enter }: Pick<TimedC
     const turns = inTime(steps).filter(s => s[key] !== undefined);
     return turns.map((s, i): [number, number] => [key === 'opacity' ? s.until : s.at, turns[i + 1]?.at ?? 1]);
   }));
-  const spans = [...passing, ...looks]
+  const hands = things.flatMap(({ steps }) => {
+    const turns = inTime(steps).filter(handsOver);
+    return turns.map((s, i): [number, number] => [s.until, turns[i + 1]?.at ?? 1]);
+  });
+  const spans = [...passing, ...looks, ...hands]
     .map(([from, to]): [number, number] => (from <= to ? [from, to] : [(from + to) / 2, (from + to) / 2]))
     .flatMap(([from, to]): [number, number][] => (to <= clear || drawn.some(m => m >= from && m <= to) ? [] : [[Math.max(from, clear), to]]));
   // The one that ends first needs a moment of its own; whatever else is there by then shares it.
@@ -122,7 +160,7 @@ export function framed(cut: CutDraft): { cut: CutDraft; moved: string[] } {
 }
 
 /** Objective problems of one cut: things that do not exist, or that cannot be drawn or were never written. */
-export function wrongIn(cut: CutDraft, { scene, cast, timing }: ScenePack, sounds: readonly SoundInfo[]): string[] {
+export function wrongIn(cut: CutDraft, { scene, cast, timing }: ScenePack, sounds: readonly SoundInfo[], marks: readonly Mark[] = []): string[] {
   const wrong: string[] = [], beat = scene.beats.find(b => b.id === beatOf(cut.id));
   if (!beat) return [`cảnh này không có beat ${beatOf(cut.id)}. Có: ${scene.beats.map(b => b.id).join(', ')}`];
   const find = (need: string) => cast.find(c => c.need.id === need), names = cut.things.map(t => t.name);
@@ -142,6 +180,8 @@ export function wrongIn(cut: CutDraft, { scene, cast, timing }: ScenePack, sound
     for (const picture of [thing.picture, ...thing.steps.flatMap(s => s.picture ?? [])]) wrong.push(...missing(actor.asset, 'pictures', picture, who));
     for (const face of [thing.face, ...thing.steps.flatMap(s => s.face ?? [])]) if (face !== null) wrong.push(...missing(actor.asset, 'faces', face, who));
     known(thing.on, `${who}.on`);
+    for (const { on } of thing.steps) known(on ?? null, `${who}.steps.on`);
+    wrong.push(...unheld(thing, cut.things, cast, marks));
     if (circles(thing, cut.things)) wrong.push(`${who} gắn vòng tròn vào chính nó`);
   }
   for (const { over } of cut.covers) known(over, 'covers.over');
@@ -168,13 +208,44 @@ const missing = (asset: Taken, kind: 'pictures' | 'faces', name: string, where: 
   return [`${where}: tranh đang dùng không có ${kind === 'faces' ? 'mặt' : 'hình'} "${name}". ${asset[kind].length ? 'Chọn lại số trong cast.look' : 'Mặt đã vẽ liền vào hình: để face là null'}`];
 };
 
+/** Everything that holds a thing at some time in the cut. */
+const holders = ({ on, steps }: Thing): string[] => [on, ...steps.map(s => s.on ?? null)].filter(name => name !== null);
+
 function circles(thing: Thing, all: Thing[]): boolean {
-  const seen = new Set<string>();
-  for (let at: Thing | undefined = thing; at?.on; at = all.find(t => t.name === at!.on)) {
-    if (seen.has(at.name)) return true;
-    seen.add(at.name);
+  const seen = new Set<string>(), left = holders(thing);
+  for (let name = left.pop(); name !== undefined; name = left.pop()) {
+    if (name === thing.name) return true;
+    if (!seen.has(name)) left.push(...(seen.add(name), all.filter(t => t.name === name).flatMap(holders)));
   }
   return false;
+}
+
+/** What keeps a thing from being held the way it is written. */
+function unheld(thing: Thing, all: Thing[], cast: ScenePack['cast'], marks: readonly Mark[]): string[] {
+  const who = `"${thing.name}"`, wrong: string[] = [], spans: { on: string; spot: string; from: number; until: number }[] = [];
+  if (thing.spot !== null && thing.on === null) return [`${who} có spot thì phải có on`];
+  if (thing.on !== null && thing.spot === null && all.some(t => t.name === thing.on && (t.spot !== null || t.steps.some(s => s.spot !== undefined)))) wrong.push(`${who} dính vào "${thing.on}" là thứ được cầm ở một chỗ gắn, nên cũng phải có spot`);
+  let now = { on: thing.on, spot: thing.spot, from: 0 };
+  const close = (until: number) => now.on !== null && now.spot !== null && spans.push({ on: now.on, spot: now.spot, from: now.from, until });
+  for (const { at, on, spot } of inTime(thing.steps).filter(handsOver)) {
+    close(at);
+    now = { on: on === undefined ? now.on : on, spot: spot ?? null, from: at };
+    if (now.on === null && spot !== undefined) return [...wrong, `${who} đang không ở trên ai: muốn gắn vào thì ghi cả on lẫn spot`];
+  }
+  close(1);
+  const unmarked = (what: string, pictures: string[], spot: string, how: string) => {
+    const asset = cast.find(c => c.need.id === what)?.asset;
+    const numbers = [...new Set(pictures)].filter(p => !marks.some(m => m.what === what && m.picture === p && m.spot === spot)).map(p => (asset?.pictures.findIndex(o => o.name === p) ?? -1) + 1).filter(n => n > 0);
+    if (numbers.length) wrong.push(`${who} ${how} "${spot}", mà hình số ${numbers.join(', ')} của "${what}" chưa đánh dấu chỗ đó. Đánh dấu bằng cast.mark`);
+  };
+  for (const { on, spot, from, until } of spans) {
+    const holder = all.find(t => t.name === on);
+    if (!holder) continue;
+    const worn = [{ picture: holder.picture, at: 0 }, ...inTime(holder.steps).flatMap(({ picture, at }) => (picture === undefined ? [] : [{ picture, at }]))];
+    unmarked(holder.what, worn.filter(({ at }, i) => (at < until || at <= from) && (worn[i + 1]?.at ?? 2) > from).map(w => w.picture), spot, `ở chỗ`);
+  }
+  if (thing.grip !== null) unmarked(thing.what, [thing.picture, ...thing.steps.flatMap(s => s.picture ?? [])], thing.grip, 'được cầm ở');
+  return wrong;
 }
 
 /** A short noise belongs to a cut, music and the sound of a place run on under several. */
@@ -186,11 +257,11 @@ export function unheard(name: string, inCut: boolean, sounds: readonly SoundInfo
 }
 
 /** Objective problems of the scene as a whole. */
-export function wrongOverall({ cuts, music }: Draft, pack: ScenePack, sounds: readonly SoundInfo[]): string[] {
+export function wrongOverall({ cuts, marks, music }: Draft, pack: ScenePack, sounds: readonly SoundInfo[]): string[] {
   const ids = new Set(cuts.map(c => c.id));
   return [
     ...pack.scene.beats.filter(b => !cuts.some(c => beatOf(c.id) === b.id)).map(b => `${b.id} chưa có cut nào`),
-    ...cuts.flatMap(c => wrongIn(c, pack, sounds).map(w => `${c.id}: ${w}`)),
+    ...cuts.flatMap(c => wrongIn(c, pack, sounds, marks).map(w => `${c.id}: ${w}`)),
     ...timed(cuts, pack).filter(c => c.frames < 1).map(c => `${c.id} không còn khung hình nào: tăng share hoặc bỏ bớt cut của ${c.beat}`),
     ...music.flatMap(m => [
       ...unheard(m.name, false, sounds),
@@ -226,6 +297,12 @@ const leaving = (cut: CutDraft): Left => {
   return { from: `cuối ${cut.id}`, things, gone: cut.things.map(t => t.name).filter(name => !things.some(t => t.name === name)) };
 };
 
+/** Who a thing goes along with, when it is held at a spot: its numbers say how far off that it is. */
+function carrier<T extends Place[number]>(one: T, all: T[]): T {
+  const holder = one.spot === null ? undefined : all.find(t => t.name === one.on);
+  return holder ? carrier(holder, all) : one;
+}
+
 /** Whether the camera of a cut ever looks where a thing stands. */
 function inView({ x, y, size, what }: Place[number], { camera: { from, to } }: CutDraft, { cast }: ScenePack): boolean {
   const standsUp = cast.find(c => c.need.id === what)?.need.kind === 'role', wide = size * (standsUp ? 0.3 : 0.5), top = y - size * (standsUp ? 1 : 0.5), bottom = y + (standsUp ? 0 : size * 0.5);
@@ -236,11 +313,12 @@ function inView({ x, y, size, what }: Place[number], { camera: { from, to } }: C
 }
 
 function moves(old: Left, now: CutDraft, pack: ScenePack): string[] {
-  const back = now.things.filter(t => old.gone.includes(t.name) && t.x > 0 && t.x < VIEW.width).map(t => `"${t.name}" đã rời khỏi hình ở ${old.from} mà lại có ở đầu ${now.id}`);
+  const inside = (t: Thing) => (({ x }) => x > 0 && x < VIEW.width)(carrier(t, now.things)), where = (t: Place[number]) => (t.spot === null ? `ở (${t.x}, ${t.y})` : `ở "${t.spot}" của "${t.on}"`);
+  const back = now.things.filter(t => old.gone.includes(t.name) && inside(t)).map(t => `"${t.name}" đã rời khỏi hình ở ${old.from} mà lại có ở đầu ${now.id}`);
   return [...back, ...old.things.flatMap(a => {
     const b = now.things.find(t => t.name === a.name);
-    if (!b) return inView(a, now, pack) ? [`"${a.name}" có ở ${old.from} nhưng không có ở ${now.id}`] : [];
-    const far = Math.hypot(b.x - a.x, b.y - a.y) > 30, grown = Math.abs(b.size / a.size - 1) > 0.1;
-    return far || grown ? [`"${a.name}": ${old.from} ở (${a.x}, ${a.y}) cỡ ${a.size}, đầu ${now.id} ở (${b.x}, ${b.y}) cỡ ${b.size}`] : [];
+    if (!b) return inView(carrier(a, old.things), now, pack) ? [`"${a.name}" có ở ${old.from} nhưng không có ở ${now.id}`] : [];
+    const far = a.spot !== null || b.spot !== null ? a.on !== b.on || a.spot !== b.spot : Math.hypot(b.x - a.x, b.y - a.y) > 30, grown = Math.abs(b.size / a.size - 1) > 0.1;
+    return far || grown ? [`"${a.name}": ${old.from} ${where(a)} cỡ ${a.size}, đầu ${now.id} ${where(b)} cỡ ${b.size}`] : [];
   })];
 }

@@ -1,4 +1,4 @@
-import { CutDraft, type CutByNumber, type ScenePack, type Taken } from '#contracts';
+import { CutDraft, type CutByNumber, type Mark, type ScenePack, type Taken } from '#contracts';
 
 type Kind = 'pictures' | 'faces';
 type Cast = ScenePack['cast'];
@@ -8,6 +8,9 @@ type Cast = ScenePack['cast'];
 
 const assetOf = (cast: Cast, need: string): Taken | undefined => cast.find(c => c.need.id === need)?.asset;
 const numberOf = (asset: Taken | undefined, kind: Kind, name: string): number => (asset?.[kind].findIndex(p => p.name === name) ?? -1) + 1;
+
+/** Which picture a mark is on, as the director counts them. */
+export const numberOfMark = ({ what, picture }: Mark, cast: Cast): number => numberOf(assetOf(cast, what), 'pictures', picture);
 
 /** The cut with names for the stage, and every number there is nothing for. */
 export function named(cut: CutByNumber, cast: Cast): { cut: CutDraft; wrong: string[] } {

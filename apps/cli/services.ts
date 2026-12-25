@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Files, limitersOf, ModelThinker, Purse, Runner, Store, WorkDesk, type Thinker } from '#core';
 import { assetsCardTool, assetsCompareTool, assetsCutTool, assetsViewTool, openLibrary, picturesTileTool, psdDrawnTool, psdDrawTool, psdReadTool, PsdWorkers, soundTools, type Library } from '#assets';
 import { edge, voiceTool } from '#audio';
-import { castSheetTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
+import { castSheetTool, castSpotsTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
 import { AssetShelf, assetsSearchTool, libraryFileTool, LibraryNames, librarySearchTool, Meanings } from '#knowledge';
 import { fetchEmbedder, LocalEmbedder, openModels, type ModelsConfig } from '#models';
 import { CalledIde, openAntigravity } from './antigravity.ts';
@@ -83,7 +83,7 @@ export async function openServices({ fresh = false, ...thinking }: ServiceOption
   const voices = voiceTool({ services: { edge: edge(paths.python) }, files, cachePath: saved('voices.sqlite') });
   const embedder = new LocalEmbedder(models.embedder, fromRoot('data/models'), paths.python), meanings = new Meanings(embedder, saved('meanings.sqlite'));
   const shelf = new AssetShelf(store, meanings), names = new LibraryNames(library.files, shelf, meanings), assets = { library, workers, files, shelf };
-  const tools = [psdRead, psdDrawTool(assets), psdDrawnTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), librarySearchTool(names), libraryFileTool(names), assetsCardTool(shelf), assetsCompareTool(assets), assetsViewTool(assets), assetsCutTool(assets), framesDrawTool(files), framesSeenTool, castSheetTool(files), filmSceneTool(files), filmJoinTool(files), voices, ...soundTools(paths.sounds, files)];
+  const tools = [psdRead, psdDrawTool(assets), psdDrawnTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), librarySearchTool(names), libraryFileTool(names), assetsCardTool(shelf), assetsCompareTool(assets), assetsViewTool(assets), assetsCutTool(assets), framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), filmSceneTool(files), filmJoinTool(files), voices, ...soundTools(paths.sounds, files)];
 
   const purse = new Purse('lượt chạy này', usd), modelFor = openModels(models, files);
   const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files));
