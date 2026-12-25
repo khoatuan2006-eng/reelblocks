@@ -29,7 +29,7 @@ export interface Made {
 /** Tool `film.scene`: a whole scene as a video. Its sound is kept unharmed, for scenes to be joined. */
 export const filmSceneTool = (files: Files): Tool => ({
   name: 'film.scene',
-  version: 3,
+  version: 4,
   needs: 'render',
   call: ({ plan, cast, timing, beats }: SceneFilmJob): Promise<Made> =>
     inFolder(async folder => {

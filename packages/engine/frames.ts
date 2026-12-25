@@ -29,7 +29,7 @@ export const framesDrawTool = (files: Files): Tool => {
   const stage = new Theatre(files);
   return {
     name: 'frames.draw',
-    version: 3,
+    version: 4,
     needs: 'render',
     async call({ film, beats, shots, sheet }: FrameJob): Promise<Frames> {
       const across = !sheet ? 1 : shots.length <= 1 ? 1 : shots.length <= 4 ? 2 : shots.length <= 9 ? 3 : 4, width = VIEW.width / across, height = VIEW.height / across;
@@ -62,7 +62,7 @@ const startOf = (film: Film, index: number): number => film.cuts.slice(0, index)
 /** Tool `frames.seen`: for every cut the names of the things that come into the picture at some time. Nothing is drawn. */
 export const framesSeenTool: Tool = {
   name: 'frames.seen',
-  version: 1,
+  version: 2,
   async call({ film }: { film: Film }): Promise<Record<string, string[]>> {
     const moments = Array.from({ length: 11 }, (_, i) => i / 10);
     return Object.fromEntries(film.cuts.map((cut, i) => [cut.id, cut.things.map(t => t.name).filter(name => moments.some(m => inPicture(film, cut, startOf(film, i), name, frameOf(cut, m))))]));

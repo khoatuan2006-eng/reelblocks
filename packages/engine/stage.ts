@@ -81,6 +81,7 @@ interface State {
 const NUMBERS = ['x', 'y', 'size', 'tilt', 'opacity'] as const;
 
 const inTime = (steps: readonly Step[]): Step[] => [...steps].sort((a, b) => a.at - b.at);
+const handsOver = (step: Step): boolean => step.on !== undefined || step.spot !== undefined;
 
 /** A thing as its steps have left it by `frame`, without the little movements of life. */
 function moved(thing: Thing, cut: Shot, frame: number): State {
@@ -198,10 +199,13 @@ function matrixOf(state: State, { pivot, length }: { pivot: [number, number]; le
   return times([cos * w, sin * w, -sin * h, cos * h, state.x, state.y - state.lift * state.size], [1, 0, 0, 1, -pivot[0], -pivot[1]]);
 }
 
+/** How much a matrix enlarges. The little squash of someone who has just moved keeps the area, so it does not count. */
+const sizeOf = (m: Matrix): number => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+
 /** The other way round: the numbers that put a thing where a matrix has it. */
 function numbersOf(m: Matrix, { pivot, length }: { pivot: [number, number]; length: number }): Pick<State, 'x' | 'y' | 'size' | 'tilt' | 'mirror'> {
   const [x, y] = at(m, pivot);
-  return { x, y, size: Math.hypot(m[2], m[3]) * length, tilt: (Math.atan2(-m[2], m[3]) * 180) / Math.PI, mirror: m[0] * m[3] < m[1] * m[2] };
+  return { x, y, size: sizeOf(m) * length, tilt: (Math.atan2(-m[2], m[3]) * 180) / Math.PI, mirror: m[0] * m[3] < m[1] * m[2] };
 }
 
 function partsOf(asset: Taken, thing: Thing, { picture, face }: State): { parts: Cutout[]; mask: Taken['faces'][number] | null } {
@@ -240,7 +244,7 @@ function assetOf(film: Film, cut: Shot, { what }: Thing): Taken {
 }
 
 function place(film: Film, cut: Shot, start: number, thing: Thing, local: number, below: string[]): Placed {
-  const last = inTime(thing.steps).findLastIndex(s => (s.on !== undefined || s.spot !== undefined) && local >= frameOf(cut, s.at));
+  const last = inTime(thing.steps).findLastIndex(s => handsOver(s) && local >= frameOf(cut, s.at));
   if (last >= 0) return handedOver(film, cut, start, thing, last, local, below);
   const state = moved(thing, cut, local), measure = gauge(assetOf(film, cut, thing), state.picture);
   live(thing, state, start + local);
@@ -265,10 +269,11 @@ function heldAt(film: Film, cut: Shot, holder: Shown, thing: Thing, state: State
   return times(times(holder.matrix, [unit, 0, 0, unit, spot.x, spot.y]), own);
 }
 
-/** A thing after step `last`, by which it was let go or came into other hands: from where it was just then, at its size of then. */
+/** A thing after step `last`, by which it was let go or came into other hands: from where it was the frame before, as its holder may take another pose at that very moment, and at its size of then. */
 function handedOver(film: Film, cut: Shot, start: number, thing: Thing, last: number, local: number, below: string[]): Placed {
   const steps = inTime(thing.steps), { on, spot, ...step } = steps[last]!, later = steps.slice(last + 1), from = frameOf(cut, step.at), until = frameOf(cut, step.until);
-  const was = place(film, cut, start, { ...thing, steps: steps.slice(0, last) }, from, below), asset = assetOf(film, cut, thing);
+  const earlier = steps.slice(0, last), just = Math.max(0, from - 1, ...earlier.filter(handsOver).map(s => frameOf(cut, s.at)));
+  const was = place(film, cut, start, { ...thing, steps: earlier }, just, below), asset = assetOf(film, cut, thing);
   const { picture, face } = was.state, there = numbersOf(was.matrix, gauge(asset, picture));
   if (on === null) {
     const turns = 360 * Math.round((step.tilt! - there.tilt) / 360);
@@ -276,14 +281,15 @@ function handedOver(film: Film, cut: Shot, start: number, thing: Thing, last: nu
   }
   const by = on ?? was.thing.on;
   if (by === null) throw Error(`${cut.id}: "${thing.name}" đang không ở trên ai để đổi chỗ`);
-  const holder = thingAt(film, cut, start, by, from, below), grown = Math.hypot(holder.matrix[2], holder.matrix[3]) / scaleOf(film, cut, holder.thing);
+  const holder = thingAt(film, cut, start, by, from, below), grown = sizeOf(holder.matrix) / scaleOf(film, cut, holder.thing);
   const { x = 0, y = 0, tilt = 0, mirror = false, size = there.size / grown, ...rest } = step;
   const now = place(film, cut, start, { ...was.thing, x, y, tilt, mirror, size, picture, face, opacity: was.state.opacity, on: by, spot: spot!, steps: [rest, ...later] }, local, below);
   if (local >= until) return now;
-  // On the way: between where it was and where the spot is by now, turning the short way round.
+  // On the way: between where it was and where the spot is by now, turning the short way round. If it ends up mirrored, it is flipped about its own length, which hardly shows, and turned the rest.
   const p = curve[step.how]((local - from) / (until - from)), measure = gauge(asset, now.state.picture), goal = numbersOf(now.matrix, measure);
-  const turn = ((((goal.tilt - there.tilt + 180) % 360) + 360) % 360) - 180, between = (a: number, b: number) => a + (b - a) * p;
-  return { ...now, matrix: matrixOf({ ...now.state, x: between(there.x, goal.x), y: between(there.y, goal.y), size: between(there.size, goal.size), tilt: there.tilt + turn * p, mirror: goal.mirror, lift: 0, wide: 1, tall: 1 }, measure) };
+  const { grip, what } = was.thing, points = film.marks.find(m => m.what === what && m.picture === now.state.picture && m.spot === grip)?.tilt ?? (measure.shape[0] > measure.shape[1] ? 90 : 0);
+  const facing = there.tilt + (goal.mirror === there.mirror ? 0 : goal.mirror ? 2 * points : -2 * points), turn = ((((goal.tilt - facing + 180) % 360) + 360) % 360) - 180, between = (a: number, b: number) => a + (b - a) * p;
+  return { ...now, matrix: matrixOf({ ...now.state, x: between(there.x, goal.x), y: between(there.y, goal.y), size: between(there.size, goal.size), tilt: facing + turn * p, mirror: goal.mirror, lift: 0, wide: 1, tall: 1 }, measure) };
 }
 
 /** From the back to the front, each with the names whose covers come right after it. What sits at a spot goes right before its holder or right behind, wherever it is written. */

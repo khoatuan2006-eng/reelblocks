@@ -16,6 +16,7 @@ const marks: Mark[] = [
   { what: 'lan', picture: 'đứng', spot: 'lung', x: 150, y: 180, tilt: 0 },
   { what: 'minh', picture: 'đứng', spot: 'tay', x: 200, y: 200, tilt: 0 },
   { what: 'thu', picture: 'thư', spot: 'mep', x: 500, y: 525, tilt: 0 },
+  { what: 'thu', picture: 'thư', spot: 'goc', x: 500, y: 525, tilt: 90 },
 ];
 const lan = { name: 'lan', what: 'lan', picture: 'đứng', face: 'cười', x: 400, y: 600, size: 400 };
 const thu = { name: 'thu', what: 'thu', picture: 'thư', x: 0, y: 0, size: 100, on: 'lan', spot: 'tay' };
@@ -58,8 +59,18 @@ test('let go in the middle of a walk, it goes on from where it is and comes to r
   const walks = { ...lan, steps: [{ at: 0, until: 1, how: 'steady', x: 800 }] };
   const drops = { ...thu, steps: [{ at: 0.5, until: 0.8, how: 'fall', on: null, x: 650, y: 590, tilt: 80 }] };
   const [before, after] = [lies([walks, drops], 0.4999), lies([walks, drops], 0.5)];
-  before.forEach((v, i) => assert.ok(Math.abs(v - after[i]!) <= 1, `lúc tháo: ${before} rồi ${after}`));
+  before.forEach((v, i) => assert.ok(Math.abs(v - after[i]!) <= 7, `quá một khung hình bước đi lúc tháo: ${before} rồi ${after}`));
   assert.deepEqual([lies([walks, drops], 0.8), lies([walks, drops], 1)], [[650, 590, 100, 80], [650, 590, 100, 80]], 'người đi tiếp, vật ở lại');
+});
+
+test('whoever holds it may take another pose at the very moment it changes hands', () => {
+  const raises = { ...lan, steps: [{ at: 0.5, until: 0.5, picture: 'giơ tay' }] }, draws = { ...thu, spot: 'lung', steps: [{ at: 0.5, until: 0.5, spot: 'tay' }] };
+  assert.deepEqual([lies([raises, draws], 0.48), lies([raises, draws], 0.7)], [[400, 360, 100, 0], [620, 240, 100, 90]]);
+  assert.deepEqual(wrongIn(CutDraft.parse(cut('b1.1', { things: [raises, draws] })), both, [], marks), []);
+  const lets = [raises, { ...thu, steps: [{ at: 0.5, until: 0.9, on: null, x: 900, y: 600, tilt: 0 }] }];
+  assert.deepEqual([lies(lets, 0.48), lies(lets, 0.5)], [[500, 400, 100, 0], [500, 400, 100, 0]], 'rơi từ tay của dáng cũ');
+  const turns = [{ ...lan, steps: [{ at: 0.5, until: 0.5, mirror: true }] }, lets[1]!], film = filmOf(turns), next = filmOf(standing(CutDraft.parse(cut('b1.1', { things: turns }))));
+  assert.deepEqual(...([[film, 59], [next, 0]] as const).map(([f, n]) => thingAt(f, f.cuts[0]!, 0, 'thu', n).matrix.map(v => Math.round(v * 100) + 0)) as [number[], number[]]);
 });
 
 test('taken up, handed over and put on the back, it glides there and keeps its real size', () => {
@@ -73,6 +84,14 @@ test('taken up, handed over and put on the back, it glides there and keeps its r
   assert.deepEqual([lies(sheathes, 0.4), lies(sheathes, 0.5)], [[500, 400, 100, 0], [400, 360, 100, 0]]);
   const thrown = [lan, { ...thu, steps: [{ at: 0.1, until: 0.4, on: null, x: 900, y: 600, tilt: 0 }, { at: 0.6, until: 0.8, on: 'lan', spot: 'tay' }] }];
   assert.deepEqual([lies(thrown, 0.5), lies(thrown, 0.9)], [[900, 600, 100, 0], [500, 400, 100, 0]], 'ném ra rồi nhặt lại');
+});
+
+test('given to someone who faces the other way, it turns round on the way instead of flipping at once', () => {
+  const faces = { ...lan, name: 'minh', what: 'minh', x: 900, mirror: true }, film = (grip: string | null) => filmOf([lan, faces, { ...thu, grip, steps: [{ at: 0.2, until: 0.8, how: 'steady', on: 'minh', spot: 'tay' }] }]);
+  for (const grip of [null, 'goc']) {
+    const all = film(grip), along = Array.from({ length: 60 }, (_, n) => thingAt(all, all.cuts[0]!, 0, 'thu', n)).map(({ matrix: [a, b], head: [x, y] }) => [a * 100, b * 100, x, y]);
+    along.slice(1).forEach((now, i) => now.forEach((v, k) => assert.ok(Math.abs(v - along[i]![k]!) < 20, `${grip}, khung ${i + 1}: ${along[i]} rồi ${now}`)));
+  }
 });
 
 test('it is drawn right before its holder or right behind, and what covers the holder covers it too', async () => {

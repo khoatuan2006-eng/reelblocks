@@ -349,9 +349,9 @@ IDE khác phải tự khóa bằng cấu hình của nó.
 | `TimingLock@2` | Giọng, file âm thanh, độ dài từng beat của một cảnh | `timing-lock.json` |
 | `ScenePack@2` | Mọi thứ đạo diễn cần cho **một** cảnh: beat, tài nguyên, thời lượng | Mới |
 | `SceneBrief@2` | Phần reviewer được thấy: bối cảnh truyện, lời đọc, điều phải thấy, ảnh nhận dạng từng vai và đạo cụ | Mới |
-| `ScenePlan@1` | Một cảnh theo từng cut: máy quay, đồ vật và bước chuyển động, chữ, hiệu ứng, tiếng động; và nhạc | Kế hoạch trong `scenes/_composed/` |
+| `ScenePlan@2` | Một cảnh theo từng cut: máy quay, đồ vật và bước chuyển động, chữ, hiệu ứng, tiếng động; chỗ gắn trên từng hình (mục 9.2); và nhạc | Kế hoạch trong `scenes/_composed/` |
 | `FrameSet@4` | Các khung hình của mỗi cut kèm thời điểm: đầu, giữa, cuối, và thêm khung ở chỗ có thứ đổi mà ba khung kia không thấy. Kèm chỗ của từng khuôn mặt trên khung | Ảnh trong `boards/` |
-| `SceneState@1` | Bố trí cuối ở **mọi** nơi chốn đã qua: vật gì, ở đâu, gắn vào ai | Ý tưởng từ `cũ:agent/src/continuity/world.mjs` |
+| `SceneState@2` | Bố trí cuối ở **mọi** nơi chốn đã qua: vật gì, ở đâu, ai cầm, ở chỗ gắn nào; và mọi chỗ gắn đã đánh dấu | Ý tưởng từ `cũ:agent/src/continuity/world.mjs` |
 | `ReviewReport@1` | Trả lời từng điều phải thấy, danh sách lỗi, và cảnh đạt hay chưa do code tính | Viết lại từ `*.review.json` |
 | `Feedback@1` | Nguyên văn góp ý của bạn hoặc lỗi reviewer tìm ra, gắn với cảnh, cut hoặc tài nguyên | Mới |
 | `SceneVideo@1` | Video của một cảnh, số khung hình, độ to | Mới |
@@ -570,7 +570,7 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
       "each": "okStory.item.scenes",
       "nodes": {
         "pack":    { "block": "scene.pack@3",   "in": { "scene": "$each", "casting": "okCasting.item", "timing": "timing[$key].timing" } },
-        "direct":  { "block": "scene.direct@5", "in": { "pack": "pack.pack", "before": "$prev.direct.state" }, "sendBack": { "asset": "cast" }, "max": 2 },
+        "direct":  { "block": "scene.direct@6", "in": { "pack": "pack.pack", "before": "$prev.direct.state" }, "sendBack": { "asset": "cast" }, "max": 2 },
         "review":  { "block": "scene.review@5", "in": { "brief": "pack.brief", "frames": "direct.frames" }, "sendBack": { "scene": "direct", "asset": "cast" }, "max": 2 },
         "render":  { "block": "scene.render@1", "in": { "pack": "pack.pack", "plan": "direct.plan" } },
         "okScene": { "block": "gate.approve@3", "in": { "item": "render.video", "plan": "direct.plan", "frames": "direct.frames", "brief": "pack.brief", "report": "review.report" }, "sendBack": { "scene": "direct", "asset": "cast" } }
@@ -649,16 +649,24 @@ Vòng lặp trong một cảnh:
 | `plan.drop_cut`, `plan.set_music` | Bỏ một cut, đặt nhạc và tiếng nền |
 | `plan.view`, `plan.overview` | Xem lớn một thời điểm, có thể kèm thước tọa độ, và nhận lại nguyên văn cut đó để sửa tiếp; xem mỗi cut một khung trên một ảnh, kèm danh sách điều phải thấy mà đo vị trí thì chưa từng lọt vào hình |
 | `cast.look` | Xem mọi dáng hoặc mọi mặt của một thứ, mỗi ô có số |
+| `cast.mark` | Xem lớn một hình kèm thước, đánh dấu chỗ gắn trên đó: bàn tay của một dáng, cán của thanh kiếm |
 | `cast.refuse` | Báo tài nguyên đã chọn không dùng được. Việc đi về `asset.cast`, đạo diễn không tự thay vai |
 | `sounds.look` | Danh sách nhạc nền, tiếng nền và tiếng động có trong máy |
 
 - Model không phải viết lại cả cục JSON, nên một trường sai không làm hỏng cả cảnh. Lỗi trả lại ngay trong vòng lặp.
 - **Đạo diễn chọn dáng và mặt theo số trên tranh, không bao giờ thấy tên.** Tên trong kho có thể nói khác tranh: mặt tên `惊讶` (ngạc nhiên) của một nhân vật được vẽ với lông mày chụm lại, nhìn ra là đang giận. Có tên thì model chọn theo tên dù đã mở tranh. `blocks/scene.direct/numbers.ts` đổi số thành tên khi ghi cut và đổi ngược lại khi cho xem bố trí cũ. `ScenePlan` và bộ dựng hình vẫn dùng tên, nên thêm mặt vào kho không làm hỏng kế hoạch cũ.
+- **Vật cha, vật con.** Vật cầm tay hay đeo trên người là con của người đó, theo mọi chuyển động của họ.
+  - **Chỗ gắn có tên** (`tay`, `lung`) được đánh dấu một lần trên mỗi dáng, bằng điểm ảnh của tài nguyên và hướng chĩa. Người đổi dáng thì vật sang đúng chỗ đó ở dáng mới. Dáng chưa đánh dấu thì cut không được ghi. Chỗ đã đánh dấu đi theo `SceneState` sang cảnh sau.
+  - **Điểm cầm** (`grip`) là chỗ đánh dấu trên chính vật, đặt đúng vào chỗ gắn. Không ghi thì là giữa vật.
+  - **Gắn, tháo, đổi chỗ, đổi người** là một bước của vật, ở bất kỳ lúc nào trong cut. Vật đi từ chỗ nó nằm ngay trước đó, giữ nguyên cỡ thật, và xoay dần chứ không lật.
+  - Vật ở chỗ gắn được vẽ ngay trước người cầm, hay ngay sau nếu `behind`. Mỗi dáng là một hình phẳng nên vật không luồn được giữa các ngón tay.
+  - `on` không kèm chỗ gắn là dính vào thân tại nơi đang nằm, dùng cho vết thương.
+  - Vật được thả đúng lúc người cầm **đang** lớn lên hay nhỏ đi thì cỡ ghi cho cut sau tính theo cỡ trước đó của người cầm, nên có thể lệch chút ít.
 - **Việc còn nợ** (`owed` của block) khác với lỗi (`check`): nó nói về cách làm, không nói về bài. Vì vậy nó chặn lúc agent tự nộp, nhưng không chặn khi hết giờ hay hết lượt.
 - Bàn chỉ có một, nên các thao tác gửi tới cùng lúc được làm lần lượt. Trước đó một IDE gọi nhiều `plan.put_cut` song song thì các cut ghi đè lên nhau, chỉ còn cut cuối. Lõi giữ luật này cho mọi block có bàn nháp.
 - Máy quay chĩa ra ngoài mép tranh thì được kéo về mép và báo lại.
 - `finish` vẽ `FrameSet` và tính `SceneState` từ kế hoạch. Đạo diễn không tự khai hai thứ này.
-- **Khung nào được chụp là do code tính,** `momentsOf` trong `blocks/scene.direct/rules.ts`: đầu, giữa, cuối, rồi thêm ít nhất có thể để mọi chữ, hiệu ứng, dáng, mặt và lần ẩn hiện đều có mặt ở một khung. Cut mở từ màn đen thì khung đầu là khung đã sáng hẳn. Trước đó thứ chỉ hiện giữa hai lần chụp thì không ai nhìn thấy.
+- **Khung nào được chụp là do code tính,** `momentsOf` trong `blocks/scene.direct/rules.ts`: đầu, giữa, cuối, rồi thêm ít nhất có thể để mọi chữ, hiệu ứng, dáng, mặt, lần đổi tay và lần ẩn hiện đều có mặt ở một khung. Cut mở từ màn đen thì khung đầu là khung đã sáng hẳn. Trước đó thứ chỉ hiện giữa hai lần chụp thì không ai nhìn thấy.
 - Nếu thứ cần chưa có trong `needs` thì để bạn quyết, vì thêm nhu cầu là đổi phần truyện đã duyệt.
 
 ### 9.3 Reviewer
@@ -1165,11 +1173,11 @@ Cách làm việc: mục 9.2.
 - **Số đo gửi kèm, không chặn:** so với cut trước ở cùng nơi, vật nào biến mất, đổi chỗ hay đổi cỡ, chỉ khi máy quay của cut sau có nhìn tới chỗ đó; người đã rời khỏi hình mà lại có ở đầu cut sau; phụ đề tắt mà không có bong bóng nào ghi lời đang đọc; so với bố trí cuối của cảnh trước.
 - **Bố trí cuối tính cả thứ đang cầm:** người đi thì đồ trên tay đi theo. Ai đã mờ hẳn hoặc đi khỏi hình thì không được tính là còn ở đó.
 - **Chọn theo số:** xem mục 9.2. Mỗi ô mặt trên `cast.sheet` cao 155 điểm ảnh, tám ô một hàng, để đọc được lông mày.
-- **Chặn khi:** dùng tài nguyên, dáng, mặt, tiếng ngoài danh sách; vật gắn vào nhau thành vòng; bong bóng ghi lời không có trong truyện; chữ bị mép khung cắt; còn beat chưa có cut.
+- **Chặn khi:** dùng tài nguyên, dáng, mặt, tiếng ngoài danh sách; vật gắn vào nhau thành vòng; vật ở một chỗ gắn mà dáng đang dùng chưa đánh dấu; bong bóng ghi lời không có trong truyện; chữ bị mép khung cắt; còn beat chưa có cut.
 - **Trả lại:** `asset`, khi tài nguyên đã chọn không dùng được.
 - **Tự xem lại:** tối đa ba vòng, xem mục 9.2.
 - **Máy và ngân sách:** `network`, `render`. 40 lần gọi, 1,20 USD, 20 phút.
-- **Đề thi:** 4 câu: cảnh tiệm sách dựng tự do và dựng tiếp bố trí cho trước, cảnh cổng trường có người được gọi rồi chạy tới, và một bài bị trả lại. Ở câu cuối, đạo diễn phải sửa đúng beat bị góp ý và để yên mọi cut khác. Ở tiệm sách, lúc giật mình Lan không được mang một trong các mặt vẽ lông mày chụm lại. Agent viết đề đã tự làm qua đường IDE, đạt 4/4. **Chưa chạy với model API.** Đạt đề mới là đủ điều kiện, chưa phải là hay: đổi model hay lời dặn thì phải xem khung hình.
+- **Đề thi:** 4 câu: cảnh tiệm sách dựng tự do và dựng tiếp bố trí cho trước, cảnh cổng trường có người được gọi rồi chạy tới, và một bài bị trả lại. Ở câu cuối, đạo diễn phải sửa đúng beat bị góp ý và để yên mọi cut khác. Ở tiệm sách, lúc giật mình Lan không được mang một trong các mặt vẽ lông mày chụm lại. Agent viết đề đã tự làm qua đường IDE, đạt 4/4. **Chưa chạy với model API. Bản 6 (vật cha, vật con) chưa thi lại.** Đạt đề mới là đủ điều kiện, chưa phải là hay: đổi model hay lời dặn thì phải xem khung hình.
 
 ### 19.11 `scene.review` · agent · mốc 2 · đã viết, chưa chạy với model thật
 

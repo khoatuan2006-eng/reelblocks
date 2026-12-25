@@ -44,6 +44,8 @@ export function heardIn(cuts: CutDraft[], pack: ScenePack): Map<string, string> 
 }
 
 const inTime = (steps: Thing['steps']): Thing['steps'] => [...steps].sort((a, b) => a.at - b.at);
+/** Whether a step lets a thing go, or puts it at another spot. */
+const handsOver = ({ on, spot }: Partial<Thing['steps'][number]>): boolean => on !== undefined || spot !== undefined;
 
 type Settled = Place[number] & { opacity: number };
 
@@ -51,9 +53,9 @@ type Settled = Place[number] & { opacity: number };
 function settled({ steps, name, what, picture, face, x, y, size, mirror, tilt, opacity, on, spot, grip, behind }: Thing, all: Thing[], by = 1): Settled {
   const now: Settled = { name, what, picture, face, x, y, size, mirror, tilt, opacity, on, spot, grip, behind };
   for (const { at, until: _, how: __, ...change } of inTime(steps).filter(s => s.until <= by)) {
-    if (change.on !== undefined || change.spot !== undefined) {
-      const real = now.size * grown(now.on, all, at), holder = change.on === undefined ? now.on : change.on;
-      if (holder === null) Object.assign(now, { size: real, mirror: now.mirror !== flipped(now, all, at), spot: null });
+    if (handsOver(change)) {
+      const just = Math.max(0, at - 1e-6), real = now.size * grown(now.on, all, just), holder = change.on === undefined ? now.on : change.on;
+      if (holder === null) Object.assign(now, { size: real, mirror: now.mirror !== flipped(now, all, just), spot: null });
       else Object.assign(now, { on: holder, x: 0, y: 0, tilt: 0, mirror: false, size: real / grown(holder, all, at) });
     }
     Object.assign(now, Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined)));
@@ -126,7 +128,7 @@ export function momentsOf({ things, words, effects, frames, enter }: Pick<TimedC
     return turns.map((s, i): [number, number] => [key === 'opacity' ? s.until : s.at, turns[i + 1]?.at ?? 1]);
   }));
   const hands = things.flatMap(({ steps }) => {
-    const turns = inTime(steps).filter(s => s.on !== undefined || s.spot !== undefined);
+    const turns = inTime(steps).filter(handsOver);
     return turns.map((s, i): [number, number] => [s.until, turns[i + 1]?.at ?? 1]);
   });
   const spans = [...passing, ...looks, ...hands]
@@ -225,7 +227,7 @@ function unheld(thing: Thing, all: Thing[], cast: ScenePack['cast'], marks: read
   if (thing.on !== null && thing.spot === null && all.some(t => t.name === thing.on && (t.spot !== null || t.steps.some(s => s.spot !== undefined)))) wrong.push(`${who} dính vào "${thing.on}" là thứ được cầm ở một chỗ gắn, nên cũng phải có spot`);
   let now = { on: thing.on, spot: thing.spot, from: 0 };
   const close = (until: number) => now.on !== null && now.spot !== null && spans.push({ on: now.on, spot: now.spot, from: now.from, until });
-  for (const { at, on, spot } of inTime(thing.steps).filter(s => s.on !== undefined || s.spot !== undefined)) {
+  for (const { at, on, spot } of inTime(thing.steps).filter(handsOver)) {
     close(at);
     now = { on: on === undefined ? now.on : on, spot: spot ?? null, from: at };
     if (now.on === null && spot !== undefined) return [...wrong, `${who} đang không ở trên ai: muốn gắn vào thì ghi cả on lẫn spot`];
@@ -240,7 +242,7 @@ function unheld(thing: Thing, all: Thing[], cast: ScenePack['cast'], marks: read
     const holder = all.find(t => t.name === on);
     if (!holder) continue;
     const worn = [{ picture: holder.picture, at: 0 }, ...inTime(holder.steps).flatMap(({ picture, at }) => (picture === undefined ? [] : [{ picture, at }]))];
-    unmarked(holder.what, worn.filter(({ at }, i) => at <= until && (worn[i + 1]?.at ?? 2) > from).map(w => w.picture), spot, `ở chỗ`);
+    unmarked(holder.what, worn.filter(({ at }, i) => (at < until || at <= from) && (worn[i + 1]?.at ?? 2) > from).map(w => w.picture), spot, `ở chỗ`);
   }
   if (thing.grip !== null) unmarked(thing.what, [thing.picture, ...thing.steps.flatMap(s => s.picture ?? [])], thing.grip, 'được cầm ở');
   return wrong;
