@@ -6,7 +6,7 @@ import { layout } from './layout.ts';
 /** BLUEPRINT 19.2. The pictures a model looks at to know what a PSD shows, with the faces already on the poses. */
 export default defineBlock({
   id: 'asset.sheet',
-  version: 2,
+  version: 3,
   kind: 'code',
   input: { index: AssetIndex },
   output: { sheet: AssetSheet },

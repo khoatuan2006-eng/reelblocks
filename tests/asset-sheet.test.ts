@@ -40,15 +40,16 @@ async function draw(index: AssetIndex, blank: (job: DrawJob) => number[] = () =>
   return { jobs, pages: outputs.sheet.pages, cells: outputs.sheet.pages.flatMap(p => p.cells) };
 }
 
-test('poses wear a face of the main set, standing first; one cell shows the head bare', async () => {
-  const { jobs, cells } = await draw(character());
+test('poses wear a face of the main set, standing first; the bare head has a picture of its own', async () => {
+  const { jobs, pages, cells } = await draw(character());
   assert.deepEqual(cells.map(c => [c.n, c.shows, c.name]), [
     [1, 'pose', '站立'], [2, 'pose', '坐姿'], [3, 'pose', '拱手'],
-    [4, 'head', ''], [5, 'face', '表情/微笑'], [6, 'face', '表情豆豆眼/微笑'], [7, 'face', '表情/生气'],
+    [4, 'face', '表情/微笑'], [5, 'face', '表情豆豆眼/微笑'], [6, 'face', '表情/生气'], [7, 'head', ''],
   ]);
   assert.deepEqual(cells[0]!.layers, ['0/2', '2/1']);
-  assert.deepEqual(cells[3]!.layers, ['0/2']);
-  assert.deepEqual(jobs[0]!.cells[5]!.layers, [{ path: '0/2', shift: [0, 0] }, { path: '1/0', shift: [0, 120] }], 'bộ mặt để lệch phải được dời lên đầu');
+  assert.deepEqual(pages.map(p => p.cells.length), [6, 1]);
+  assert.deepEqual(cells[6]!.layers, ['0/2']);
+  assert.deepEqual(jobs[0]!.cells[4]!.layers, [{ path: '0/2', shift: [0, 0] }, { path: '1/0', shift: [0, 120] }], 'bộ mặt để lệch phải được dời lên đầu');
 });
 
 test('a loose layer of a character is worn on every pose but does not cover the faces', async () => {

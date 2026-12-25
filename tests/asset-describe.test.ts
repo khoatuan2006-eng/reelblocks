@@ -20,7 +20,7 @@ const layer = (path: string) => ({ path, name: `元件 ${path}`, box: [0, 0, 1, 
 const sheet = (...cells: AssetSheet['pages'][0]['cells']): AssetSheet => ({ id, pages: [{ picture, width: 10, height: 10, cells }] });
 const at = (n: number): [number, number, number, number] => [n, 0, n + 1, 10];
 const item = (n: number, path: string) => ({ n, shows: 'item' as const, name: `元件 ${path}`, at: at(n), layers: [path] });
-const thing = (name: string, cells: number[], more = {}) => ({ cells, kind: 'prop', name, looks: 'Tả.', era: 'cổ', art: 'chibi', knownAs: [], words: ['từ'], face: null, ...more });
+const thing = (name: string, cells: number[], more: { kind?: string; [key: string]: unknown } = {}) => ({ cells, kind: 'prop', name, looks: 'Tả.', era: 'cổ', art: 'chibi', knownAs: [], words: ['từ'], ...(more.kind === 'character' ? { body: 'person', head: 'Chỗ mắt có da trơn.', eyes: 'blank' } : { body: null, head: null, eyes: null }), ...more });
 
 function open() {
   const desk = new WorkDesk('thử'), runner = new Runner({ store: new Store(':memory:'), tools: [], limits: { network: 1 }, thinkerFor: () => desk });
@@ -40,13 +40,13 @@ test('every item cell belongs to exactly one card, and all mistakes come back at
   assert.match(JSON.stringify(work.parts), /信，刀.*4 ô.*4\. món: 元件 4/s);
   assert.deepEqual(work.tools.map(t => t.name), ['submit']);
 
-  const refused = await desk.use(work.id, 'submit', { things: [thing('thư', [1, 9]), thing('đao', [1, 2], { face: 'blank' }), thing('người', [3], { kind: 'character' }), thing('trống', [])] });
+  const refused = await desk.use(work.id, 'submit', { things: [thing('thư', [1, 9]), thing('đao', [1, 2], { eyes: 'blank' }), thing('người', [3], { kind: 'character', body: null, eyes: null }), thing('trống', [])] });
   assert.ok(refused.failed);
   const why = (refused.parts[0] as { text: string }).text;
-  for (const part of [/"đao" không phải character/, /"người" là character/, /"trống" chưa ghi ô/, /không có trong ảnh: 9/, /chưa thuộc mục nào: 4/, /trong nhiều mục: 1/]) assert.match(why, part);
+  for (const part of [/"đao" không phải character[^;\n]*: "eyes"/, /"người" là character[^;\n]*: "body", "eyes"/, /"trống" chưa ghi ô/, /không có trong ảnh: 9/, /chưa thuộc mục nào: 4/, /trong nhiều mục: 1/]) assert.match(why, part);
   assert.deepEqual(desk.status(), [{ id: work.id, block: 'asset.describe', taken: true, refused: 1 }]);
 
-  assert.equal((await desk.use(work.id, 'submit', { things: [thing('đao', [4, 2]), thing('thư', [1]), thing('sói', [3], { kind: 'character', face: 'painted' })] })).failed, false);
+  assert.equal((await desk.use(work.id, 'submit', { things: [thing('đao', [4, 2]), thing('thư', [1]), thing('sói', [3], { kind: 'character', eyes: 'drawn' })] })).failed, false);
   const { cards } = (await answer).outputs.cards;
   assert.deepEqual(cards.map(c => [c.id, c.layers, c.seen, c.faceSource]), [
     [`${id}#2`, ['1', '2', '4'], [2, 4].map(seen), null],
@@ -56,17 +56,19 @@ test('every item cell belongs to exactly one card, and all mistakes come back at
   assert.deepEqual(desk.status(), []);
 });
 
-test('counts come from the index, and looking decides whether the face is already painted', async () => {
+test('counts come from the index, and the eyes on the bare head decide whether a face goes over it', async () => {
   const cells = [{ n: 1, shows: 'pose' as const, name: '站立', at: at(1), layers: ['0'] }, { n: 2, shows: 'head' as const, name: '', at: at(2), layers: ['0'] }];
-  for (const [faceSource, face, want] of [['own', 'blank', 'own'], ['own', 'painted', 'baked'], ['shared', 'blank', 'shared'], ['unseen', 'blank', 'none'], ['unseen', 'covered', 'baked']] as const) {
+  for (const [faceSource, eyes, want] of [['own', 'blank', 'own'], ['own', 'drawn', 'baked'], ['own', 'hidden', 'baked'], ['shared', 'blank', 'shared'], ['unseen', 'blank', 'none'], ['unseen', 'hidden', 'baked']] as const) {
     const { desk, run } = open();
     const answer = run(index('character', { faceSource, poses: [layer('0')] }), sheet(...cells));
     await settled();
-    const { id: job } = desk.next()!, who = thing('Lan', [], { kind: 'character', face });
+    const { id: job } = desk.next()!, who = thing('Lan', [], { kind: 'character', eyes, body: 'dummy' });
     assert.match(JSON.stringify((await desk.use(job, 'submit', { things: [who, who] })).parts), /cần đúng 1 mục, nhận 2/);
     await desk.use(job, 'submit', { things: [who] });
     const [card] = (await answer).outputs.cards.cards;
     assert.deepEqual([card!.id, card!.faceSource, card!.poses, card!.layers, card!.seen], [id, want, 1, [], [seen(1), seen(2)]]);
+    assert.equal(card!.looks, 'Hình nộm, không phải người thường. Tả.');
+    assert.ok(!('eyes' in card!) && !('head' in card!) && !('body' in card!));
   }
 });
 
@@ -78,10 +80,10 @@ test('a file of nothing but faces is called that, and nothing else is, because c
     const { id: job } = desk.next()!, { failed, parts } = await desk.use(job, 'submit', { things: [thing('mặt', [], { kind, ...more })] });
     return failed ? JSON.stringify(parts) : 'nhận';
   };
-  assert.deepEqual([await answered([], 'faces'), await answered(['0'], 'character', { face: 'blank' })], ['nhận', 'nhận']);
-  assert.match(await answered([], 'character', { face: 'painted' }), /chỉ có mặt rời.*phải là faces/);
+  assert.deepEqual([await answered([], 'faces'), await answered(['0'], 'character')], ['nhận', 'nhận']);
+  assert.match(await answered([], 'character', { eyes: 'drawn' }), /chỉ có mặt rời.*phải là faces/);
   assert.match(await answered(['0'], 'faces'), /không phải faces/);
-  assert.match(await answered(['0'], 'character', { face: 'blank', art: 'nét bút chì' }), /Sai định dạng/);
+  assert.match(await answered(['0'], 'character', { art: 'nét bút chì' }), /Sai định dạng/);
 });
 
 test('the local server gives an IDE the four doors and nothing else', async () => {

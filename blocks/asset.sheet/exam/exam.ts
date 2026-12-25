@@ -36,6 +36,9 @@ const cases: Record<string, (index: Index, cells: SheetCell[], sheet: AssetSheet
   '空旷的房间 (1)': (_, cells) => counts(cells, { whole: 1 }),
 };
 
+/** Among other heads the bare one is mistaken for them. */
+const headAlone = (sheet: AssetSheet): string[] => (sheet.pages.every(p => p.cells.length === 1 || p.cells.every(c => c.shows !== 'head')) ? [] : ['đầu chưa ghép mặt phải nằm riêng một ảnh']);
+
 function counts(cells: SheetCell[], want: Partial<Record<SheetCell['shows'], number>>): string[] {
   const got = Object.fromEntries([...Map.groupBy(cells, c => c.shows)].map(([k, v]) => [k, v.length]));
   return [...new Set([...Object.keys(got), ...Object.keys(want)])]
@@ -48,6 +51,6 @@ export default function exam(): Question<{ index: typeof AssetIndex }, { sheet: 
   return Object.entries(cases).map(([name, mistakes]) => {
     const index = known.get(name);
     if (!index) throw Error(`indexes.json thiếu ${name}`);
-    return { about: `${name} (${index.id})`, input: { index }, mistakes: ({ sheet }) => mistakes(index, sheet.pages.flatMap(p => p.cells), sheet) };
+    return { about: `${name} (${index.id})`, input: { index }, mistakes: ({ sheet }) => [...mistakes(index, sheet.pages.flatMap(p => p.cells), sheet), ...headAlone(sheet)] };
   });
 }
