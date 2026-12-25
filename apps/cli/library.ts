@@ -5,22 +5,27 @@
 // npm run library -- cards [--shape=…] [--limit=100] --usd=0.5     write asset cards, never spending more than that
 //                                                    --ide=<model>  the same, done by the model of an IDE
 // Both take --only=<ids or parts of names, with commas> to do just those files
+// npm run library -- faces                   list the kinds of face sets nobody has described yet
+//                          [--limit=10] --usd=0.2   describe one set of each, the commonest first
 // npm run library -- find <phrases, with commas> [--kind=prop]     find files by the meaning of their names, in any language
 // npm run library -- model                   download the model that finds by meaning
 import { parseArgs } from 'node:util';
 import type { EachResult } from '#core';
 import type { AssetIndex, AssetNeed, AssetSheet } from '#contracts';
+import { FaceBook } from '#knowledge';
 import assetDescribe from '../../blocks/asset.describe/block.ts';
 import assetIndex from '../../blocks/asset.index/block.ts';
 import assetSheet from '../../blocks/asset.sheet/block.ts';
+import faceDescribe from '../../blocks/face.describe/block.ts';
+import faceSheet from '../../blocks/face.sheet/block.ts';
 import { fetchFinder, openServices, thinkingFrom, thinkingOptions } from './services.ts';
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { ...thinkingOptions, limit: { type: 'string' }, only: { type: 'string' }, shape: { type: 'string' }, kind: { type: 'string', default: 'prop' } } });
 const command = positionals[0];
 const wanted = positionals[1];
 const shapes = values.shape?.split(','), only = values.only?.split(','), limit = values.limit ? Number(values.limit) : undefined;
-if (!(['index', 'broken', 'sheets', 'cards'].includes(command ?? '') || (command === 'sheet' && wanted) || (command === 'find' && wanted && ['role', 'place', 'prop'].includes(values.kind)) || command === 'model')) {
-  throw Error('Cách dùng: npm run library -- index | broken | sheet <tên hay mã file> | find <các cụm, cách nhau dấu phẩy> [--kind=role|place|prop] | model | sheets | cards. Hai lệnh cuối nhận [--shape=sheet,single] [--only=<mã hay tên>] [--limit=200]');
+if (!(['index', 'broken', 'sheets', 'cards', 'faces'].includes(command ?? '') || (command === 'sheet' && wanted) || (command === 'find' && wanted && ['role', 'place', 'prop'].includes(values.kind)) || command === 'model')) {
+  throw Error('Cách dùng: npm run library -- index | broken | sheet <tên hay mã file> | find <các cụm, cách nhau dấu phẩy> [--kind=role|place|prop] | model | faces [--limit=10] | sheets | cards. Hai lệnh cuối nhận [--shape=sheet,single] [--only=<mã hay tên>] [--limit=200]');
 }
 const thinking = thinkingFrom(values);
 if (command === 'cards' && thinking.usd === undefined && thinking.ide === undefined) throw Error('Viết thẻ cần model: thêm --usd=<trần chi phí>, --ide=<tên model trong IDE> hoặc --agy=<model của Antigravity>');
@@ -30,6 +35,7 @@ try {
   if (command === 'sheet') await showSheets(wanted!);
   else if (command === 'sheets') await drawSheets();
   else if (command === 'cards') await writeCards();
+  else if (command === 'faces') await describeFaces();
   else if (command === 'find') await findFiles(wanted!.split(','));
   else if (command === 'model') await fetchFinder(console.log);
   else await indexLibrary();
@@ -77,6 +83,20 @@ async function writeCards(): Promise<void> {
   reportFailures('Thẻ', results, looked.map(l => l.index));
   const cards = results.flatMap(r => (r.ok ? r.outputs.cards.cards : [])), fresh = results.filter(r => r.ok && !r.reused).length;
   console.log(`${cards.length} thẻ. Mới làm ${fresh} file${services.purse.spent ? `, tốn ${services.purse.spent.toFixed(4)} USD, trung bình ${(services.purse.spent / Math.max(fresh, 1)).toFixed(5)} USD mỗi file` : ''}`);
+}
+
+/** Without a model it only says what is left to do. */
+async function describeFaces(): Promise<void> {
+  const indexed = (await services.runner.runEach(assetIndex, services.library.files.map(file => ({ file })))).flatMap(r => (r.ok ? [r.outputs.index] : []));
+  const book = new FaceBook(services.store, id => services.shelf.index(id)), kinds = book.unknown(indexed), chosen = kinds.slice(0, limit);
+  console.log(`Còn ${kinds.length} mẫu mặt chưa ai tả, có ở ${kinds.reduce((n, k) => n + k.sets, 0)} bộ mặt.`);
+  if (thinking.usd === undefined && thinking.ide === undefined) return chosen.forEach(({ of, index, sets }) => console.log(`  ${sets} bộ như "${of.set}" của ${index.name} (${of.id})`));
+  const drawn = await services.runner.runEach(faceSheet, chosen.map(({ index, of }) => ({ index, of })));
+  reportFailures('Trang mặt', drawn, chosen.map(k => k.index));
+  const ready = drawn.flatMap((r, i) => (r.ok ? [{ sheet: r.outputs.sheet, index: chosen[i]!.index }] : []));
+  const told = await services.runner.runEach(faceDescribe, ready.map(({ sheet }) => ({ sheet })), { onDone: progress(1) });
+  reportFailures('Mẫu mặt', told, ready.map(r => r.index));
+  console.log(`${told.reduce((n, r) => n + (r.ok ? r.outputs.words.faces.length : 0), 0)} khuôn mặt có lời${services.purse.spent ? `, tốn ${services.purse.spent.toFixed(4)} USD` : ''}`);
 }
 
 function progress(every: number): (done: number, total: number) => void {

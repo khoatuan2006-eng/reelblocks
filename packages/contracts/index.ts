@@ -2,6 +2,7 @@ export { LibraryFile, FileId, Box } from './library-file.ts';
 export { AssetIndex, type Shape, type FaceSource, type LayerRef } from './asset-index.ts';
 export { AssetSheet, type SheetCell } from './asset-sheet.ts';
 export { AssetCards, AssetCard, CardId, type CardKind } from './asset-cards.ts';
+export { FaceSet, FaceSheet, FaceWords, MOODS, type FaceWord, type Mood } from './faces.ts';
 export { CastChoice, CastingLock, Taken, type Cutout, type GapAnswer } from './casting.ts';
 export { StorySource, StoryFacts, Scene, AssetNeed, NeedId, MustSeeId, SceneId, BeatId, type Beat, type MustSee } from './story-facts.ts';
 export { TimingLock, Voice, FPS, spoken, phrasesOf, lettersBy, secondOf } from './timing-lock.ts';

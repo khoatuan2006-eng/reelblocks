@@ -1,6 +1,7 @@
 import type { AssetIndex } from './asset-index.ts';
 import type { AssetSheet } from './asset-sheet.ts';
 import type { CastingLock } from './casting.ts';
+import type { FaceSheet } from './faces.ts';
 import type { LibraryFile } from './library-file.ts';
 import type { SceneBrief, ScenePack } from './scene-pack.ts';
 import type { CutDraft, FrameSet, MusicDraft, ScenePlan } from './scene-plan.ts';
@@ -14,8 +15,12 @@ export type ExampleName = 'bookshop' | 'school-gate';
 /** What an exam may ask for. Blocks do not know each other, so the steps before the one examined are done for it. */
 export interface ExamGiven {
   readonly files: LibraryFile[];
-  /** What asset.index and asset.sheet make of a library file. */
+  /** What asset.index makes of a library file. */
+  index(id: string): Promise<AssetIndex>;
+  /** What asset.index and asset.sheet make of it. */
   look(id: string): Promise<{ index: AssetIndex; sheet: AssetSheet }>;
+  /** The pictures of one set of its faces. */
+  faces(id: string, set: string): Promise<FaceSheet>;
   /** A scene of `examples/`, the bookshop unless named, with its cast taken from the described library. */
   example(name?: ExampleName): Promise<ExampleScene>;
   /** Frames of a video that do not show what was approved for them, in words. */

@@ -452,6 +452,23 @@ Quyết định của bạn được ghi trong `CastingLock`, và `scene.pack` �
 
 ---
 
+### 7.4 Từ điển khuôn mặt
+
+**Tên mặt trong kho không đáng tin.** `惊讶` (ngạc nhiên) và `难受` (khó chịu) của `卡文迪许` đều được vẽ với lông mày chụm, nhìn ra là đang giận. Vì vậy đạo diễn chọn mặt theo số (mục 9.2), và mỗi khuôn mặt cần một lời tả viết từ hình.
+
+**Không phải tả cả kho.** Họa sĩ chép nguyên bộ mặt từ nhân vật này sang nhân vật khác, chỉ phóng to thu nhỏ và đổi màu mắt **[đo 2026-12-25]**:
+
+| | |
+|---|---|
+| Bộ mặt trong kho | 3.537, gồm 316.068 khuôn mặt |
+| Mẫu khác nhau | 32 đến 34, tùy bắt đầu so từ file nào |
+| 10 mẫu đầu | có ở 98% số bộ. Tả khoảng 1.000 khuôn mặt là đủ lời cho 97% khuôn mặt của kho |
+
+- **Mẫu nhận ra bằng tỉ lệ kích thước,** không cần mở hình: hai bộ cùng mẫu thì mọi mặt cùng tên to nhỏ theo cùng một hệ số. Đã soi bằng mắt 9 cảm xúc của 30 nhân vật thuộc 10 mẫu đầu: cùng mẫu cùng tên thì cùng nét vẽ.
+- **Mặt nào lệch tỉ lệ thì không được mượn lời,** dù cả bộ cùng mẫu: họa sĩ có thể đã vẽ lại riêng mặt đó.
+- `FaceBook` trong `packages/knowledge` giữ việc này, dựng lại từ kết quả của `face.describe`.
+- **Một bộ có thể lẫn nhiều người:** bộ 122 mặt có cả mặt ria mép, mắt đỏ, mắt tím. Lời tả phải nói ra, để không ai mọc ria giữa phim.
+
 ## 8. Quy trình và danh mục block
 
 ```mermaid
@@ -508,7 +525,12 @@ Cách làm việc, điều kiện chặn và ngân sách của từng block nằ
 
 Ba block này chạy được cho cả kho bằng `npm run library`. Chúng cũng nằm trong flow phim: file nào `asset.scout` chọn mà chưa ai tả thì được mở và tả ngay lúc đó, rồi dùng lại cho mọi phim sau, model nào tả cũng vậy. File PSD bị thay bằng bản khác thì được tả lại.
 
-Tổng cộng 14 block: 11 ở mục 8.1 và 3 ở đây.
+| `face.sheet` | code | `AssetIndex`, `FaceSet` → `FaceSheet`, mọi mặt của một bộ |
+| `face.describe` | agent | `FaceSheet` → `FaceWords` |
+
+Hai block mặt chỉ chạy bằng `npm run library -- faces`, một lần cho mỗi mẫu mặt (mục 7.4). **Chưa nối vào phim:** đạo diễn chưa đọc từ điển này.
+
+Tổng cộng 16 block: 11 ở mục 8.1 và 5 ở đây.
 
 ### 8.3 Block mở rộng về sau
 
@@ -781,6 +803,7 @@ Hai dòng compiler, renderer và dòng test của engine **không còn áp dụn
 | `asset.describe` | `绿衣服路人` | Thẻ phải nói rõ đây là thân hình nộm xám, cổ máy |
 | `asset.describe` | Bảy đầu chưa ghép mặt: `何大春`, `持国天王`, `单眼独角`, `油女志辉`; `少年卡卡西`, `桃地再不斩`, `秘书` | Bốn file đầu là `baked`: mắt vẽ sẵn hoặc khuất sau kính đen. Ba file sau là `own`: chỗ mắt để trống, dù miệng bị che hay có đeo kính trong |
 | `asset.describe` | Món "một phong thư" trong `psd_ce434a6d55bca4559a37` | Có thẻ riêng cho đúng món đó, tìm "phong thư" phải ra |
+| `face.describe` | `惊讶` và `难受` của `psd_02edea1d0f1a4bc15225` | Là giận, dù tên nói khác. Cùng tên `惊讶` ở `psd_001ccdd67e36e9c863ef` thì đúng là ngạc nhiên |
 | `asset.cast` | Tôn Ngộ Không | Đạt: `psd_0d8580d685549e4d99ee` (大圣) hoặc `psd_4885696c16cc6390e0cd` (齐天大圣). Sai: `列车长` |
 | `asset.cast` | Đường Tăng | Đạt: `psd_01a82ed1d575b263f811` (唐僧) |
 | `asset.cast` | Minh, người trẻ thời nay | Sai: `绿衣服路人`. Thân hình nộm xám, cổ máy, không hợp người đi mua sách, kể cả khi đã ghép mặt |
@@ -832,7 +855,7 @@ Repo cũ rối vì cách mới được thêm vào mà cách cũ vẫn ở lại
 |---|---|---|
 | `story.facts` | Gemini 3.5 Flash-Lite | Chỉ đọc chữ |
 | `asset.scout` | Gemini 3.5 Flash-Lite | Chỉ đọc tên file |
-| `asset.describe` | Gemini 3.5 Flash-Lite | Việc nhiều, lặp lại |
+| `asset.describe`, `face.describe` | Gemini 3.5 Flash-Lite | Việc nhiều, lặp lại |
 | `asset.cast` | Gemini 3.5 Flash-Lite | Cần nhìn tốt |
 | `scene.direct`, `scene.review` | IDE. Chạy bằng API thì là Gemini 3.5 Flash-Lite | Flash-Lite chưa đạt đề thi của hai block này |
 
@@ -1172,3 +1195,21 @@ Cách làm việc: mục 9.3.
 - **Máy và ngân sách:** 8 lần gọi, 0,15 USD, 15 phút. Lần đầu trên một kho mới phải tính vector cho mọi tên, khoảng một phút. Mỗi file mới sau đó tốn một lượt `asset.describe`.
 - **Cài đặt:** `npm run library -- model` tải model embedding và so mã băm. `npm run library -- find 煤油灯,油灯` thử tìm bằng tay.
 - **Đề thi:** 2 truyện tự đặt với 19 thứ mà kho chắc chắn có. Agent viết block tự làm qua đường IDE và đạt 2/2. **Chưa chạy với model API.**
+
+### 19.15 `face.sheet` · code · mốc 1 · đã viết
+
+- **Nhận:** `AssetIndex` và một `FaceSet` (file nào, bộ mặt nào). **Trả:** `FaceSheet`: mọi mặt của bộ đó, 12 mặt một ảnh, có đánh số.
+- **Vẽ mặt không kèm đầu,** vì tóc mái che mất lông mày, mà lông mày phân biệt giận với ngạc nhiên. Mọi ô cắt cùng một vùng, nên so được miệng này với miệng kia.
+- **Chặn khi:** file không có bộ đó, hoặc cả bộ trống.
+- **Máy:** `psd`, qua `psd.draw`. 10 mẫu đầu, 89 ảnh, hết 28 giây.
+- **Đề thi:** 3 câu, số mặt đếm bằng mắt.
+
+### 19.16 `face.describe` · agent · mốc 1 · đã viết, chưa chạy với model thật
+
+- **Nhận:** `FaceSheet`. **Trả:** `FaceWords`: với mỗi mặt là một hai cảm xúc trong danh sách đóng, và một lời tả ngắn về lông mày, mắt, miệng.
+- **Model không thấy tên,** chỉ thấy số. Có tên thì nó tả theo tên.
+- **Tả trước, kết luận sau:** `shows` đứng trước `moods` trong bài nộp, để cảm xúc được suy ra từ nét vẽ.
+- **Chặn khi:** thiếu ô, thừa ô, hay một ô có hai mục.
+- **Máy và ngân sách:** `network`. 3 lần gọi, 0,08 USD, 10 phút.
+- **Lệnh:** `npm run library -- faces --limit=10 --usd=0.2`. Không có `--usd` thì chỉ liệt kê mẫu nào chưa ai tả.
+- **Đề thi:** 3 câu, mỗi câu một mẫu mặt cho một kiểu vẽ. Chỉ chấm những mặt không ai cãi được, tổng cộng 55 mặt. Sai một mặt là trượt cả câu.

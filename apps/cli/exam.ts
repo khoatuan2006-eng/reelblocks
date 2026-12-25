@@ -8,6 +8,7 @@ import type { Block, Ports, Question } from '#core';
 import type { ExamGiven } from '#contracts';
 import assetIndex from '../../blocks/asset.index/block.ts';
 import assetSheet from '../../blocks/asset.sheet/block.ts';
+import faceSheet from '../../blocks/face.sheet/block.ts';
 import { openExample } from './example.ts';
 import { astray } from './astray.ts';
 import { openServices, thinkingFrom, thinkingOptions } from './services.ts';
@@ -28,14 +29,21 @@ if (block.kind === 'agent' && thinking.usd === undefined && thinking.ide === und
 const services = await openServices({ fresh: block.tools.some(t => t.startsWith('psd.') || t === 'voice.speak'), ...thinking });
 try {
   const { files } = services.library;
+  const index = async (fileId: string) => {
+    const file = files.find(f => f.id === fileId);
+    if (!file) throw Error(`Kho PSD không có ${fileId}`);
+    return (await services.runner.run(assetIndex, { file })).outputs.index;
+  };
   const questions = (
     await exam({
       files,
+      index,
       async look(fileId) {
-        const file = files.find(f => f.id === fileId);
-        if (!file) throw Error(`Kho PSD không có ${fileId}`);
-        const { index } = (await services.runner.run(assetIndex, { file })).outputs;
-        return { index, sheet: (await services.runner.run(assetSheet, { index })).outputs.sheet };
+        const found = await index(fileId);
+        return { index: found, sheet: (await services.runner.run(assetSheet, { index: found })).outputs.sheet };
+      },
+      async faces(id, set) {
+        return (await services.runner.run(faceSheet, { index: await index(id), of: { id, set } })).outputs.sheet;
       },
       example: name => openExample(services, name),
       astray: (video, approved) => astray(services.files, video, approved),

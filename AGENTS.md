@@ -52,6 +52,7 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 | `npm run library -- find <các cụm> [--kind=role\|place\|prop]` | Tìm file theo nghĩa của tên, bằng tiếng nào cũng được. Các cụm cách nhau dấu phẩy |
 | `npm run library -- sheet <tên hoặc mã>` | Vẽ ảnh xem thử của file và in ra chỗ lưu ảnh |
 | `npm run library -- sheets [--shape=…] [--limit=…]` | Vẽ ảnh xem thử hàng loạt |
+| `npm run library -- faces [--limit=…]` | Liệt kê các mẫu mặt chưa ai tả. Thêm `--usd` hoặc `--ide` thì tả mỗi mẫu một bộ, mẫu có ở nhiều nhân vật nhất làm trước |
 | `npm run library -- cards [--shape=…] [--only=<mã hay tên>] [--limit=…]` | Viết thẻ tài nguyên. Cần `--usd` hoặc `--ide` |
 
 **Lựa chọn cho mọi lệnh cần model.** Không có lựa chọn nào thì không tiêu tiền.
