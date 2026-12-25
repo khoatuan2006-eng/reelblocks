@@ -29,7 +29,7 @@ const Thing = z.object({
   eyes: z
     .enum(['drawn', 'hidden', 'blank'])
     .nullable()
-    .describe('Chỉ dành cho character, loại khác để null. Trả lời theo điều vừa kể ở "head", chỉ xét mắt, không xét miệng. drawn: đã vẽ sẵn mắt, kể cả một mắt, chấm nhỏ hay mắt không có con ngươi. hidden: chỗ mắt bị kính đen, mặt nạ hay khăn che kín. blank: chỗ mắt chỉ có da trơn, phải ghép mặt vào mới có mắt, kể cả khi đeo kính trong, tóc mái phủ một phần, hay miệng và mũi bị che.'),
+    .describe('Chỉ dành cho character, loại khác để null. Trả lời theo điều vừa kể ở "head", chỉ xét mắt, không xét miệng. drawn: đã vẽ sẵn mắt, kể cả một mắt, chấm nhỏ hay mắt không có con ngươi. hidden: chỗ mắt bị kính đen, mặt nạ, khăn hay mũ trùm che kín, kể cả khi vải trùm trơn phủ cả đầu nên không thấy da. blank: chỗ mắt chỉ có da trơn, phải ghép mặt vào mới có mắt, kể cả khi đeo kính trong, tóc mái phủ một phần, hay miệng và mũi bị che.'),
 });
 
 const role = `Bạn lập thẻ cho một kho tranh dùng để dựng phim hoạt hình từ truyện chữ. Mỗi lần bạn nhận ảnh xem thử của một file. Người chọn vai và đạo cụ sẽ chỉ đọc thẻ của bạn để tìm, nên thẻ phải cho biết đúng thứ có trên hình.
@@ -58,7 +58,7 @@ Xem xong thì gọi công cụ submit, không cần viết gì thêm.`;
 /** BLUEPRINT 19.3. Looks at a file and writes what it shows, so that it can be found by meaning and not by file name. */
 export default defineBlock({
   id: 'asset.describe',
-  version: 4,
+  version: 5,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { index: AssetIndex, sheet: AssetSheet },

@@ -20,3 +20,7 @@ export class Limiter {
     }
   }
 }
+
+/** One counter for each resource of the machine. */
+export type Limiters = Map<string, Limiter>;
+export const limitersOf = (limits: Record<string, number>): Limiters => new Map(Object.entries(limits).map(([name, n]) => [name, new Limiter(n)]));

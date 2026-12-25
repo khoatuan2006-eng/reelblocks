@@ -535,7 +535,7 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
     "scout":     { "block": "asset.scout@2",   "in": { "story": "okStory.item" } },
     "index":     { "block": "asset.index@2",   "each": "scout.fresh", "in": { "file": "$each" } },
     "sheet":     { "block": "asset.sheet@3",   "each": "scout.fresh", "in": { "index": "index[$key].index" } },
-    "describe":  { "block": "asset.describe@4", "each": "scout.fresh", "in": { "index": "index[$key].index", "sheet": "sheet[$key].sheet" } },
+    "describe":  { "block": "asset.describe@5", "each": "scout.fresh", "in": { "index": "index[$key].index", "sheet": "sheet[$key].sheet" } },
     "cast":      { "block": "asset.cast@3",    "each": "okStory.item.needs", "in": { "need": "$each" }, "after": ["describe"] },
     "join":      { "block": "casting.join@2",  "in": { "story": "okStory.item", "choices": "cast[*].choice" } },
     "okCasting": { "block": "gate.approve@3",  "in": { "item": "join.casting" }, "sendBack": { "asset": "cast" } },
@@ -798,6 +798,8 @@ Hai dòng compiler, renderer và dòng test của engine **không còn áp dụn
 ### 13.2 Cách chấm
 
 - Chạy mỗi câu ba lần vì model có thể trả lời khác nhau. Ghi tỉ lệ đạt, tiền và thời gian.
+- Lượt mà nhà cung cấp không nhận, như hết hạn mức trong ngày, không phải lỗi của block: đếm riêng, và đề chưa coi là đạt cho tới khi hỏi được đủ. Câu trả lời sai thì in kèm bài nộp, để không phải trả tiền hỏi lại mới biết vì sao.
+- Ba lượt chạy song song dùng chung một bộ đếm giới hạn máy (`limits.json`), như khi làm phim.
 - Bản mới thay bản cũ khi tỉ lệ đạt không giảm ở câu nào quan trọng và tổng điểm cao hơn.
 - `scene.direct` không có đáp án cố định. Bạn xem hai bản đặt cạnh nhau, không ghi tên bản, và chọn bản tốt hơn.
 
@@ -875,7 +877,9 @@ Mỗi câu mới thi một lần nên điểm còn dao động. `asset.cast`, `s
 
 Hỏi khác đi không chữa được lỗi: model tả "mắt đen tròn" ở cái đầu không có mắt, tức là nhìn nhầm sang ô mặt bên cạnh. Tách đầu ra một ảnh riêng thì lời tả đúng với hình. Đổi lại mỗi nhân vật tốn thêm một ảnh, trung bình 0,0026 USD một file (cả lượt thi: 0,1718 USD, 301 giây). Hai lượt trượt thuộc `绿衣服路人` và `桃地再不斩`, mỗi câu 2/3: chỗ mắt để trống mà vẫn bị cho là đã có mắt. Chưa so với model mạnh hơn.
 
-**`asset.describe` bản 4, thêm phép đo đầu trống, 2026-12-25 [đo]:** đo cả 2.408 nhân vật có dáng và có nguồn mặt: 1.728 (72%) chắc chắn trống, 677 phải nhìn, 3 không đo được. Đã nhìn bằng mắt cả 1.728 đầu ở cỡ nhỏ, phóng to những đầu đáng ngờ: không đầu nào có mắt hay miệng vẽ sẵn. Phép đo không trái đáp án nào trong đề, và chữa chắc chắn `绿衣服路人`, một trong hai câu bản 3 còn trượt. Câu kia, `桃地再不斩`, có băng quấn nên vẫn do model nhìn. Đo lúc đầu trên ảnh xem thử, sau đổi sang đọc thẳng PSD: 255 trên 260 đầu cho cùng kết quả, 2 đầu mới được gọi là trống đều trống thật. Đề có thêm ba câu, thành 25. **Bản 4 chưa thi lại với model.**
+**`asset.describe` bản 4, thêm phép đo đầu trống, 2026-12-25 [đo]:** đo cả 2.408 nhân vật có dáng và có nguồn mặt: 1.728 (72%) chắc chắn trống, 677 phải nhìn, 3 không đo được. Đã nhìn bằng mắt cả 1.728 đầu ở cỡ nhỏ, phóng to những đầu đáng ngờ: không đầu nào có mắt hay miệng vẽ sẵn. Phép đo không trái đáp án nào trong đề, và chữa chắc chắn `绿衣服路人`, một trong hai câu bản 3 còn trượt. Câu kia, `桃地再不斩`, có băng quấn nên vẫn do model nhìn. Đo lúc đầu trên ảnh xem thử, sau đổi sang đọc thẳng PSD: 255 trên 260 đầu cho cùng kết quả, 2 đầu mới được gọi là trống đều trống thật. Đề có thêm ba câu, thành 25. 
+
+**Bản 4 thi dở, 2026-12-25 [đo]:** khóa miễn phí hết 500 lượt trong ngày nên chỉ 48 trên 75 lượt trả lời được, đạt 43. Năm lượt sai: `鬼新娘②` 3/3 (khăn trùm kín đầu mà model coi là đầu trống), `Q版面具男` 1/3, `卡卡西` 1/3. Đáp án cũ của `卡卡西` sai: giữa băng trán và khăn che miệng chỉ có da trơn, và file không có mặt nào, nên đúng phải là `none`. 27 lượt còn lại không trả lời được vì hết hạn mức, hoặc vì ba lượt chạy song song đòi quá số tiến trình đọc PSD (đã sửa, xem 13.2). Bản 5 nói rõ hơn về vải trùm kín đầu. **Bản 5 chưa thi.**
 
 **Còn hỏng, thấy khi nhìn cả kho:** `家庭煮父` có mặt bị đặt lên ngực, vì chính file để các mặt ở đó. Chưa sửa.
 
@@ -1020,7 +1024,7 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Đề thi chỉ đếm được ô, không biết hình có đúng không.** Đổi cách vẽ thì phải soi lại bằng mắt: `npm run library -- sheet <tên>`. Mắt nằm trên tóc và nhân vật bốn mắt đều chỉ lộ ra khi nhìn.
 - **Từ repo cũ:** `cũ:story_workflow_ui/visual-editor/scripts/extract-one-psd.py`. Phần ghép mặt là viết mới.
 
-### 19.3 `asset.describe` · agent · mốc 1 · đã viết, bản 3 thi đạt 64/66 lượt, bản 4 chưa thi lại
+### 19.3 `asset.describe` · agent · mốc 1 · đã viết, bản 3 thi đạt 64/66 lượt, bản 5 chưa thi xong
 
 - **Nhận:** `AssetIndex` và `AssetSheet` của một PSD.
 - **Trả:** một `AssetCard` cho mỗi nhân vật, hoặc mỗi thứ nếu PSD gộp nhiều món. Thẻ ghi các ô thuộc về nó, vì một thứ có thể được vẽ nhiều lần.

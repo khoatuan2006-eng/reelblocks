@@ -1,10 +1,11 @@
 // npm run exam -- <block> [--usd=0.5 | --ide=<model name> | --agy=<model name>] [--tries=3] [--only=<text>]
 // Runs a block on its exam with nothing reused and prints every mistake. A block with a thinker is asked each question
-// several times, because its answers differ (BLUEPRINT 13.2).
+// several times, because its answers differ (BLUEPRINT 13.2). A question the provider would not take is no mistake of the
+// block: it is counted apart, and the exam is not passed until it has been asked.
 import { existsSync, globSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import type { Block, Ports, Question } from '#core';
+import { Unbilled, type Block, type EachResult, type Ports, type Question } from '#core';
 import type { ExamGiven } from '#contracts';
 import assetIndex from '../../blocks/asset.index/block.ts';
 import assetSheet from '../../blocks/asset.sheet/block.ts';
@@ -44,15 +45,24 @@ try {
 
   const tries = Number(values.tries ?? (block.kind === 'agent' && !thinking.ide ? 3 : 1)), started = Date.now();
   const rounds = await Promise.all(Array.from({ length: tries }, () => services.forgetfulRunner().runEach(block, questions.map(q => q.input), { redo: questions.map(q => q.redo) })));
-  let passed = 0;
+  const refused = (r: EachResult<Ports>): boolean => !r.ok && r.thrown instanceof Unbilled;
+  let passed = 0, unasked = 0, why = '';
   for (const [i, q] of questions.entries()) {
-    const mistakes = await Promise.all(rounds.map(r => r[i]!).map(async r => (r.ok ? q.mistakes(r.outputs) : [r.error])));
+    const turned = rounds.map(r => r[i]!).filter(refused), asked = rounds.map(r => r[i]!).filter(r => !refused(r));
+    // What was handed in is shown with its mistakes, so that nobody has to pay again to learn why.
+    const mistakes = await Promise.all(asked.map(async r => {
+      const found = r.ok ? await q.mistakes(r.outputs) : [r.error];
+      return found.length && r.ok && r.draft !== undefined ? [...found, `  bài nộp: ${JSON.stringify(r.draft).slice(0, 900)}`] : found;
+    }));
     const good = mistakes.filter(m => !m.length).length;
     passed += good;
-    if (good < tries) console.log(`${good ? `${good}/${tries}  ` : 'TRƯỢT'}  ${q.about}\n       ${[...new Set(mistakes.flat())].join('\n       ')}`);
+    unasked += turned.length;
+    for (const r of turned) if (!r.ok) why ||= r.error.split('\n')[0]!.slice(0, 200);
+    if (good < asked.length) console.log(`${good ? `${good}/${asked.length}  ` : 'TRƯỢT'}  ${q.about}\n       ${[...new Set(mistakes.flat())].join('\n       ')}`);
   }
   const total = questions.length * tries;
-  console.log(`${id}: đạt ${passed}/${total}${tries > 1 ? ` lượt (${questions.length} câu, mỗi câu ${tries} lần)` : ' câu'}, ${Math.round((Date.now() - started) / 1000)} giây${services.purse.spent ? `, ${services.purse.spent.toFixed(4)} USD` : ''}`);
+  console.log(`${id}: đạt ${passed}/${total - unasked}${tries > 1 ? ` lượt (${questions.length} câu, mỗi câu ${tries} lần)` : ' câu'}, ${Math.round((Date.now() - started) / 1000)} giây${services.purse.spent ? `, ${services.purse.spent.toFixed(4)} USD` : ''}`);
+  if (unasked) console.log(`CHƯA THI XONG: ${unasked} lượt chưa hỏi được. ${why}`);
   if (passed < total) process.exitCode = 1;
 } finally {
   services.close();

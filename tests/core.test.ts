@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { contract, defineBlock, Runner, Store, type Tool } from '#core';
+import { contract, defineBlock, limitersOf, Runner, Store, type Tool } from '#core';
 
 const Word = contract('Word', 1, z.object({ text: z.string().min(1) }));
 const Size = contract('Size', 1, z.object({ n: z.number().int() }));
@@ -73,4 +73,13 @@ test('runEach keeps order, survives a bad item and respects the resource limit',
   const results = await runner.runEach(measure, words.map(text => ({ word: { text } })), { parallel: 6 });
   assert.deepEqual(results.map(r => (r.ok ? r.outputs.size.n : 'lỗi')), [1, 2, 'lỗi', 4, 5, 6]);
   assert.equal(seen.most, 2);
+});
+
+test('runners that share counters do not use more of the machine together than one may alone', async () => {
+  const seen = { calls: 0, now: 0, most: 0 }, tool = lengthTool(1, seen), limits = limitersOf({ cpu: 2 });
+  const runners = Array.from({ length: 3 }, () => new Runner({ store: new Store(':memory:'), tools: [tool], limits }));
+  const words = ['a', 'bb', 'ccc', 'dddd'].map(text => ({ word: { text } }));
+  const all = await Promise.all(runners.map(r => r.runEach(measure, words)));
+  assert.ok(all.flat().every(r => r.ok));
+  assert.deepEqual([seen.calls, seen.most], [12, 2]);
 });
