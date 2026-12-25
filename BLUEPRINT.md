@@ -125,7 +125,8 @@ reelblocks/
 | Kiểu dữ liệu | zod 4 | Một khai báo dùng cho cả kiểm tra lẫn mô tả công cụ cho model |
 | Lưu trữ | SQLite + thư mục file theo mã băm | Đã quen ở repo cũ, không cần cài máy chủ |
 | UI | Một trang HTML và JS thường, không có bước build | Sơ đồ phim, bảng chi tiết và các màn duyệt vẫn làm gọn được bằng HTML thường. Tới lúc cần kéo thả (mốc 5) thì mới xét React |
-| Hình | `@napi-rs/canvas` | Vẽ cả ở luồng phụ, không cần trình duyệt |
+| Hình | `@napi-rs/canvas` | Không cần trình duyệt |
+| Hiệu ứng viết sẵn cho card đồ họa | `gl` | Chạy shader của người khác trên từng layer, không cần trình duyệt. Không nạp được ở luồng phụ, nên cảnh được vẽ bằng nhiều tiến trình |
 | Tìm theo nghĩa | `multilingual-e5-small` qua `onnxruntime` trong một tiến trình Python | Hiểu Việt và Trung, chạy tại máy, 118 MB (mục 11) |
 | Tiếng, video | `ffmpeg` và `ffprobe` trong PATH | Đọc file tiếng, nén video. Phần trộn tiếng viết bằng TypeScript để đo và thử được |
 | PSD, giọng đọc | Python: `psd_tools`, `edge_tts` | Giọng CapCut dùng ở repo cũ **chưa nối**: gói của nó cài từ thư mục của repo cũ, máy khác không cài được |
@@ -349,7 +350,7 @@ IDE khác phải tự khóa bằng cấu hình của nó.
 | `TimingLock@2` | Giọng, file âm thanh, độ dài từng beat của một cảnh | `timing-lock.json` |
 | `ScenePack@2` | Mọi thứ đạo diễn cần cho **một** cảnh: beat, tài nguyên, thời lượng | Mới |
 | `SceneBrief@2` | Phần reviewer được thấy: bối cảnh truyện, lời đọc, điều phải thấy, ảnh nhận dạng từng vai và đạo cụ | Mới |
-| `ScenePlan@2` | Một cảnh theo từng cut: máy quay, đồ vật và bước chuyển động, chữ, hiệu ứng, tiếng động; chỗ gắn trên từng hình (mục 9.2); và nhạc | Kế hoạch trong `scenes/_composed/` |
+| `ScenePlan@3` | Một cảnh theo từng cut: máy quay, đồ vật và bước chuyển động, chữ, hiệu ứng, tiếng động; chỗ gắn trên từng hình (mục 9.2); và nhạc | Kế hoạch trong `scenes/_composed/` |
 | `FrameSet@4` | Các khung hình của mỗi cut kèm thời điểm: đầu, giữa, cuối, và thêm khung ở chỗ có thứ đổi mà ba khung kia không thấy. Kèm chỗ của từng khuôn mặt trên khung | Ảnh trong `boards/` |
 | `SceneState@2` | Bố trí cuối ở **mọi** nơi chốn đã qua: vật gì, ở đâu, ai cầm, ở chỗ gắn nào; và mọi chỗ gắn đã đánh dấu | Ý tưởng từ `cũ:agent/src/continuity/world.mjs` |
 | `ReviewReport@1` | Trả lời từng điều phải thấy, danh sách lỗi, và cảnh đạt hay chưa do code tính | Viết lại từ `*.review.json` |
@@ -570,7 +571,7 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
       "each": "okStory.item.scenes",
       "nodes": {
         "pack":    { "block": "scene.pack@3",   "in": { "scene": "$each", "casting": "okCasting.item", "timing": "timing[$key].timing" } },
-        "direct":  { "block": "scene.direct@6", "in": { "pack": "pack.pack", "before": "$prev.direct.state" }, "sendBack": { "asset": "cast" }, "max": 2 },
+        "direct":  { "block": "scene.direct@7", "in": { "pack": "pack.pack", "before": "$prev.direct.state" }, "sendBack": { "asset": "cast" }, "max": 2 },
         "review":  { "block": "scene.review@5", "in": { "brief": "pack.brief", "frames": "direct.frames" }, "sendBack": { "scene": "direct", "asset": "cast" }, "max": 2 },
         "render":  { "block": "scene.render@1", "in": { "pack": "pack.pack", "plan": "direct.plan" } },
         "okScene": { "block": "gate.approve@3", "in": { "item": "render.video", "plan": "direct.plan", "frames": "direct.frames", "brief": "pack.brief", "report": "review.report" }, "sendBack": { "scene": "direct", "asset": "cast" } }
@@ -1170,6 +1171,8 @@ Cách làm việc: mục 9.2.
 - **Nhận:** `ScenePack`, `SceneState` của cảnh trước (cảnh đầu thì trống), góp ý và bản dựng lần trước nếu bị trả lại.
 - **Agent nộp:** các cut đang nằm trên bàn. **`finish` tạo:** `ScenePlan`, `FrameSet` và `SceneState`.
 - **Một cut** gồm nơi chốn, máy quay, các vật xếp từ sau ra trước, chữ, hiệu ứng và tiếng động. Độ dài cut ghi bằng tỉ phần của beat, code chia ra số khung nên tổng luôn khớp lời đọc.
+- **Hiệu ứng đặt lên đâu** là do `over`: cả khung, bối cảnh, vài vật ghi tên, hoặc tất cả trừ vài vật. Thứ cầm trên tay đi theo người cầm, trừ khi `held` là false. Mưa, khói và những thứ có chỗ trong cảnh nằm sau lưng một vật được, nhờ `behind`. `misplaced` trong `packages/contracts/effects.ts` nói rõ chỗ đặt sai.
+- **Có 159 hiệu ứng,** kể tên ở `EFFECTS` trong `packages/contracts/effects.ts`, chia theo chỗ chúng nằm. 40 kiểu ẩn hiện (`fade`) lấy từ gl-transitions 3.9.0, 18 kiểu đổi vẻ lấy từ pixi-filters 5.3.0, đều giấy phép MIT. Mã và giấy phép nằm ở `packages/engine/shaders`, chỉ được chép vào thứ có giấy phép cho dùng lại. Một kiểu `fade` chỉ đổi cách vật ẩn hay hiện, còn lúc nào ẩn hay hiện vẫn do đạo diễn.
 - **Vật đứng sau đồ đạc của bối cảnh:** tranh nền là một ảnh phẳng, nên `covers` khoanh phần nền phải vẽ đè lên vật, ví dụ quầy hàng trước người bán.
 - **Nghe gì ở cut nào:** mỗi cut được báo đúng những từ đang đọc, theo mốc của giọng, để hình không đi trước hay sau lời.
 - **Số đo gửi kèm, không chặn:** so với cut trước ở cùng nơi, vật nào biến mất, đổi chỗ hay đổi cỡ, chỉ khi máy quay của cut sau có nhìn tới chỗ đó; người đã rời khỏi hình mà lại có ở đầu cut sau; phụ đề tắt mà không có bong bóng nào ghi lời đang đọc; so với bố trí cuối của cảnh trước.
@@ -1199,7 +1202,7 @@ Cách làm việc: mục 9.3.
 ### 19.12 `scene.render` · code · mốc 4 · đã viết
 
 - **Nhận:** `ScenePack` và `ScenePlan`. **Trả:** `SceneVideo`, 1920 × 1080, 30 khung mỗi giây, có tiếng.
-- **Hình:** cùng hàm vẽ với khung hình mà đạo diễn và reviewer đã xem, chỉ thêm chớp mắt. Các luồng phụ chia nhau vẽ, ffmpeg nén.
+- **Hình:** cùng hàm vẽ với khung hình mà đạo diễn và reviewer đã xem, chỉ thêm chớp mắt. Vài tiến trình chia nhau vẽ, ffmpeg nén.
 - **Chớp mắt** (`packages/engine/lids.ts`): 5 khung một lần, cách nhau 1,2 tới 5 giây, mỗi người một nhịp. Khi đổi mặt, mặt mới hiện ra sau mí mắt khép, đúng khung đạo diễn đã ghi. Thứ có `life: still` thì không tự chớp: đó có thể là người ngất hay bức tượng.
 - **Ảnh tĩnh không bao giờ rơi vào lúc chớp,** nếu không đạo diễn và reviewer sẽ thấy nhân vật nhắm mắt. Vì vậy `frames.draw` không đổi, việc họ đã làm vẫn dùng lại được. Chỉ `film.scene` tăng phiên bản, nên cảnh đã xuất phải xuất và duyệt lại.
 - **Mắt nhắm lấy từ tranh của họa sĩ:** 3.536 trên 3.537 bộ mặt có mặt tên bắt đầu bằng `闭眼` **[đo 2026-12-25]**. Tên chỉ để gợi ý, code xem nét vẽ có đúng là nhắm không. Mặt được tách thành từng nét rời nhau, rồi thay nét mắt.

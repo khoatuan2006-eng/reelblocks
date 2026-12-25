@@ -1,18 +1,28 @@
-// One of several threads that draw the frames of a scene.
-import { parentPort, workerData } from 'node:worker_threads';
+// One of several processes that draw the frames of a scene. Processes and not threads, because of `gpu.ts`.
 import { Files } from '#core';
 import type { Beat } from '#contracts';
 import { Theatre } from './draw.ts';
 import type { Film } from './stage.ts';
 
-const { folder, film, beats, width } = workerData as { folder: string; film: Film; beats: Beat[]; width: number };
-const stage = new Theatre(new Files(folder), { blinks: true });
+export interface Order {
+  folder: string;
+  film: Film;
+  beats: Beat[];
+  width: number;
+}
 
-parentPort!.on('message', async (n: number) => {
+let order: Order, stage: Theatre;
+// First what to draw, then frame after frame.
+process.on('message', async (heard: Order | number) => {
+  if (typeof heard !== 'number') {
+    order = heard;
+    stage = new Theatre(new Files(order.folder), { blinks: true });
+    return;
+  }
   try {
-    const pixels = new Uint8Array((await stage.frame(film, n, width, beats)).data());
-    parentPort!.postMessage({ pixels }, [pixels.buffer]);
+    process.send!({ pixels: new Uint8Array((await stage.frame(order.film, heard, order.width, order.beats)).data()) });
   } catch (error) {
-    parentPort!.postMessage({ error: (error as Error).message });
+    process.send!({ error: (error as Error).message });
   }
 });
+process.on('disconnect', () => process.exit());

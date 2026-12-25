@@ -84,11 +84,14 @@ const wordsIn = (parts: Part[]) => parts.flatMap(p => ('text' in p ? [p.text] : 
 const laid = { place: 'phong', picture: 1, things: [{ ...lan, picture: 1 }, { ...thu, picture: 1 }] };
 
 test('the lead boards a scene, has to look at the sketch, and hands both in', async () => {
-  const { runner, open } = studio(), before: SceneState = { places: [{ place: 'phong', scene: 'S00', things: [{ name: 'lan', what: 'lan', picture: 'giơ tay', face: 'cười', x: 1, y: 1, size: 9, mirror: false, tilt: 0, on: null }] }] };
+  const { runner, open } = studio(), before: SceneState = { marks: [], places: [{ place: 'phong', scene: 'S00', things: [{ name: 'lan', what: 'lan', picture: 'giơ tay', face: 'cười', x: 1, y: 1, size: 9, mirror: false, tilt: 0, on: null, spot: null, grip: null, behind: false }, { name: 'thu', what: 'thu', picture: 'thư', face: null, x: -7, y: 13, size: 90, mirror: false, tilt: 0, on: 'lan', spot: 'tay', grip: null, behind: false }] }] };
   const { work, use, running } = await open(runner.run(board, { pack, before })), told = [wordsIn(work.parts)];
   assert.match(told[0]!, /\[1\] Lan cầm phong thư\./);
   assert.match(told[0]!, /Trong lòng LAN: Đang giấu phong thư/);
   assert.match(told[0]!, /Bố trí cuối ở phong[^]*"picture":2/);
+  // What is in a hand is written down as its distance from that hand, which is no place in the room.
+  assert.match(told[0]!, /"name":"thu"[^\n]*"on":"lan"[^\n]*"held":true/);
+  assert.doesNotMatch(told[0]!, /-7|"spot"/);
 
   assert.match((await use('submit')).text, /Bài chưa đủ/);
   assert.match((await use('board.put_cut', cut('b1.1'))).text, /Gọi board.put_place trước/);

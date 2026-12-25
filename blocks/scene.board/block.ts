@@ -49,9 +49,10 @@ function cast({ cast }: ScenePack): Part[] {
   return cast.flatMap(({ need, asset }): Part[] => [{ text: `${need.id} · ${kinds[need.kind]}: ${need.name}. ${asset.card.looks} Có ${asset.pictures.length} hình.` }, { picture: asset.card.seen[0]!.picture }]);
 }
 
+/** At a spot, x and y count from that spot and not in the place, so they are left out. */
 function past({ cast }: ScenePack, before: SceneState | null): Part[] {
   return (before?.places ?? []).filter(p => cast.some(c => c.need.id === p.place)).map(p => {
-    const things = p.things.map(({ face: _, tilt: __, ...t }) => ({ ...t, picture: (cast.find(c => c.need.id === t.what)?.asset.pictures.findIndex(x => x.name === t.picture) ?? -1) + 1 })).filter(t => t.picture > 0);
-    return { text: `Bố trí cuối ở ${p.place} (cảnh ${p.scene}), hãy bắt đầu từ đây:\n${things.map(t => JSON.stringify(t)).join('\n') || 'không có ai'}` };
+    const things = p.things.map(({ face: _, tilt: __, spot, grip: ___, behind: ____, x, y, ...t }) => ({ ...t, ...(spot === null ? { x, y } : { held: true }), picture: (cast.find(c => c.need.id === t.what)?.asset.pictures.findIndex(x => x.name === t.picture) ?? -1) + 1 })).filter(t => t.picture > 0);
+    return { text: `Bố trí cuối ở ${p.place} (cảnh ${p.scene}), hãy bắt đầu từ đây:\n${things.map(t => JSON.stringify(t)).join('\n') || 'không có ai'}${things.some(t => 'held' in t) ? '\nThứ có held đang được cầm hay đeo trên người ở on: tự ghi x, y theo chỗ đó trên dáng.' : ''}` };
   });
 }

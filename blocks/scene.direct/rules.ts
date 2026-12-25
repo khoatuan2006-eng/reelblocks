@@ -1,5 +1,5 @@
 import type { SoundInfo } from '#assets';
-import { EFFECTS, entryOf, FPS, secondOf, spoken, VIEW, type Cut, type CutDraft, type Mark, type MusicDraft, type ScenePack, type SceneState, type Taken, type Thing } from '#contracts';
+import { entryOf, FPS, misplaced, secondOf, spoken, VIEW, type Cut, type CutDraft, type Mark, type MusicDraft, type ScenePack, type SceneState, type Taken, type Thing } from '#contracts';
 
 export interface Draft {
   cuts: CutDraft[];
@@ -185,12 +185,7 @@ export function wrongIn(cut: CutDraft, { scene, cast, timing }: ScenePack, sound
     if (circles(thing, cut.things)) wrong.push(`${who} gắn vòng tròn vào chính nó`);
   }
   for (const { over } of cut.covers) known(over, 'covers.over');
-  for (const effect of cut.effects) {
-    const onThing = (EFFECTS.thing as readonly string[]).includes(effect.name);
-    if (onThing && effect.on === null) wrong.push(`hiệu ứng ${effect.name} phải có "on"`);
-    if (!onThing && effect.on !== null) wrong.push(`hiệu ứng ${effect.name} không gắn vào vật được: để "on" là null`);
-    known(effect.on, `hiệu ứng ${effect.name}`);
-  }
+  for (const effect of cut.effects) wrong.push(...misplaced(effect, cut.things));
   for (const words of cut.words) {
     known(words.by, `chữ "${words.text}"`);
     if (words.kind !== 'sound' && words.kind !== 'sign' && !bare(beat.quote).includes(bare(words.text))) wrong.push(`bong bóng "${words.text}" không có trong lời truyện của ${beat.id}. Chép đúng nguyên văn`);

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { contract, FileName, type Of } from '#core';
+import { Color, Effect, Moment, Size, Spot, ThingName, Tilt } from './effects.ts';
 import { Box } from './library-file.ts';
 import { BeatId, NeedId, SceneId } from './story-facts.ts';
 
@@ -10,15 +11,8 @@ import { BeatId, NeedId, SceneId } from './story-facts.ts';
 export const VIEW = { width: 1280, height: 720 } as const;
 
 const Text = z.string().trim().min(1);
-/** A moment of a cut: 0 is its start, 1 its end. */
-const Moment = z.number().min(0).max(1);
-const Spot = z.number().min(-4000).max(8000);
-const Size = z.number().min(4).max(6000);
-const Tilt = z.number().min(-360).max(360);
 
 export const CutId = z.string().regex(/^b\d+\.[1-9]\d*$/);
-/** Names a thing on stage. The same name in another cut is the same thing. */
-const ThingName = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'tên chỉ gồm chữ thường không dấu, số và gạch nối');
 
 const Look = z.object({ x: Spot, y: Spot, zoom: z.number().min(1).max(6) });
 
@@ -90,10 +84,6 @@ export const Mark = z.object({
 });
 export type Mark = z.infer<typeof Mark>;
 
-export const COLORS = ['white', 'yellow', 'orange', 'red', 'purple', 'blue', 'green', 'black'] as const;
-const Color = z.enum(COLORS);
-export type Color = z.infer<typeof Color>;
-
 const Words = z.object({
   /** The first four are bubbles. `sound` is drawn noise ("RẦM"), `sign` a line on a plate, as for a place or a date. */
   kind: z.enum(['speech', 'shout', 'thought', 'whisper', 'sound', 'sign']),
@@ -112,29 +102,6 @@ const Words = z.object({
   until: Moment.default(1),
 });
 export type Words = z.infer<typeof Words>;
-
-export const EFFECTS = {
-  /** Over the whole picture. */
-  screen: ['rain', 'dust', 'smoke', 'sparks', 'embers', 'wind', 'mist', 'sunbeams', 'leaves', 'sunset', 'night', 'alarm', 'tension', 'danger', 'memory', 'cold-memory', 'speed-lines', 'focus-lines', 'flash', 'negative', 'shake', 'darken'],
-  /** At (x, y) of the place. */
-  spot: ['impact', 'slash', 'cross-slash', 'claw', 'shockwave', 'debris', 'lightning', 'lamp', 'spotlight'],
-  /** On the thing called `on`. */
-  thing: ['aura', 'trail', 'silhouette', 'shock', 'question', 'anger', 'sweat', 'idea', 'silence'],
-} as const;
-
-const Effect = z.object({
-  name: z.enum([...EFFECTS.screen, ...EFFECTS.spot, ...EFFECTS.thing]),
-  at: Moment.default(0),
-  until: Moment.default(1),
-  x: Spot.default(640),
-  y: Spot.default(360),
-  angle: Tilt.default(-22),
-  size: Size.default(300),
-  on: ThingName.nullable().default(null),
-  color: Color.default('white'),
-  strength: z.number().min(0).max(2).default(1),
-});
-export type Effect = z.infer<typeof Effect>;
 
 const Sound = z.object({ name: Text, at: Moment.default(0), volume: z.number().min(0).max(2).default(1) });
 
@@ -201,7 +168,7 @@ export const Cut = CutDraft.omit({ share: true, sounds: true }).extend({
 export type Cut = z.infer<typeof Cut>;
 
 /** How one scene is staged, cut by cut. */
-export const ScenePlan = contract('ScenePlan', 2, z.object({ scene: SceneId, cuts: z.array(Cut).min(1), marks: z.array(Mark), music: z.array(Music.extend({ file: FileName, kind: z.enum(['music', 'place']) })) }));
+export const ScenePlan = contract('ScenePlan', 3, z.object({ scene: SceneId, cuts: z.array(Cut).min(1), marks: z.array(Mark), music: z.array(Music.extend({ file: FileName, kind: z.enum(['music', 'place']) })) }));
 export type ScenePlan = Of<typeof ScenePlan>;
 
 /** Every cut as a viewer sees it: its start, middle and end, and more moments when something shows only between those. */

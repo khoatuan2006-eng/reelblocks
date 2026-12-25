@@ -1,12 +1,13 @@
+import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Writable } from 'node:stream';
-import { Worker } from 'node:worker_threads';
 import { run, type Files, type Tool } from '#core';
 import { FPS, type Beat, type ScenePlan, type Taken, type TimingLock } from '#contracts';
 import { loudness, mixed, RATE, type Sound } from './sound.ts';
+import type { Order } from './painter.ts';
 import type { Film } from './stage.ts';
 
 const WIDTH = 1920, HEIGHT = 1080;
@@ -29,7 +30,7 @@ export interface Made {
 /** Tool `film.scene`: a whole scene as a video. Its sound is kept unharmed, for scenes to be joined. */
 export const filmSceneTool = (files: Files): Tool => ({
   name: 'film.scene',
-  version: 4,
+  version: 7,
   needs: 'render',
   call: ({ plan, cast, timing, beats }: SceneFilmJob): Promise<Made> =>
     inFolder(async folder => {
@@ -90,22 +91,30 @@ async function decode(path: string): Promise<Sound> {
   return new Float32Array(new Uint8Array(bytes.subarray(0, bytes.length - (bytes.length % 8))).buffer);
 }
 
-/** Draws on several threads and hands the frames on in order. */
+/** Draws in several processes and hands the frames on in order. */
 async function paint(film: Film, beats: Beat[], frames: number, folder: string, to: Writable): Promise<void> {
-  const painters = Array.from({ length: Math.min(frames, Math.max(1, Math.floor(availableParallelism() / 2) - 1)) }, () => new Worker(new URL('./painter.ts', import.meta.url), { workerData: { folder, film, beats, width: WIDTH } }));
+  const painters = Array.from({ length: Math.min(frames, Math.max(1, Math.floor(availableParallelism() / 2) - 1)) }, () => {
+    const painter = fork(new URL('./painter.ts', import.meta.url), { serialization: 'advanced', execArgv: ['--disable-warning=ExperimentalWarning'] });
+    painter.send({ folder, film, beats, width: WIDTH } satisfies Order);
+    return painter;
+  });
   try {
     const drawn = new Map<number, Promise<Uint8Array>>();
-    // Each thread draws every so many frames, one ahead of what is written.
+    // Each draws every so many frames, one ahead of what is written.
     const start = (n: number) => {
       const painter = painters[n % painters.length]!;
       const frame = new Promise<Uint8Array>((ready, fail) => {
-        const done = (settle: () => void) => (painter.off('message', heard), painter.off('error', fail), settle());
-        const heard = ({ pixels, error }: { pixels?: Uint8Array; error?: string }) => done(() => (pixels ? ready(pixels) : fail(Error(`khung ${n}: ${error}`))));
-        painter.on('message', heard).on('error', fail);
+        const done = (settle: () => void) => (painter.off('message', heard), painter.off('error', fail), painter.off('exit', left), settle());
+        const left = () => done(() => fail(Error(`khung ${n}: tiến trình vẽ dừng giữa chừng`)));
+        const heard = (told: unknown) => done(() => {
+          const { pixels, error } = told as { pixels?: Uint8Array; error?: string };
+          return pixels ? ready(pixels) : fail(Error(`khung ${n}: ${error}`));
+        });
+        painter.on('message', heard).on('error', fail).on('exit', left);
       });
       frame.catch(() => {});
       drawn.set(n, frame);
-      painter.postMessage(n);
+      painter.send(n);
     };
     for (let n = 0; n < Math.min(frames, painters.length); n++) start(n);
     for (let n = 0; n < frames; n++) {
@@ -116,7 +125,7 @@ async function paint(film: Film, beats: Beat[], frames: number, folder: string, 
       if (!to.write(pixels)) await once(to, 'drain');
     }
   } finally {
-    await Promise.all(painters.map(p => p.terminate()));
+    for (const painter of painters) painter.removeAllListeners().kill();
   }
 }
 

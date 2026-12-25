@@ -17,7 +17,7 @@ type Tools = Pick<Desk, 'tool'>;
 
 async function draw(desk: Tools, draft: Draft, pack: ScenePack, ids: string[], sheet: boolean): Promise<string[]> {
   const drawn = sketchOf(draft, pack), beats = new Set(drawn.map(c => c.beat));
-  const film: FrameJob['film'] = { cuts: drawn.map(c => ({ ...c, sounds: [] })), cast: Object.fromEntries(pack.cast.map(c => [c.need.id, c.asset])), timing: { ...pack.timing, beats: pack.timing.beats.filter(b => beats.has(b.beat)) } };
+  const film: FrameJob['film'] = { cuts: drawn.map(c => ({ ...c, sounds: [] })), cast: Object.fromEntries(pack.cast.map(c => [c.need.id, c.asset])), marks: [], timing: { ...pack.timing, beats: pack.timing.beats.filter(b => beats.has(b.beat)) } };
   return (await desk.tool<Frames>('frames.draw', { film, beats: pack.scene.beats, shots: ids.map(cut => ({ cut, moment: 0.5 })), sheet } satisfies FrameJob)).pictures;
 }
 

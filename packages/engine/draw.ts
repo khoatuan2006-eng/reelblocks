@@ -1,13 +1,22 @@
 import { createCanvas, loadImage, Path2D, type Canvas, type Image, type SKRSContext2D as Context } from '@napi-rs/canvas';
 import type { Files } from '#core';
-import { EFFECTS, entryOf, FPS, lettersBy, VIEW, type Beat, type Box, type Cutout, type Effect } from '#contracts';
+import { entryOf, FPS, kindOf, layersOf, lettersBy, VIEW, type Beat, type Box, type Cutout, type Effect } from '#contracts';
 import { HEX, mix, seeThrough } from './colors.ts';
 import {
-  buildMoodFilterCss, compileLightingOverlay, compileMoodOverlay, drawEmote, drawForeground, drawImpact, drawLighting, drawLightning,
+  compileLightingOverlay, compileMoodOverlay, drawEmote, drawForeground, drawImpact, drawLighting, drawLightning,
   drawLines, drawMood, drawParticles, drawSlashWave, LINE_PRESETS, PARTICLE_PRESETS,
 } from './effects/index.mjs';
+import { drawAir } from './air.ts';
+import type { Area } from './gpu.ts';
+import { faded } from './fades.ts';
+import { around, swell, type Running } from './layers.ts';
+import { looked } from './looks.ts';
+import { drawMark, drawSeeingStars } from './marks.ts';
+import { covered } from './sheets.ts';
+import { drawSpot } from './spots.ts';
+import { drawWhole } from './whole.ts';
 import { guides, lidsOf, sleepOf, type Lids, type Mask, type Sleep } from './lids.ts';
-import { at, cutAt, frameOf, jitter, lookAt, placeMatrix, stacked, thingAt, through, type Film, type Look, type Shot, type Shown } from './stage.ts';
+import { at, cutAt, frameOf, jitter, lookAt, placeMatrix, stacked, thingAt, through, type Film, type Look, type Matrix, type Shot, type Shown } from './stage.ts';
 import { captionAt, drawCaption, drawWords } from './words.ts';
 
 /** The carried-over effects count in these, 1.5 times the units of `VIEW`. */
@@ -69,9 +78,12 @@ export class Theatre {
   /** One cut by itself: place, things, effects and bubbles. */
   async #cut(film: Film, cut: Shot, start: number, local: number, scale: number): Promise<Canvas> {
     const canvas = createCanvas(Math.round(WIDE * scale), Math.round(TALL * scale)), ctx = canvas.getContext('2d');
-    const running = cut.effects.flatMap(effect => {
+    const shown = cut.things.map(t => thingAt(film, cut, start, t.name, local)), order = stacked(shown);
+    // Whoever holds a thing by now, not at the start of the cut. In the order they are drawn.
+    const layers = order.map(({ one }) => ({ name: one.thing.name, on: one.on }));
+    const running = cut.effects.flatMap((effect): Lying[] => {
       const from = frameOf(cut, effect.at), until = Math.max(from + 1, frameOf(cut, effect.until));
-      return local >= from && local <= until ? [{ effect, local: local - from, frames: until - from, p: (local - from) / (until - from), frame: start + local }] : [];
+      return local >= from && local <= until ? [{ effect, local: local - from, frames: until - from, p: (local - from) / (until - from), frame: start + local, kind: kindOf(effect.name), on: layersOf(effect, layers) }] : [];
     });
     const named = (name: Effect['name']) => running.filter(r => r.effect.name === name);
     let look = lookAt(cut, local);
@@ -83,27 +95,78 @@ export class Theatre {
     const place = film.cast[cut.place];
     const picture = place?.pictures.find(p => p.name === cut.placePicture);
     if (!place || !picture) throw Error(`${cut.id}: bối cảnh "${cut.place}" không có hình "${cut.placePicture}"`);
-    const drawPlace = () => (ctx.transform(...placeMatrix(picture)), this.put(ctx, picture));
+    const layer = () => createCanvas(canvas.width, canvas.height), flat = (from: Context, picture: Canvas, alpha = 1) => {
+      from.setTransform(1, 0, 0, 1, 0, 0);
+      from.globalAlpha = alpha;
+      from.drawImage(picture, 0, 0);
+      from.globalAlpha = 1;
+    };
     scene();
+    const toPlace = ctx.getTransform(), near = unit * view[0], inPlace = [toPlace.a, toPlace.b, toPlace.c, toPlace.d, toPlace.e, toPlace.f] as const;
+    const plain = async (on: Context) => (on.transform(...placeMatrix(picture)), this.put(on, picture)), changed = running.filter(r => r.kind === 'look' && r.on.place);
+    let ground: Canvas | null = null;
+    if (changed.length) {
+      const own = layer(), on = own.getContext('2d');
+      on.setTransform(toPlace);
+      await plain(on);
+      ground = looked(own, changed, near);
+    }
+    /** Under the transform of the place. */
+    const drawPlace = async () => (ground ? flat(ctx, ground) : plain(ctx));
     await drawPlace();
 
-    const shown = cut.things.map(t => thingAt(film, cut, start, t.name, local));
-    for (const { one, covered } of stacked(shown)) {
+    /** What some things cover together, in one colour. */
+    const shapeOf = async (some: Shown[], color: string) => {
+      const own = layer(), on = own.getContext('2d');
+      for (const one of some) on.setTransform(toPlace), await this.#sprite(on, { ...one, opacity: 1 }, color, 1);
+      return own;
+    };
+    const inFront = (r: Lying) => {
+      ctx.save();
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      if (r.kind === 'spot') {
+        const [x, y] = at(view, [r.effect.x, r.effect.y]);
+        spot(ctx, r, x * MORE, y * MORE, r.effect.size * look.zoom * MORE, scale);
+      } else if (r.kind === 'mark') {
+        for (const one of shown.filter(s => r.on.names.includes(s.thing.name))) ctx.save(), mark(ctx, r, one, at(view, one.head), look.zoom, scale), ctx.restore();
+      } else screen(ctx, r);
+      ctx.restore();
+    };
+
+    for (const { one, first, covered: over } of order) {
+      const { name } = one.thing, mine = running.filter(r => r.on.names.includes(name));
+      for (const r of running) if (r.effect.behind !== null && first.includes(r.effect.behind)) inFront(r);
       if (one.thing.shadow) scene(), drawShadow(ctx, one);
-      const mine = running.filter(r => r.effect.on === one.thing.name);
-      for (const r of mine) {
-        if (r.effect.name === 'aura') scene(), await this.#aura(ctx, one, r);
-        if (r.effect.name !== 'trail') continue;
-        for (const ago of [9, 6, 3]) {
-          if (ago > local) continue;
-          scene();
-          await this.#sprite(ctx, thingAt(film, cut, start, one.thing.name, local - ago), HEX[r.effect.color], (0.5 - ago * 0.035) * Math.min(1, r.effect.strength));
+      // Light around some things together lies under the one furthest back.
+      for (const r of mine.filter(r => r.kind === 'around' && r.on.names[0] === name)) {
+        const group = shown.filter(s => r.on.names.includes(s.thing.name) && s.opacity >= 0.05), there = Math.max(0, ...group.map(s => s.opacity));
+        if (!group.length) continue;
+        const shape = await shapeOf(group, HEX[r.effect.color]);
+        if (r.effect.name !== 'aura') flat(ctx, around(shape, r, near), there);
+        else {
+          const foot = [group.reduce((sum, s) => sum + s.foot[0], 0) / group.length, Math.max(...group.map(s => s.foot[1]))] as const;
+          aura(ctx, shape, r, at(inPlace, foot), Math.max(...group.map(s => s.thing.size)) * near, there);
         }
       }
+      for (const { effect } of mine.filter(r => r.effect.name === 'trail')) for (const ago of [9, 6, 3]) {
+        if (ago > local) continue;
+        scene();
+        await this.#sprite(ctx, thingAt(film, cut, start, name, local - ago), HEX[effect.color], (0.5 - ago * 0.035) * Math.min(1, effect.strength));
+      }
+      const looks = mine.filter(r => r.kind === 'look' || r.effect.name === 'bevel'), dark = mine.find(r => r.effect.name === 'silhouette'), fading = one.opacity < 1 && mine.find(r => r.kind === 'fade');
       scene();
-      const dark = mine.find(r => r.effect.name === 'silhouette');
-      await this.#sprite(ctx, one, dark ? HEX[dark.effect.color] : null, 1, dark ? Math.min(1, dark.effect.strength) * swell(dark) : 1);
-      for (const { points } of cut.covers.filter(c => covered.includes(c.over))) {
+      if (one.opacity <= 0.002 || (!looks.length && !dark && !fading)) await this.#sprite(ctx, one, null, 1);
+      else {
+        let own = layer();
+        const on = own.getContext('2d');
+        on.setTransform(toPlace);
+        await this.#sprite(on, { ...one, opacity: 1 }, null, 1);
+        const area = areaOf(one, inPlace, near);
+        own = looked(own, looks, near, area);
+        if (dark) own = covered(own, HEX[dark.effect.color], Math.min(1, dark.effect.strength) * swell(dark));
+        flat(ctx, fading ? faded(fading.effect.name, own, one.opacity, inPlace, area) : own, fading ? 1 : one.opacity);
+      }
+      for (const { points } of cut.covers.filter(c => over.includes(c.over))) {
         ctx.save();
         scene();
         ctx.beginPath();
@@ -115,24 +178,9 @@ export class Theatre {
     }
 
     // Everything on top of the picture.
-    const whole = () => ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    for (const r of running) {
-      const { name } = r.effect;
-      whole();
-      ctx.save();
-      if (name === 'memory' || name === 'cold-memory') filtered(ctx, buildMoodFilterCss({ preset: MOODS[name], opacity: Math.min(1, r.effect.strength) * swell(r) }));
-      else if (name === 'negative') filtered(ctx, 'grayscale(1) contrast(3) invert(1)');
-      ctx.restore();
-      ctx.save();
-      if ((EFFECTS.spot as readonly string[]).includes(name)) {
-        const [x, y] = at(view, [r.effect.x, r.effect.y]);
-        spot(ctx, r, x * MORE, y * MORE, r.effect.size * look.zoom * MORE, scale);
-      } else if ((EFFECTS.screen as readonly string[]).includes(name)) screen(ctx, r);
-      else if (name in MARKS) {
-        const one = shown.find(s => s.thing.name === r.effect.on);
-        if (one) mark(ctx, r, one, at(view, one.head), look.zoom, scale);
-      }
-      ctx.restore();
+    for (const r of running.filter(r => r.effect.behind === null)) {
+      if (r.kind === 'look' && r.effect.over === 'picture') flat(ctx, looked(canvas, [r], unit));
+      if (['air', 'spot', 'whole', 'mark'].includes(r.kind) || (r.kind === 'look' && r.effect.over === 'picture')) inFront(r);
     }
 
     ctx.setTransform(unit, 0, 0, unit, 0, 0);
@@ -167,8 +215,8 @@ export class Theatre {
     });
   }
 
-  /** `paint` covers `covered` of the thing with one colour. */
-  async #sprite(ctx: Context, { parts, blink, matrix, opacity }: Shown, paint: string | null, strength: number, covered = 1): Promise<void> {
+  /** A thing, or its shape in one colour. */
+  async #sprite(ctx: Context, { parts, blink, matrix, opacity }: Shown, paint: string | null, strength: number): Promise<void> {
     const alpha = opacity * strength;
     if (alpha <= 0.002) return;
     ctx.transform(...matrix);
@@ -180,39 +228,10 @@ export class Theatre {
     const aside = createCanvas(ctx.canvas.width, ctx.canvas.height), on = aside.getContext('2d');
     on.setTransform(ctx.getTransform());
     for (const part of parts) await this.#part(on, part, blink);
-    on.setTransform(1, 0, 0, 1, 0, 0);
-    if (paint) {
-      on.globalCompositeOperation = 'source-atop';
-      on.globalAlpha = covered;
-      on.fillStyle = paint;
-      on.fillRect(0, 0, aside.width, aside.height);
-    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = alpha;
-    ctx.drawImage(aside, 0, 0);
+    ctx.drawImage(paint ? covered(aside, paint, 1) : aside, 0, 0);
     ctx.globalAlpha = 1;
-  }
-
-  /** Light that licks up around the outline of a thing. */
-  async #aura(ctx: Context, one: Shown, run: Running): Promise<void> {
-    const { width, height } = ctx.canvas, color = HEX[run.effect.color], place = ctx.getTransform(), strength = run.effect.strength * swell(run);
-    const outline = createCanvas(width, height), on = outline.getContext('2d');
-    on.setTransform(place);
-    await this.#sprite(on, { ...one, opacity: 1 }, color, 1);
-    const [x, y] = at([place.a, place.b, place.c, place.d, place.e, place.f], one.foot), size = one.thing.size * place.a, beat = Math.floor(run.frame / 3) * 3;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    // Dark light would vanish if it were added to the picture.
-    if (run.effect.color !== 'black') ctx.globalCompositeOperation = 'screen';
-    for (const [i, grow] of [0.2, 0.13, 0.07, 0.03].entries()) {
-      const tall = 1 + grow * (1 + 0.35 * jitter(31 + i, beat)), wide = 1 + grow * 0.8;
-      ctx.setTransform(wide, 0.0, 0.05 * jitter(47 + i, beat) * grow * 5, tall, x - wide * x - 0.05 * jitter(47 + i, beat) * grow * 5 * y, y - tall * y);
-      ctx.filter = `blur(${(size * grow * 0.13 + 1).toFixed(1)}px) brightness(${(1 + i * 0.25).toFixed(2)})`;
-      ctx.globalAlpha = Math.min(1, strength * (0.4 + i * 0.16)) * one.opacity;
-      ctx.drawImage(outline, 0, 0);
-    }
-    ctx.filter = 'none';
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
   }
 
   async #picture(name: string): Promise<Image> {
@@ -246,14 +265,16 @@ function readingAt(film: Film, n: number, beats: readonly Beat[]): string[] {
   return [];
 }
 
-interface Running {
-  effect: Effect;
-  /** Counted from where it starts. */
-  local: number;
-  frames: number;
-  p: number;
-  /** Counted over the scene. */
-  frame: number;
+/** Where on the canvas a thing is, with room around it for arms and for what spills over. */
+function areaOf({ thing: { size }, foot, shape: [wide, tall] }: Shown, place: Matrix, near: number): Area {
+  const [x, y] = at(place, foot), w = (size * Math.max(wide, 0.4) + 0.5 * size) * near, h = size * (tall + 0.36) * near;
+  return [Math.round(x - w / 2), Math.round(y - h + 0.18 * size * near), Math.ceil(w), Math.ceil(h)];
+}
+
+/** An effect at one frame, with what it lies on. */
+interface Lying extends Running {
+  kind: ReturnType<typeof kindOf>;
+  on: ReturnType<typeof layersOf>;
 }
 
 const helpers = { Path2DCtor: Path2D };
@@ -266,12 +287,6 @@ const SLASHES = { slash: 'diagonal-slash', 'cross-slash': 'cross-slash', claw: '
 const THICK = { rain: 4, dust: 1.6, smoke: 1.4, sparks: 3.5, embers: 3.5, wind: 2.5 };
 const mapped = <T extends object>(map: T, name: string): T[keyof T] | undefined => (map as Record<string, T[keyof T]>)[name];
 
-/** Comes and goes softly instead of blinking. What lasts to the edge of a cut is already there, and goes on: rain does not stop for a cut. */
-const swell = ({ effect, local, frames }: Running): number => {
-  const soft = Math.min(8, frames / 4);
-  return Math.max(0, Math.min(1, effect.at === 0 ? 1 : (local + 1) / soft, effect.until === 1 ? 1 : (frames - local + 1) / soft));
-};
-
 /** Closer by just as much as it swings, so that no edge of the place comes into view. */
 const shaken = ({ x, y, zoom }: Look, far: number, frame: number): Look => ({
   x: x + (far * jitter(11, frame)) / zoom,
@@ -279,14 +294,21 @@ const shaken = ({ x, y, zoom }: Look, far: number, frame: number): Look => ({
   zoom: zoom * (1 + (2.2 * far) / VIEW.width),
 });
 
-function filtered(ctx: Context, filter: string): void {
-  if (!filter) return;
-  const { width, height } = ctx.canvas, copy = createCanvas(width, height);
-  copy.getContext('2d').drawImage(ctx.canvas, 0, 0);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.filter = filter;
-  ctx.drawImage(copy, 0, 0);
+/** Light that licks up around a shape. (x, y) is where it stands and `size` how tall it is, in pixels. */
+function aura(ctx: Context, shape: Canvas, run: Running, [x, y]: readonly [number, number], size: number, there: number): void {
+  const strength = run.effect.strength * swell(run), beat = Math.floor(run.frame / 3) * 3;
+  // Dark light would vanish if it were added to the picture.
+  if (run.effect.color !== 'black') ctx.globalCompositeOperation = 'screen';
+  for (const [i, grow] of [0.2, 0.13, 0.07, 0.03].entries()) {
+    const tall = 1 + grow * (1 + 0.35 * jitter(31 + i, beat)), wide = 1 + grow * 0.8;
+    ctx.setTransform(wide, 0, 0.05 * jitter(47 + i, beat) * grow * 5, tall, x - wide * x - 0.05 * jitter(47 + i, beat) * grow * 5 * y, y - tall * y);
+    ctx.filter = `blur(${(size * grow * 0.13 + 1).toFixed(1)}px) brightness(${(1 + i * 0.25).toFixed(2)})`;
+    ctx.globalAlpha = Math.min(1, strength * (0.4 + i * 0.16)) * there;
+    ctx.drawImage(shape, 0, 0);
+  }
   ctx.filter = 'none';
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
 }
 
 function drawShadow(ctx: Context, { thing, foot: [x, y], lift, shape, opacity }: Shown): void {
@@ -306,17 +328,20 @@ function drawShadow(ctx: Context, { thing, foot: [x, y], lift, shape, opacity }:
   ctx.restore();
 }
 
-function mark(ctx: Context, { effect, local, frames }: Running, one: Shown, [x, y]: [number, number], zoom: number, scale: number): void {
-  const size = (Math.max(0.5, Math.min(2.6, (one.thing.size * zoom) / 420)) * effect.strength * MORE);
+function mark(ctx: Context, run: Running, one: Shown, [x, y]: [number, number], zoom: number, scale: number): void {
+  const { effect, local, frames } = run, size = (Math.max(0.5, Math.min(2.6, (one.thing.size * zoom) / 420)) * effect.strength * MORE);
   const grown = Math.min(1, (local + 1) / 6), side = x > VIEW.width * 0.8 ? -1 : 1;
+  if (effect.name === 'seeing-stars') return ctx.translate(x * MORE, y * MORE), ctx.scale(size, size), drawSeeingStars(ctx, run);
   ctx.translate(x * MORE + side * 58 * size, y * MORE - 58 * size);
   ctx.scale(size, size);
+  if (drawMark(ctx, run)) return;
   drawEmote(ctx, { preset: mapped(MARKS, effect.name), left: -38, top: -38, opacity: Math.min(1, (frames - local + 1) / 5), scale: 1 + 0.4 * Math.sin(grown * Math.PI) * (1 - grown), rotateDeg: side * 8, local }, helpers, scale * size);
 }
 
 /** (x, y) and `size` are in 1920 x 1080. */
 function spot(ctx: Context, run: Running, x: number, y: number, size: number, scale: number): void {
   const { effect, local, frames, p, frame } = run, color = HEX[effect.color];
+  if (drawSpot(ctx, run, x, y, size)) return;
   if (effect.name === 'lamp' || effect.name === 'spotlight') {
     const lit = { preset: effect.name === 'lamp' ? 'point' : 'spotlight', from: 0, to: frames, x, y, radius: size / 2, intensity: 1, darkness: Math.min(0.92, 0.6 * effect.strength), color: seeThrough(mix(color, '#fff3c4', 0.4), effect.name === 'lamp' ? 0.42 : 0.24) };
     return drawLighting(ctx, { ...compileLightingOverlay(lit, local), opacity: swell(run) });
@@ -349,6 +374,7 @@ function spot(ctx: Context, run: Running, x: number, y: number, size: number, sc
 
 function screen(ctx: Context, run: Running): void {
   const { effect, local, frames, p, frame } = run, opacity = Math.min(1, effect.strength) * swell(run), { name } = effect;
+  if (drawAir(ctx, run) || drawWhole(ctx, run)) return;
   const front = mapped(FRONT, name), lines = mapped(LINES, name), mood = mapped(MOODS, name);
   const bits = PARTICLE_PRESETS[name];
   // Strength is how much of it there is, more than how solid it looks.
@@ -357,9 +383,9 @@ function screen(ctx: Context, run: Running): void {
   else if (lines) drawLines(ctx, { preset: LINE_PRESETS[lines], color: seeThrough(HEX[effect.color], 0.5), opacity, frame });
   else if (mood) drawMood(ctx, compileMoodOverlay({ preset: mood, from: 0, opacity }, local));
   else if (name === 'sunset' || name === 'night' || name === 'alarm') drawLighting(ctx, { ...compileLightingOverlay({ preset: name, from: 0, to: frames }, local), opacity: opacity * (name === 'alarm' ? 0.6 + 0.4 * Math.sin(frame * 0.28) : 1) });
-  else if (name === 'flash' || name === 'darken') {
-    ctx.globalAlpha = name === 'flash' ? Math.min(1, effect.strength) * (1 - p) ** 1.5 : 0.6 * opacity;
-    ctx.fillStyle = name === 'flash' ? HEX[effect.color] : '#05070d';
+  else if (name === 'flash') {
+    ctx.globalAlpha = Math.min(1, effect.strength) * (1 - p) ** 1.5;
+    ctx.fillStyle = HEX[effect.color];
     ctx.fillRect(0, 0, WIDE, TALL);
   }
 }

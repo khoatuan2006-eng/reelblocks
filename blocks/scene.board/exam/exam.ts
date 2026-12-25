@@ -39,7 +39,7 @@ export default async function exam({ example }: ExamGiven): Promise<Asked[]> {
   };
 
   /** Lan was last seen behind the other counter, on the left. */
-  const before: SceneState = { places: [{ place: 'tiem-sach', scene: 'S00', things: [{ name: 'lan', what: 'lan', picture: '站立', face: '微笑', x: 90, y: 606, size: 440, mirror: false, tilt: 0, on: null }] }] };
+  const before: SceneState = { marks: [], places: [{ place: 'tiem-sach', scene: 'S00', things: [{ name: 'lan', what: 'lan', picture: '站立', face: '微笑', x: 90, y: 606, size: 440, mirror: false, tilt: 0, on: null, spot: null, grip: null, behind: false }] }] };
   const lanIn = (board: SceneBoard) => board.places.find(p => p.place === 'tiem-sach')?.things.find(t => t.what === 'lan')?.x;
 
   return [
