@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { voiceTool } from '#audio';
 import { Flow, Runner, Store, type AgentJob, type Part, type Ports, type Step, type Thinker, type Tool } from '#core';
 import type { LibraryFile, StorySource, Taken, TimingLock, Video, Voice } from '#contracts';
-import { castSheetTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
+import { castSheetTool, castSpotsTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
 import { hum } from '../apps/cli/example.ts';
 import { shelf } from '../apps/cli/shelf.ts';
 import { cut, files, handed, prop, role, room } from './helpers/stage.ts';
@@ -47,7 +47,7 @@ function studio() {
     seeing('assets.search'), seeing('assets.compare'), seeing('assets.view'),
     { name: 'assets.card', version: 1, call: async ({ id }) => cardOf(id).card },
     { name: 'assets.cut', version: 1, call: async ({ card }) => cardOf(card) },
-    framesDrawTool(files), framesSeenTool, castSheetTool(files), filmSceneTool(files), filmJoinTool(files), voices,
+    framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), filmSceneTool(files), filmJoinTool(files), voices,
   ];
   const thinker: Thinker = {
     id: 'thử', executor: 'api',

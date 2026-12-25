@@ -7,7 +7,7 @@ import {
   drawLines, drawMood, drawParticles, drawSlashWave, LINE_PRESETS, PARTICLE_PRESETS,
 } from './effects/index.mjs';
 import { guides, lidsOf, sleepOf, type Lids, type Mask, type Sleep } from './lids.ts';
-import { at, cutAt, frameOf, jitter, lookAt, placeMatrix, thingAt, through, type Film, type Look, type Shot, type Shown } from './stage.ts';
+import { at, cutAt, frameOf, jitter, lookAt, placeMatrix, stacked, thingAt, through, type Film, type Look, type Shot, type Shown } from './stage.ts';
 import { captionAt, drawCaption, drawWords } from './words.ts';
 
 /** The carried-over effects count in these, 1.5 times the units of `VIEW`. */
@@ -88,7 +88,7 @@ export class Theatre {
     await drawPlace();
 
     const shown = cut.things.map(t => thingAt(film, cut, start, t.name, local));
-    for (const one of shown) {
+    for (const { one, covered } of stacked(shown)) {
       if (one.thing.shadow) scene(), drawShadow(ctx, one);
       const mine = running.filter(r => r.effect.on === one.thing.name);
       for (const r of mine) {
@@ -103,7 +103,7 @@ export class Theatre {
       scene();
       const dark = mine.find(r => r.effect.name === 'silhouette');
       await this.#sprite(ctx, one, dark ? HEX[dark.effect.color] : null, 1, dark ? Math.min(1, dark.effect.strength) * swell(dark) : 1);
-      for (const { points } of cut.covers.filter(c => c.over === one.thing.name)) {
+      for (const { points } of cut.covers.filter(c => covered.includes(c.over))) {
         ctx.save();
         scene();
         ctx.beginPath();

@@ -35,9 +35,19 @@ const stepShape = z.object({
   size: Size.optional(),
   tilt: Tilt.optional(),
   opacity: Moment.optional(),
+  /** Another holder from `at` on, together with a spot of theirs. Null: let go, to come to rest at x, y and tilt. */
+  on: ThingName.nullable().optional(),
+  /** Alone: another spot of the same holder. */
+  spot: ThingName.optional(),
+  behind: z.boolean().optional(),
 });
-const forward = [(s: { at: number; until: number }) => s.until >= s.at, 'until phải từ at trở đi'] as const;
-const Step = stepShape.refine(...forward);
+type StepShape = Omit<z.infer<typeof stepShape>, 'picture' | 'face'>;
+const forward = [(s: StepShape) => s.until >= s.at, 'until phải từ at trở đi'] as const;
+const handedOn = [
+  (s: StepShape) => (s.on === null ? s.spot === undefined && s.x !== undefined && s.y !== undefined && s.tilt !== undefined : s.on === undefined || s.spot !== undefined),
+  'on là null (tháo ra) thì phải ghi x, y, tilt là nơi vật dừng lại và không có spot; on là tên người cầm thì phải ghi spot',
+] as const;
+const Step = stepShape.refine(...forward).refine(...handedOn);
 export type Step = z.infer<typeof Step>;
 
 const Thing = z.object({
@@ -46,21 +56,39 @@ const Thing = z.object({
   /** One of the names the asset gives its pictures and faces. */
   picture: Text,
   face: Text.nullable().default(null),
-  /** Where a role puts its feet, or the centre of a prop, in the place. */
+  /** Where a role puts its feet, or the centre of a prop, in the place. At a spot: how far off that spot, before its holder moves. */
   x: Spot,
   y: Spot,
-  /** Height of a role standing upright, or the longer side of a prop. */
+  /** Height of a role standing upright, or the longer side of a prop. Grows and shrinks with a holder. */
   size: Size,
   mirror: z.boolean().default(false),
   tilt: Tilt.default(0),
   opacity: Moment.default(1),
   /** Name of the thing it is held by or stuck to, whose every move it follows. */
   on: ThingName.nullable().default(null),
+  /** The marked spot of `on` it sits at, found again in every pose. Null: it sticks to the body where it lies, as a wound does. */
+  spot: ThingName.nullable().default(null),
+  /** The marked spot of its own that is put there. Null: its centre. */
+  grip: ThingName.nullable().default(null),
+  /** At a spot: right behind its holder instead of right before them. */
+  behind: z.boolean().default(false),
   life: z.enum(['still', 'breathe', 'talk', 'tremble', 'float']).default('still'),
   shadow: z.boolean().default(false),
   steps: z.array(Step).max(8).default([]),
 });
 export type Thing = z.infer<typeof Thing>;
+
+/** A named spot on one picture of an asset, such as the right hand of a pose or the hilt of a sword, in pixels of the asset's canvas. */
+export const Mark = z.object({
+  what: NeedId,
+  picture: Text,
+  spot: ThingName,
+  x: z.number(),
+  y: z.number(),
+  /** Which way it points. 0 is upright. */
+  tilt: Tilt.default(0),
+});
+export type Mark = z.infer<typeof Mark>;
 
 export const COLORS = ['white', 'yellow', 'orange', 'red', 'purple', 'blue', 'green', 'black'] as const;
 const Color = z.enum(COLORS);
@@ -145,7 +173,7 @@ export const CutByNumber = CutDraft.extend({
   things: z.array(Thing.extend({
     picture: Numbered,
     face: Numbered.nullable().default(null),
-    steps: z.array(stepShape.extend({ picture: Numbered.optional(), face: Numbered.nullable().optional() }).refine(...forward)).max(8).default([]),
+    steps: z.array(stepShape.extend({ picture: Numbered.optional(), face: Numbered.nullable().optional() }).refine(...forward).refine(...handedOn)).max(8).default([]),
   })).max(24),
 });
 export type CutByNumber = z.infer<typeof CutByNumber>;
@@ -173,7 +201,7 @@ export const Cut = CutDraft.omit({ share: true, sounds: true }).extend({
 export type Cut = z.infer<typeof Cut>;
 
 /** How one scene is staged, cut by cut. */
-export const ScenePlan = contract('ScenePlan', 1, z.object({ scene: SceneId, cuts: z.array(Cut).min(1), music: z.array(Music.extend({ file: FileName, kind: z.enum(['music', 'place']) })) }));
+export const ScenePlan = contract('ScenePlan', 2, z.object({ scene: SceneId, cuts: z.array(Cut).min(1), marks: z.array(Mark), music: z.array(Music.extend({ file: FileName, kind: z.enum(['music', 'place']) })) }));
 export type ScenePlan = Of<typeof ScenePlan>;
 
 /** Every cut as a viewer sees it: its start, middle and end, and more moments when something shows only between those. */
@@ -196,7 +224,7 @@ export const FrameSet = contract(
 );
 export type FrameSet = Of<typeof FrameSet>;
 
-const Standing = Thing.pick({ name: true, what: true, picture: true, face: true, x: true, y: true, size: true, mirror: true, tilt: true, on: true });
-/** What stands where when a scene ends, for every place seen so far. The next scene starts from here. */
-export const SceneState = contract('SceneState', 1, z.object({ places: z.array(z.object({ place: NeedId, scene: SceneId, things: z.array(Standing) })) }));
+const Standing = Thing.pick({ name: true, what: true, picture: true, face: true, x: true, y: true, size: true, mirror: true, tilt: true, on: true, spot: true, grip: true, behind: true });
+/** What stands where and who holds what when a scene ends, for every place seen so far, and every spot marked. The next scene starts from here. */
+export const SceneState = contract('SceneState', 2, z.object({ marks: z.array(Mark), places: z.array(z.object({ place: NeedId, scene: SceneId, things: z.array(Standing) })) }));
 export type SceneState = Of<typeof SceneState>;

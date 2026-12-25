@@ -65,6 +65,7 @@ const voiced = (seconds: number): ScenePack => ({ ...pack, timing: { ...pack.tim
 const plan = (more: object = {}): ScenePlan => ({
   scene: 'S01',
   cuts: timed([cut('b1.1', { caption: false }), cut('b2.1', { caption: false, things: [], ...more })].map(c => CutDraft.parse(c)), pack).map(c => ({ ...c, sounds: [] })),
+  marks: [],
   music: [],
 });
 // A temporary folder of its own, or the films that other tests make at the same time are counted too.

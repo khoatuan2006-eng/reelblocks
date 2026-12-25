@@ -1,6 +1,6 @@
 import { createCanvas, type Canvas, type SKRSContext2D as Context } from '@napi-rs/canvas';
 import type { Files, Tool } from '#core';
-import { entryOf, VIEW, type Beat, type Box, type Taken } from '#contracts';
+import { entryOf, VIEW, type Beat, type Box, type Mark, type Taken } from '#contracts';
 import { Theatre } from './draw.ts';
 import { at, facesAt, frameOf, gauge, inPicture, lookAt, through, type Film } from './stage.ts';
 import { boxOf, label } from './words.ts';
@@ -135,3 +135,56 @@ export const castSheetTool = (files: Files): Tool => {
     },
   };
 };
+
+/** What of a mark belongs to one picture. */
+export type Spot = Pick<Mark, 'spot' | 'x' | 'y' | 'tilt'>;
+
+/** Tool `cast.spots`: one picture of an asset, large, with a ruler in pixels of its canvas and the spots marked on it so far. */
+export const castSpotsTool = (files: Files): Tool => {
+  const stage = new Theatre(files);
+  return {
+    name: 'cast.spots',
+    version: 1,
+    needs: 'render',
+    async call({ asset, picture, spots }: { asset: Taken; picture: string; spots: Spot[] }): Promise<string> {
+      const canvas = createCanvas(VIEW.width, VIEW.height), ctx = canvas.getContext('2d'), pose = asset.pictures.find(p => p.name === picture)!, [left, top, right, bottom] = pose.box;
+      const scale = Math.min((VIEW.width * 0.9) / (right - left), (VIEW.height * 0.9) / (bottom - top)), dx = VIEW.width / 2 - ((left + right) / 2) * scale, dy = VIEW.height / 2 - ((top + bottom) / 2) * scale;
+      ctx.fillStyle = '#dfe3ea';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.transform(scale, 0, 0, scale, dx, dy);
+      for (const part of [pose, ...asset.faces.slice(0, 1), ...asset.worn]) await stage.put(ctx, part);
+      ctx.restore();
+      // A line about every 90 pixels, at round numbers.
+      const rough = 90 / scale, ten = 10 ** Math.floor(Math.log10(rough)), step = ten * [1, 2, 5, 10].find(n => n * ten >= rough)!;
+      for (const [axis, end, off] of [[0, VIEW.width, dx], [1, VIEW.height, dy]] as const) {
+        for (let v = Math.ceil(-off / scale / step) * step; v * scale + off <= end; v += step) {
+          const at = Math.round(v * scale + off) + 0.5;
+          stroke(ctx, axis ? [0, at, VIEW.width, at] : [at, 0, at, VIEW.height], 'rgba(0,0,0,0.45)', 1);
+          if (axis) label(ctx, `y ${v}`, 4, Math.min(at + 2, VIEW.height - 24), 15);
+          else label(ctx, `x ${v}`, Math.min(at + 2, VIEW.width - 60), VIEW.height - 24, 15);
+        }
+      }
+      for (const { spot, x, y, tilt } of spots) {
+        const [cx, cy, turn] = [x * scale + dx, y * scale + dy, (tilt * Math.PI) / 180], line = [cx, cy, cx + 60 * Math.sin(turn), cy - 60 * Math.cos(turn)] as const;
+        stroke(ctx, line, '#ffffff', 7);
+        stroke(ctx, line, '#e00000', 3);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 6, 0, 2 * Math.PI);
+        ctx.fillStyle = '#e00000';
+        ctx.fill();
+        label(ctx, spot, cx + 10, cy + 6, 16);
+      }
+      return jpeg(files, canvas);
+    },
+  };
+};
+
+function stroke(ctx: Context, [x1, y1, x2, y2]: readonly [number, number, number, number], color: string, width: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
