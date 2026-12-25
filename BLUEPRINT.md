@@ -534,7 +534,7 @@ Ba block này chạy được cho cả kho bằng `npm run library`. Chúng cũn
 
 Hai block mặt chỉ chạy bằng `npm run library -- faces`, một lần cho mỗi mẫu mặt (mục 7.4). **Chưa nối vào phim:** đạo diễn chưa đọc từ điển này.
 
-Tổng cộng 16 block: 11 ở mục 8.1 và 5 ở đây.
+Tổng cộng 16 block: 11 ở mục 8.1 và 5 ở đây. Hai block `scene.board` và `scene.watch` (mục 19.17, 19.18) đã viết nhưng **chưa nối vào phim**.
 
 ### 8.3 Block mở rộng về sau
 
@@ -1235,3 +1235,27 @@ Cách làm việc: mục 9.3.
 - **Máy và ngân sách:** `network`. 3 lần gọi, 0,08 USD, 10 phút.
 - **Lệnh:** `npm run library -- faces --limit=10 --usd=0.2`. Không có `--usd` thì chỉ liệt kê mẫu nào chưa ai tả.
 - **Đề thi:** 3 câu, mỗi câu một mẫu mặt cho một kiểu vẽ. Chỉ chấm những mặt không ai cãi được, tổng cộng 55 mặt. Sai một mặt là trượt cả câu.
+
+### 19.17 `scene.board` · agent · mốc 3 · đã viết, chưa nối vào phim, chưa chạy với model thật
+
+Đạo diễn chính phân cảnh trước khi có người dựng. Thiết kế: `docs/superpowers/specs/2026-12-25-nhom-dao-dien-design.md`.
+
+- **Nhận:** `ScenePack`, `SceneState` của cảnh trước. **Trả:** `SceneBoard@1`, và ảnh phác kiểu `FrameSet`, mỗi cut một khung giữa.
+- **`SceneBoard`:** ý của cả cảnh; ở mỗi nơi chốn ai đứng đâu lúc đầu; mỗi cut bắt đầu ở từ thứ mấy của beat, cỡ cảnh, nhìn vào ai, kể gì, ai cảm thấy gì, ai dời tới đâu.
+- **Độ dài cut do code tính** từ mốc đọc của từ đầu tiên (`boardFrames` trong `packages/contracts/scene-board.ts`), nên cut luôn đổi đúng lời và tổng khớp lời đọc.
+- **Bàn nháp:** `board.set_idea`, `board.put_place`, `board.put_cut`, `board.drop_cut`, `board.show`, `board.sketch`, `cast.look`. Chọn hình theo số như mục 9.2.
+- **Ảnh phác:** vẽ bằng `frames.draw`. Góc máy do code tính từ cỡ cảnh và người được nhìn, chỉ dùng cho ảnh phác. Mặt là mặt tạm.
+- **Chặn khi:** beat chưa có cut; cut đầu không bắt đầu ở từ 1 hay thứ tự từ bị ngược; tên, nơi chốn, hình không có thật; vật gắn thành vòng; cut không còn khung nào.
+- **Việc còn nợ:** sửa mà chưa xem lại ảnh phác thì chưa nộp được. Nhiều nhất hai vòng sửa.
+- **Máy và ngân sách:** `network`, `render`. 20 lần gọi, 0,40 USD, 10 phút **[ước]**.
+- **Đề thi:** 3 câu trên hai cảnh mẫu. Chính cái đề được thử trong `tests/board.test.ts`.
+
+### 19.18 `scene.watch` · agent · mốc 3 · đã viết, chưa nối vào phim, chưa chạy với model thật
+
+- **Nhận:** `SceneBoard`, `SceneBrief`, `FrameSet`. Không thấy kế hoạch hay lời giải thích của người dựng.
+- **Trả:** `DirectorNotes@1`: mỗi góp ý ghi thứ có trên hình và điều cần đổi, mức `wrong` hoặc `better`.
+- **Khác `scene.review`:** nó xét hình có kể đúng ý của phân cảnh không. Lỗi kỹ thuật và điều phải thấy vẫn của `scene.review`, vốn không được thấy phân cảnh.
+- **Trả lại:** về `scene` khi có ít nhất một góp ý `wrong`. Không bao giờ trả về phân cảnh, vì phân cảnh do người dùng duyệt.
+- **Chặn khi:** góp ý cho cut không có thật.
+- **Máy và ngân sách:** `network`. 4 lần gọi, 0,30 USD, 8 phút **[ước]**.
+- **Đề thi:** 4 câu trên cảnh tiệm sách: bản tốt không được chê oan, ba bản cài sẵn một lỗi.

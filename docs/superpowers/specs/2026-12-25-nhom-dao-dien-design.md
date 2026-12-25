@@ -1,6 +1,6 @@
 # Nhóm đạo diễn: đạo diễn chính và một người dựng
 
-Trạng thái: **chờ người dùng duyệt.** Chưa có code. Nhánh `block/scene.direct`, thư mục riêng, không đụng các nhánh đang chạy.
+Trạng thái: **đã duyệt 2026-12-25. Đợt 1 đã viết, chưa thi với model. Đợt 2 chưa làm.** Nhánh `block/scene.direct`, thư mục riêng, không đụng các nhánh đang chạy.
 
 ## Vì sao
 
@@ -49,6 +49,8 @@ pack → board → okBoard → direct → watch  ┐
 | `review` | `scene.review`, giữ nguyên | Người soát độc lập, không thấy phân cảnh |
 
 `watch` và `review` chạy song song trên cùng khung hình. Cả hai cùng trả lại thì bộ chạy đã sẵn gộp góp ý thành một lượt sửa.
+
+**Lỗ hổng tìm thấy khi làm đợt 1:** lượt gộp đó chỉ được đếm cho bên trả lại trước (`#return` trong `packages/core/flow.ts`). Với `watch` tối đa 1 và `review` tối đa 2, cảnh có thể bị dựng lại ba lần thay vì hai. Flow vẫn dừng và vẫn lấy bản ít lỗi nhất. Phải sửa ở máy chính trước khi nối flow ở đợt 2, và đó là chỗ duy nhất phải đụng tới lõi.
 
 ## 1. `scene.board`: phân cảnh
 
