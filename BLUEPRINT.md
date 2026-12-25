@@ -861,8 +861,10 @@ Mỗi câu mới thi một lần nên điểm còn dao động. `asset.cast`, `s
 | 2: một mục `face`, đầu chưa ghép mặt là một ô giữa các ô khác | 8 câu có chữ "mắt", ba lần | 18/24 lượt |
 | Hỏi riêng mắt, đầu vẫn là một ô giữa các ô khác | cả 22 câu, một lần | 17/22 |
 | 3: hỏi riêng mắt, đầu nằm riêng một ảnh | 7 file, gồm cả 5 file vừa trượt, một lần, chỉ xem câu trả lời về mắt và thân | 7/7 |
+| 3 | cả 22 câu, ba lần | **64/66 lượt** |
+| 3 | 8 câu có chữ "mắt" như dòng đầu, ba lần | 23/24 lượt |
 
-Hỏi khác đi không chữa được lỗi: model tả "mắt đen tròn" ở cái đầu không có mắt, tức là nhìn nhầm sang ô mặt bên cạnh. Tách đầu ra một ảnh riêng thì lời tả đúng với hình. Đổi lại mỗi nhân vật tốn thêm một ảnh, khoảng 0,0023 USD một file. **Chưa thi trọn đề ba lượt với bản 3:** lượt thi bị cắt giữa chừng, và ngân sách được phép cho lượt đó đã hết.
+Hỏi khác đi không chữa được lỗi: model tả "mắt đen tròn" ở cái đầu không có mắt, tức là nhìn nhầm sang ô mặt bên cạnh. Tách đầu ra một ảnh riêng thì lời tả đúng với hình. Đổi lại mỗi nhân vật tốn thêm một ảnh, trung bình 0,0026 USD một file (cả lượt thi: 0,1718 USD, 301 giây). Hai lượt trượt thuộc `绿衣服路人` và `桃地再不斩`, mỗi câu 2/3: chỗ mắt để trống mà vẫn bị cho là đã có mắt. Chưa so với model mạnh hơn.
 
 Giá mỗi triệu token vào/ra, tra ngày 2026-12-24: Gemini 3.8 Flash 1,50/7,50 USD (tới hết 2026-12-31 chỉ một nửa; cấu hình ghi sẵn giá mới để trần chi phí không bị vượt), Gemini 3.5 Flash-Lite 0,30/2,50 USD, Gemini 3.1 Flash-Lite 0,25/1,50 USD. Để so: Haiku 5.5 0,10/0,50 USD, Sonnet 5.6 2/10 USD. Một ảnh là 1.120 token với Gemini 3, cỡ nào cũng vậy.
 
@@ -1005,7 +1007,7 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Đề thi chỉ đếm được ô, không biết hình có đúng không.** Đổi cách vẽ thì phải soi lại bằng mắt: `npm run library -- sheet <tên>`. Mắt nằm trên tóc và nhân vật bốn mắt đều chỉ lộ ra khi nhìn.
 - **Từ repo cũ:** `cũ:story_workflow_ui/visual-editor/scripts/extract-one-psd.py`. Phần ghép mặt là viết mới.
 
-### 19.3 `asset.describe` · agent · mốc 1 · đã viết, bản 3 chưa thi trọn đề
+### 19.3 `asset.describe` · agent · mốc 1 · đã viết, thi đạt 64/66 lượt
 
 - **Nhận:** `AssetIndex` và `AssetSheet` của một PSD.
 - **Trả:** một `AssetCard` cho mỗi nhân vật, hoặc mỗi thứ nếu PSD gộp nhiều món. Thẻ ghi các ô thuộc về nó, vì một thứ có thể được vẽ nhiều lần.
