@@ -4,7 +4,7 @@ import type { AgentBlock, Block, BlockContext, HumanBlock, Tool } from './block.
 import { problemsOf, type Ports, type Values } from './contract.ts';
 import { SentBack, Waiting, type Pending } from './gate.ts';
 import { hashOf } from './hash.ts';
-import { Limiter } from './limiter.ts';
+import { Limiter, limitersOf, type Limiters } from './limiter.ts';
 import type { Store } from './store.ts';
 
 export interface JobResult<O extends Ports> {
@@ -23,18 +23,19 @@ export class Runner {
   readonly runId = randomUUID();
   #store: Store;
   #tools: Map<string, Tool>;
-  #limiters: Map<string, Limiter>;
+  #limiters: Limiters;
   #thinkerFor?: (block: AgentBlock) => Thinker;
   /** Work under way, so that two askers of the same thing wait for one answer instead of paying for two. */
   #running = new Map<string, Promise<JobResult<any>>>();
   /** Every gate this runner came to, decided or not: the user may change their mind. */
   #gates = new Map<string, { block: HumanBlock<any, any>; pending: Pending }>();
 
-  constructor(options: { store: Store; tools: Tool[]; limits: Record<string, number>; thinkerFor?: (block: AgentBlock) => Thinker }) {
+  /** `limits` as counters are shared with whoever else holds them: the machine has them once, however many runners there are. */
+  constructor(options: { store: Store; tools: Tool[]; limits: Record<string, number> | Limiters; thinkerFor?: (block: AgentBlock) => Thinker }) {
     this.#store = options.store;
     this.#thinkerFor = options.thinkerFor;
     this.#tools = new Map(options.tools.map(t => [t.name, t]));
-    this.#limiters = new Map(Object.entries(options.limits).map(([name, n]) => [name, new Limiter(n)]));
+    this.#limiters = options.limits instanceof Map ? options.limits : limitersOf(options.limits);
     for (const t of options.tools) {
       if (t.needs && !this.#limiters.has(t.needs)) throw Error(`Công cụ ${t.name} cần "${t.needs}" nhưng limits.json chưa khai`);
     }

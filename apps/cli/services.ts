@@ -2,8 +2,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Files, ModelThinker, Purse, Runner, Store, WorkDesk, type Thinker } from '#core';
-import { assetsCardTool, assetsCompareTool, assetsCutTool, assetsViewTool, openLibrary, picturesTileTool, psdDrawTool, psdReadTool, PsdWorkers, soundTools, type Library } from '#assets';
+import { Files, limitersOf, ModelThinker, Purse, Runner, Store, WorkDesk, type Thinker } from '#core';
+import { assetsCardTool, assetsCompareTool, assetsCutTool, assetsViewTool, openLibrary, picturesTileTool, psdDrawnTool, psdDrawTool, psdReadTool, PsdWorkers, soundTools, type Library } from '#assets';
 import { edge, voiceTool } from '#audio';
 import { castSheetTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
 import { AssetShelf, assetsSearchTool, libraryFileTool, LibraryNames, librarySearchTool, Meanings } from '#knowledge';
@@ -68,7 +68,7 @@ export const fetchFinder = (say: (line: string) => void): Promise<void> => fetch
 /** Everything a block may need, built once per command. */
 export async function openServices({ fresh = false, ...thinking }: ServiceOptions = {}): Promise<Services> {
   const saved = (name: string) => (fresh ? ':memory:' : fromRoot(`data/${name}`));
-  const paths = config('paths.local.json'), limits = config('limits.json'), models: ModelsConfig = config('models.json');
+  const paths = config('paths.local.json'), limits = config('limits.json'), counters = limitersOf(limits), models: ModelsConfig = config('models.json');
   const { usd = 0, ide, called, api } = thinking, unknown = [...models.ide, ...(api ?? [])].filter(id => !models.blocks[id]);
   if (unknown.length) throw Error(`Không có block agent nào tên ${unknown.join(', ')}. Có: ${Object.keys(models.blocks).join(', ')}`);
   // First of all, because it may say no.
@@ -81,7 +81,7 @@ export async function openServices({ fresh = false, ...thinking }: ServiceOption
   const voices = voiceTool({ services: { edge: edge(paths.python) }, files, cachePath: saved('voices.sqlite') });
   const embedder = new LocalEmbedder(models.embedder, fromRoot('data/models'), paths.python), meanings = new Meanings(embedder, saved('meanings.sqlite'));
   const shelf = new AssetShelf(store, meanings), names = new LibraryNames(library.files, shelf, meanings), assets = { library, workers, files, shelf };
-  const tools = [psdRead, psdDrawTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), librarySearchTool(names), libraryFileTool(names), assetsCardTool(shelf), assetsCompareTool(assets), assetsViewTool(assets), assetsCutTool(assets), framesDrawTool(files), framesSeenTool, castSheetTool(files), filmSceneTool(files), filmJoinTool(files), voices, ...soundTools(paths.sounds, files)];
+  const tools = [psdRead, psdDrawTool(assets), psdDrawnTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), librarySearchTool(names), libraryFileTool(names), assetsCardTool(shelf), assetsCompareTool(assets), assetsViewTool(assets), assetsCutTool(assets), framesDrawTool(files), framesSeenTool, castSheetTool(files), filmSceneTool(files), filmJoinTool(files), voices, ...soundTools(paths.sounds, files)];
 
   const purse = new Purse('lượt chạy này', usd), modelFor = openModels(models, files);
   const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files));
@@ -94,8 +94,8 @@ export async function openServices({ fresh = false, ...thinking }: ServiceOption
     shelf,
     names,
     purse,
-    runner: new Runner({ store, tools, limits, thinkerFor }),
-    forgetfulRunner: () => new Runner({ store: new Store(':memory:'), tools, limits, thinkerFor }),
+    runner: new Runner({ store, tools, limits: counters, thinkerFor }),
+    forgetfulRunner: () => new Runner({ store: new Store(':memory:'), tools, limits: counters, thinkerFor }),
     close() {
       agy?.close();
       server?.close();

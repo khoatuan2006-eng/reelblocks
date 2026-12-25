@@ -32,6 +32,29 @@ export const psdDrawTool = (options: { library: Library; workers: PsdWorkers; fi
   call: (job: DrawJob) => drawPsd(options, job),
 });
 
+export interface DrawnJob {
+  id: string;
+  /** The layer of a pose. */
+  body: string;
+  /** A face put on it: where the layer lies, and how far it is moved from there. */
+  face: { path: string; shift: [number, number]; box: Box };
+}
+
+/**
+ * Tool `psd.drawn`: does a body without its face already carry anything where the face goes? `false` is certain. `true`
+ * means someone has to look, for a beard counts as well as an eye. `null`: it cannot tell.
+ */
+export const psdDrawnTool = ({ library, workers }: { library: Library; workers: PsdWorkers }): Tool => ({
+  name: 'psd.drawn',
+  version: 1,
+  needs: 'psd',
+  async call(job: DrawnJob): Promise<boolean | null> {
+    const answer = await workers.ask<{ drawn: boolean | null }>({ do: 'drawn', path: library.pathOf(job.id), ...job });
+    if ('error' in answer) throw Error(`Không đo được đầu của ${job.id}: ${answer.error}`);
+    return answer.drawn;
+  },
+});
+
 export async function drawPsd({ library, workers, files }: { library: Library; workers: PsdWorkers; files: Files }, job: DrawJob): Promise<Drawn> {
   const answer = await workers.ask<{ jpeg: string; blank: number[] }>({ do: 'draw', path: library.pathOf(job.id), ...job });
   if ('error' in answer) throw Error(`Không vẽ được ${job.id}: ${answer.error}`);

@@ -6,6 +6,7 @@ export { SentBack, Waiting, type Decision, type Pending } from './gate.ts';
 export { Lost, ModelThinker, Unbilled, type Answer, type Ask, type Embedder, type Model, type Turn } from './model.ts';
 export { WorkDesk, type Work } from './ide.ts';
 export { OutOfBudget, Purse } from './purse.ts';
+export { limitersOf, type Limiters } from './limiter.ts';
 export { Runner, type EachResult, type JobResult } from './runner.ts';
 export { Store, type Artifact, type JobRecord } from './store.ts';
 export { FileName, Files } from './files.ts';

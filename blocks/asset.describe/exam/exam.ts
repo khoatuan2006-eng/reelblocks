@@ -20,8 +20,12 @@ const cases: Record<string, [about: string, say: Say]> = {
   psd_0d8580d685549e4d99ee: ['大圣: Tôn Ngộ Không, mặt để trống', both(one('character', 'own', /giáp/), known(/ngộ không|đại thánh|孙悟空|大圣/i))],
   psd_01a82ed1d575b263f811: ['唐僧: Đường Tăng', both(one('character', 'own', /sư|tăng/), known(/đường tăng|唐僧|tam tạng|唐三藏/i))],
   psd_dd672560f3ce860c2763: ['拉苏: mắt vẽ liền vào dáng', one('character', 'baked', /vest|com lê|âu phục|suit/, /cà vạt|cà-vạt/)],
-  psd_2055365aa7b9fca749bd: ['卡卡西: Kakashi, mặt bị che kín', both(one('character', 'baked', /mặt nạ|khẩu trang|khăn|che/), known(/kakashi|卡卡西/i))],
+  // Between the headband and the mask there is bare skin, and the file has no face to put there.
+  psd_2055365aa7b9fca749bd: ['卡卡西: Kakashi, che miệng, chỗ mắt để trống mà file không có mặt', both(one('character', 'none', /mặt nạ|khẩu trang|khăn|che/), known(/kakashi|卡卡西/i))],
   // Bare heads out of the library, 2026-12-25. Only the eyes decide: a face laid over painted ones gives four, and without one a masked man has none.
+  psd_04911843ef7e5948c68d: ['汉唐皇帝: có ria, chỗ mắt để trống', one('character', 'own', /ria|râu/)],
+  psd_3fd032e2d08cfd086480: ['Q版面具男: mắt vẽ sẵn trên mặt nạ kín', one('character', 'baked', /mặt nạ/)],
+  psd_e7ee9be9fcb8c0b7dd64: ['鬼新娘②: khăn đỏ trùm kín đầu', one('character', 'baked', /khăn|trùm/)],
   psd_bd29128264fb439c7544: ['何大春: mắt và miệng vẽ sẵn, dù file có bộ mặt', one('character', 'baked')],
   psd_2e0c9e304efa0ee06c93: ['持国天王: mắt vẽ sẵn rất nhỏ, miệng lẫn trong râu', one('character', 'baked')],
   psd_1eca665f0c6ca1af5fc8: ['单眼独角: chỉ có một mắt, vẽ sẵn', one('character', 'baked')],

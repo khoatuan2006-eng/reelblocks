@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineBlock, type Part } from '#core';
 import { AssetCards, AssetIndex, AssetSheet, type AssetCard } from '#contracts';
+import type { DrawnJob } from '#assets';
 
 const Text = z.string().trim().min(1);
 /** A closed list, so that code can tell when a cast does not match (casting.join). In free words every card would differ. */
@@ -28,7 +29,7 @@ const Thing = z.object({
   eyes: z
     .enum(['drawn', 'hidden', 'blank'])
     .nullable()
-    .describe('Chỉ dành cho character, loại khác để null. Trả lời theo điều vừa kể ở "head", chỉ xét mắt, không xét miệng. drawn: đã vẽ sẵn mắt, kể cả một mắt, chấm nhỏ hay mắt không có con ngươi. hidden: chỗ mắt bị kính đen, mặt nạ hay khăn che kín. blank: chỗ mắt chỉ có da trơn, phải ghép mặt vào mới có mắt, kể cả khi đeo kính trong, tóc mái phủ một phần, hay miệng và mũi bị che.'),
+    .describe('Chỉ dành cho character, loại khác để null. Trả lời theo điều vừa kể ở "head", chỉ xét mắt, không xét miệng. drawn: đã vẽ sẵn mắt, kể cả một mắt, chấm nhỏ hay mắt không có con ngươi. hidden: chỗ mắt bị kính đen, mặt nạ, khăn hay mũ trùm che kín, kể cả khi vải trùm trơn phủ cả đầu nên không thấy da. blank: chỗ mắt chỉ có da trơn, phải ghép mặt vào mới có mắt, kể cả khi đeo kính trong, tóc mái phủ một phần, hay miệng và mũi bị che.'),
 });
 
 const role = `Bạn lập thẻ cho một kho tranh dùng để dựng phim hoạt hình từ truyện chữ. Mỗi lần bạn nhận ảnh xem thử của một file. Người chọn vai và đạo cụ sẽ chỉ đọc thẻ của bạn để tìm, nên thẻ phải cho biết đúng thứ có trên hình.
@@ -57,12 +58,12 @@ Xem xong thì gọi công cụ submit, không cần viết gì thêm.`;
 /** BLUEPRINT 19.3. Looks at a file and writes what it shows, so that it can be found by meaning and not by file name. */
 export default defineBlock({
   id: 'asset.describe',
-  version: 3,
+  version: 5,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { index: AssetIndex, sheet: AssetSheet },
   output: { cards: AssetCards },
-  tools: [],
+  tools: ['psd.drawn'],
   budget: { calls: 3, usd: 0.02, minutes: 10 },
   role,
   draft: z.object({ things: z.array(Thing).min(1) }),
@@ -102,8 +103,9 @@ export default defineBlock({
     ];
   },
 
-  finish({ index, sheet }, { things }) {
+  async finish({ index, sheet }, { things }, { tool }) {
     if (index.status !== 'ok') throw Error(`${index.name} là file hỏng`);
+    const bare = await surelyBare(index, sheet, job => tool('psd.drawn', job));
     const many = manyThings(index), owner = ownersOf(index, sheet);
     const cards = things.map(({ cells, body, head: _, eyes, ...said }): AssetCard => {
       return {
@@ -119,12 +121,25 @@ export default defineBlock({
         faces: index.faces.length,
         faceSets: index.faceSets.map(s => s.name),
         // Only the eyes decide. A face laid over drawn eyes gives four; without one a man with a covered mouth has none.
-        faceSource: said.kind !== 'character' ? null : eyes !== 'blank' ? 'baked' : index.faceSource === 'own' || index.faceSource === 'shared' ? index.faceSource : 'none',
+        faceSource: said.kind !== 'character' ? null : eyes === 'hidden' || (eyes === 'drawn' && !bare) ? 'baked' : index.faceSource === 'own' || index.faceSource === 'shared' ? index.faceSource : 'none',
       };
     });
     return { cards: { id: index.id, cards } };
   },
 });
+
+/**
+ * Can the pixels alone tell that nothing is drawn where the face goes? Then a thinker that saw eyes there was wrong, and
+ * the character would have kept one expression for a whole film. True for 7 characters in 10; the others take looking.
+ * Eyes that are hidden stay hidden: a veil is as plain as skin.
+ */
+async function surelyBare(index: Extract<AssetIndex, { status: 'ok' }>, sheet: AssetSheet, drawn: (job: DrawnJob) => Promise<boolean | null>): Promise<boolean> {
+  const cells = sheet.pages.flatMap(p => p.cells), body = cells.find(c => c.shows === 'head')?.layers[0], worn = cells.find(c => c.shows === 'face')?.layers.at(-1);
+  const own = index.faces.find(f => f.path === worn), face = own ?? (index.sampleFace?.path === worn ? index.sampleFace : undefined);
+  if (!body || !face) return false;
+  const shift = index.faceSets.find(s => s.name === own?.set)?.shift ?? [0, 0];
+  return (await drawn({ id: index.id, body, face: { path: face.path, shift, box: face.box } })) === false;
+}
 
 /**
  * The cell each layer goes with. A long animation shows only some of its frames; a frame that was left out belongs
