@@ -137,6 +137,12 @@ Nhánh `block/scene.effects` đang sửa `scene.direct`, `scene-plan.ts` và cá
 
 Đợt 1 tạm có hai block mà bản vẽ chưa nhắc tới. Phiếu của chúng được viết ngay trong đợt 1, thêm vào cuối mục 19 để ít xung đột. **Không gộp** đợt 1 riêng vào `main`.
 
+**Phải khớp với nhánh `block/scene.hold`** (f8c07c0, chưa gộp; theo tin của phiên làm nhánh đó, chưa chạy thử trên bản gộp). Nhánh này thêm chỗ gắn cho vật cầm tay: `ScenePlan@2`, `SceneState@2`, bản nháp `{cuts, marks, music}`, `scene.direct@6`. Khi gộp:
+
+- `scene.board` đọc `SceneState` của cảnh trước: ở vật có chỗ gắn, `x`, `y` là độ lệch khỏi chỗ đó, không phải tọa độ trong cảnh. Phải đổi ra tọa độ trước khi đưa cho đạo diễn chính.
+- `sketchOf` tự tạo cut cho ảnh phác, nên phải theo hình dạng mới và có `marks`.
+- Đề thi của `scene.watch` bỏ bớt vật khỏi cut, nên phải giữ `marks` khớp với vật còn lại.
+
 ## Kiểm tra
 
 - **Không tốn tiền:** `npm run check`, `npm test`. Test mới cho: chia khung theo từ khớp tổng số khung của beat; kế thừa vị trí; sửa cut cũ không đổi cut sau; `watch` và `review` cùng trả lại thì ra một lượt sửa; `review` quay về bản ít lỗi nhất trong khi `watch` còn góp ý thì flow vẫn dừng.
