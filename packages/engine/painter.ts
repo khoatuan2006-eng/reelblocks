@@ -6,7 +6,7 @@ import { Theatre } from './draw.ts';
 import type { Film } from './stage.ts';
 
 const { folder, film, beats, width } = workerData as { folder: string; film: Film; beats: Beat[]; width: number };
-const stage = new Theatre(new Files(folder));
+const stage = new Theatre(new Files(folder), { blinks: true });
 
 parentPort!.on('message', async (n: number) => {
   try {

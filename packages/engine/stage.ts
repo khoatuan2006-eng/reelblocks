@@ -13,10 +13,15 @@ export interface Film {
 /** Canvas order: x' = a·x + c·y + e, y' = b·x + d·y + f. */
 export type Matrix = readonly [number, number, number, number, number, number];
 
+/** How far eyes are shut. */
+export type Lid = 'half' | 'shut';
+
 /** One thing at one moment. `matrix` takes a point of its asset's canvas into the place. */
 export interface Shown {
   thing: Thing;
   parts: Cutout[];
+  /** In a blink: how far the eyes of `face` are shut, and the set of faces it is one of. */
+  blink: { lid: Lid; face: Cutout; set: Cutout[] } | null;
   matrix: Matrix;
   opacity: number;
   /** In the place: where its head is, or its centre for a thing without one. */
@@ -107,7 +112,7 @@ function moved(thing: Thing, cut: Shot, frame: number): State {
 
 /** Counted over the whole scene, so that a cut never makes anyone start breathing anew. */
 function live(thing: Thing, now: State, sceneFrame: number): void {
-  const own = [...thing.name].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 9973, 7), turn = 2 * Math.PI;
+  const own = numberOf(thing), turn = 2 * Math.PI;
   if (thing.life === 'breathe') now.tall *= 1 + 0.006 * (1 - Math.cos(turn * (sceneFrame / (72 + (own % 19)) + own / 9973)));
   if (thing.life === 'talk') {
     now.tall *= 1 + 0.011 * Math.abs(Math.sin(sceneFrame / 4.6) + 0.5 * Math.sin(sceneFrame / 2.9));
@@ -118,6 +123,26 @@ function live(thing: Thing, now: State, sceneFrame: number): void {
     now.tilt += 0.3 * jitter(own + 1, sceneFrame);
   }
   if (thing.life === 'float') now.lift += 0.02 * (1 + Math.sin(turn * (sceneFrame / 90 + own / 9973)));
+}
+
+/** Tells things apart, so that no two breathe or blink as one. */
+const numberOf = ({ name }: Thing): number => [...name].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 9973, 7);
+
+/** A blink, frame by frame. */
+const BLINK: readonly Lid[] = ['half', 'shut', 'shut', 'shut', 'half'];
+/** One blink in every so many frames, each at a moment of its own: 1.2 to 5 seconds apart. */
+const EVERY = 96;
+
+/** Eyes shut while one face gives way to another, and now and then on whoever is alive. Counted over the whole scene, like breathing. */
+function lidOf(thing: Thing, cut: Shot, local: number, sceneFrame: number): Lid | null {
+  const faces = [{ from: 0, face: thing.face }, ...[...thing.steps].sort((a, b) => a.at - b.at).flatMap(s => (s.face === undefined ? [] : [{ from: Math.ceil(frameOf(cut, s.at)), face: s.face }]))];
+  const changes = faces.filter(({ from, face }, i) => i > 0 && face !== faces[i - 1]!.face && from > 2).map(c => c.from);
+  // The new face is there from its own frame on, behind shut eyes.
+  const changing = changes.find(from => local >= from - 2 && local <= from + 2);
+  if (changing !== undefined) return BLINK[local - changing + 2]!;
+  if (thing.life === 'still' || changes.some(from => Math.abs(local - from) < 20)) return null;
+  const own = numberOf(thing), turn = Math.floor((sceneFrame + own) / EVERY), begins = turn * EVERY - own + Math.round((jitter(own, turn * 2) + 1) * 30);
+  return BLINK[sceneFrame - begins] ?? null;
 }
 
 /** The same every time, in [-1, 1], new every 2 frames. */
@@ -165,13 +190,13 @@ function matrixOf(state: State, { pivot, length }: { pivot: [number, number]; le
   return times([cos * w, sin * w, -sin * h, cos * h, state.x, state.y - state.lift * state.size], [1, 0, 0, 1, -pivot[0], -pivot[1]]);
 }
 
-function partsOf(asset: Taken, thing: Thing, { picture, face }: State): Cutout[] {
+function partsOf(asset: Taken, thing: Thing, { picture, face }: State): { parts: Cutout[]; mask: Taken['faces'][number] | null } {
   const pose = asset.pictures.find(p => p.name === picture);
   if (!pose) throw Error(`"${thing.name}" không có hình "${picture}"`);
-  if (face === null) return [pose, ...asset.worn];
+  if (face === null) return { parts: [pose, ...asset.worn], mask: null };
   const mask = asset.faces.find(f => f.name === face);
   if (!mask) throw Error(`"${thing.name}" không có mặt "${face}"`);
-  return [pose, mask, ...asset.worn];
+  return { parts: [pose, mask, ...asset.worn], mask };
 }
 
 /** One thing of a cut at one frame, moved along with whatever it is on. */
@@ -191,7 +216,8 @@ export function thingAt(film: Film, cut: Shot, start: number, name: string, loca
     opacity *= now.opacity;
     lift += now.lift;
   }
-  return { thing, parts: partsOf(asset, thing, state), matrix, opacity, head: at(matrix, measure.head), foot: at(matrix, measure.foot), lift, shape: measure.shape };
+  const { parts, mask } = partsOf(asset, thing, state), lid = mask && lidOf(thing, cut, local, start + local);
+  return { thing, parts, blink: lid && { lid, face: mask, set: asset.faces.filter(f => f.set === mask.set) }, matrix, opacity, head: at(matrix, measure.head), foot: at(matrix, measure.foot), lift, shape: measure.shape };
 }
 
 /** Where a thing is written down to be, before anything moves. Things on it were placed against this. */

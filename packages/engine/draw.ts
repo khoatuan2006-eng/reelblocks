@@ -1,17 +1,17 @@
 import { createCanvas, loadImage, Path2D, type Canvas, type Image, type SKRSContext2D as Context } from '@napi-rs/canvas';
 import type { Files } from '#core';
-import { EFFECTS, entryOf, FPS, lettersBy, VIEW, type Beat, type Cutout, type Effect } from '#contracts';
+import { EFFECTS, entryOf, FPS, lettersBy, VIEW, type Beat, type Box, type Cutout, type Effect } from '#contracts';
 import { HEX, mix, seeThrough } from './colors.ts';
 import {
   buildMoodFilterCss, compileLightingOverlay, compileMoodOverlay, drawEmote, drawForeground, drawImpact, drawLighting, drawLightning,
   drawLines, drawMood, drawParticles, drawSlashWave, LINE_PRESETS, PARTICLE_PRESETS,
 } from './effects/index.mjs';
+import { guides, lidsOf, sleepOf, type Lids, type Mask, type Sleep } from './lids.ts';
 import { at, cutAt, frameOf, jitter, lookAt, placeMatrix, thingAt, through, type Film, type Look, type Shot, type Shown } from './stage.ts';
 import { captionAt, drawCaption, drawWords } from './words.ts';
 
 /** The carried-over effects count in these, 1.5 times the units of `VIEW`. */
 const WIDE = 1920, TALL = 1080, MORE = WIDE / VIEW.width;
-/** Frames a cut takes to push away the one before it. */
 /** Pictures kept open at once. */
 const OPEN = 60;
 
@@ -19,9 +19,15 @@ const OPEN = 60;
 export class Theatre {
   readonly #files: Files;
   readonly #open = new Map<string, Image>();
+  readonly #blinks: boolean;
+  /** By the picture of a face at rest, and of any face. */
+  readonly #sleep = new Map<string, Promise<Sleep | null>>();
+  readonly #lids = new Map<string, Promise<Lids | null>>();
 
-  constructor(files: Files) {
+  /** `blinks` is for moving pictures: a still might be taken with the eyes shut. */
+  constructor(files: Files, { blinks = false } = {}) {
     this.#files = files;
+    this.#blinks = blinks;
   }
 
   /** `beats` are the words to run along the bottom; none for a picture without captions. */
@@ -140,26 +146,40 @@ export class Theatre {
   }
 
   /** A picture where its asset's canvas is now. */
-  async put(ctx: Context, { picture, box: [x0, y0, x1, y1] }: Cutout): Promise<void> {
-    const image = await this.#picture(picture), { a, b } = ctx.getTransform();
-    // Bicubic skips pixels when a picture is made much smaller; the other way averages them.
-    ctx.imageSmoothingQuality = (Math.hypot(a, b) * (x1 - x0)) / image.width < 0.6 ? 'medium' : 'high';
-    ctx.drawImage(image, x0, y0, x1 - x0, y1 - y0);
+  async put(ctx: Context, { picture, box }: Cutout): Promise<void> {
+    lay(ctx, await this.#picture(picture), box);
+  }
+
+  /** One part of a thing, with its eyes shut as far as they are. */
+  async #part(ctx: Context, part: Cutout, blink: Shown['blink']): Promise<void> {
+    const lids = this.#blinks && blink?.face === part ? await this.#lidsOf(part, blink.set) : null;
+    if (lids) lay(ctx, lids[blink!.lid], lids.box);
+    else await this.put(ctx, part);
+  }
+
+  #lidsOf(face: Cutout, set: Cutout[]): Promise<Lids | null> {
+    const mask = async ({ picture, box }: Cutout): Promise<Mask> => ({ image: await this.#picture(picture), box });
+    const once = <T>(all: Map<string, Promise<T>>, key: string, make: () => Promise<T>) => all.get(key) ?? all.set(key, make()).get(key)!;
+    return once(this.#lids, face.picture, async () => {
+      const { calm, shut } = guides(set);
+      const sleep = calm && (await once(this.#sleep, calm.picture, async () => sleepOf(await mask(calm), await Promise.all(shut.map(mask)))));
+      return sleep ? lidsOf(await mask(face), sleep) : null;
+    });
   }
 
   /** `paint` covers `covered` of the thing with one colour. */
-  async #sprite(ctx: Context, { parts, matrix, opacity }: Shown, paint: string | null, strength: number, covered = 1): Promise<void> {
+  async #sprite(ctx: Context, { parts, blink, matrix, opacity }: Shown, paint: string | null, strength: number, covered = 1): Promise<void> {
     const alpha = opacity * strength;
     if (alpha <= 0.002) return;
     ctx.transform(...matrix);
     if (!paint && alpha > 0.998) {
-      for (const part of parts) await this.put(ctx, part);
+      for (const part of parts) await this.#part(ctx, part, blink);
       return;
     }
     // Drawn aside in one piece, or the body would show through the face.
     const aside = createCanvas(ctx.canvas.width, ctx.canvas.height), on = aside.getContext('2d');
     on.setTransform(ctx.getTransform());
-    for (const part of parts) await this.put(on, part);
+    for (const part of parts) await this.#part(on, part, blink);
     on.setTransform(1, 0, 0, 1, 0, 0);
     if (paint) {
       on.globalCompositeOperation = 'source-atop';
@@ -203,6 +223,13 @@ export class Theatre {
     if (this.#open.size > OPEN) this.#open.delete(this.#open.keys().next().value!);
     return image;
   }
+}
+
+function lay(ctx: Context, image: Image | Canvas, [x0, y0, x1, y1]: Box): void {
+  const { a, b } = ctx.getTransform();
+  // Bicubic skips pixels when a picture is made much smaller; the other way averages them.
+  ctx.imageSmoothingQuality = (Math.hypot(a, b) * (x1 - x0)) / image.width < 0.6 ? 'medium' : 'high';
+  ctx.drawImage(image, x0, y0, x1 - x0, y1 - y0);
 }
 
 /** The words of the beat being read at frame `n`. */

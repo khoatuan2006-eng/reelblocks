@@ -540,7 +540,7 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
 |---|---|
 | `sound.design`: tiếng động, nhạc nền | Nhận `ScenePlan`, trả `ScenePlan` có thêm âm thanh. Bản đầu đạo diễn tự chọn từ danh sách có sẵn |
 | `asset.generate`: vẽ tài nguyên còn thiếu bằng model ảnh | Nhận `AssetNeed` đang thiếu, trả `CastChoice` cho `casting.join` |
-| `lipsync`: khớp miệng, nhờ bộ mặt há/ngậm miệng có sẵn trong kho | Nhận `ScenePlan` và `TimingLock`, trả `ScenePlan` |
+| Khớp miệng: miệng lấy từ các mặt cùng cảm xúc | Trong engine, cạnh chớp mắt (mục 19.12): `TimingLock` đã có giây đọc tới từng từ. Cần từ điển khuôn mặt (mục 7.4), để mặt buồn không nói bằng miệng cười. 35 bộ mặt vẽ sẵn mỗi biểu cảm hai bản, tên có `开口` (há) và `闭口` (ngậm) |
 | `thumbnail.make` | Sau `video.render` |
 | `translate.story` | Trước `story.facts` |
 | `export.studio`: đẩy cảnh sang Studio cũ để chỉnh tay | Sau cổng duyệt cảnh, gọi API HTTP của Studio cũ |
@@ -1171,12 +1171,16 @@ Cách làm việc: mục 9.3.
 ### 19.12 `scene.render` · code · mốc 4 · đã viết
 
 - **Nhận:** `ScenePack` và `ScenePlan`. **Trả:** `SceneVideo`, 1920 × 1080, 30 khung mỗi giây, có tiếng.
-- **Hình:** cùng hàm vẽ với khung hình mà đạo diễn và reviewer đã xem. Các luồng phụ chia nhau vẽ, ffmpeg nén.
+- **Hình:** cùng hàm vẽ với khung hình mà đạo diễn và reviewer đã xem, chỉ thêm chớp mắt. Các luồng phụ chia nhau vẽ, ffmpeg nén.
+- **Chớp mắt** (`packages/engine/lids.ts`): 5 khung một lần, cách nhau 1,2 tới 5 giây, mỗi người một nhịp. Khi đổi mặt, mặt mới hiện ra sau mí mắt khép, đúng khung đạo diễn đã ghi. Thứ có `life: still` thì không tự chớp: đó có thể là người ngất hay bức tượng.
+- **Ảnh tĩnh không bao giờ rơi vào lúc chớp,** nếu không đạo diễn và reviewer sẽ thấy nhân vật nhắm mắt. Vì vậy `frames.draw` không đổi, việc họ đã làm vẫn dùng lại được. Chỉ `film.scene` tăng phiên bản, nên cảnh đã xuất phải xuất và duyệt lại.
+- **Mắt nhắm lấy từ tranh của họa sĩ:** 3.536 trên 3.537 bộ mặt có mặt tên bắt đầu bằng `闭眼` **[đo 2026-12-25]**. Tên chỉ để gợi ý, code xem nét vẽ có đúng là nhắm không. Mặt được tách thành từng nét rời nhau, rồi thay nét mắt.
+- **Không chắc thì đứng yên:** mắt vốn đã nhắm, mắt "> <", đeo kính, có mảng tối phủ qua, hay lông mày dính vào mắt. Trong 974 mặt của mười mẫu phổ biến nhất có khoảng 300 mặt chớp được; trong 135 lần đạo diễn chọn mặt ở cảnh tiệm sách mẫu có 123 lần chớp được **[đo 2026-12-25]**. Mặt vẽ liền vào dáng thì không chớp.
 - **Tiếng:** mọi lời đọc được đưa về cùng độ to, −15 LUFS. Nhạc nền ở −25, lùi về −31 khi có lời và không nhấp nhô ở quãng lấy hơi. Tiếng nền ở −29 và −34, tiếng động ở −17 và −21.
 - **Mỗi cảnh có khóa dùng lại riêng.** Sửa một cảnh thì chỉ xuất lại cảnh đó.
 - **Chặn khi:** kế hoạch là của cảnh khác; hình không dài bằng lời đọc; video ra thiếu khung hoặc không có tiếng.
 - **Máy:** `render`. Cảnh 13,9 giây mất khoảng 35 giây **[đo]**, tức khoảng 2,5 giây máy cho một giây phim. Chỗ chậm là nén video, không phải vẽ.
-- **Đề thi:** 2 câu. Độ to được so với bộ lọc `ebur128` của ffmpeg và khớp. Hình trong video được so với đúng khung đã duyệt (`apps/cli/astray.ts`): khung đúng lệch 2–2,5, chậm một khung ở chỗ chuyển cut lệch 47, ngưỡng là 5 **[đo 2026-12-24]**. Chưa có người nghe thử.
+- **Đề thi:** 2 câu, đạt 2/2 sau khi thêm chớp mắt **[đo 2026-12-25]**. Độ to được so với bộ lọc `ebur128` của ffmpeg và khớp. Hình trong video được so với đúng khung đã duyệt (`apps/cli/astray.ts`): khung đúng lệch 2–2,5, chậm một khung ở chỗ chuyển cut lệch 47, ngưỡng là 5 **[đo 2026-12-24]**. Chưa có người nghe thử.
 
 ### 19.13 `video.render` · code · mốc 4 · đã viết
 
