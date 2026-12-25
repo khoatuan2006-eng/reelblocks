@@ -7,10 +7,11 @@ import { castSheetTool, framesDrawTool, framesSeenTool } from '#engine';
 import type { SoundInfo } from '#assets';
 import direct from '../blocks/scene.direct/block.ts';
 import { framesOf } from '../blocks/scene.direct/bench.ts';
+import { cutNumbered, named } from '../blocks/scene.direct/numbers.ts';
 import { framed, heardIn, notesOn, timed, wrongIn, wrongOverall } from '../blocks/scene.direct/rules.ts';
 import packBlock from '../blocks/scene.pack/block.ts';
 import review from '../blocks/scene.review/block.ts';
-import { colorAt, cut, files, pack, role, room, scene, timing } from './helpers/stage.ts';
+import { colorAt, cut, files, handed, pack, role, room, scene, timing } from './helpers/stage.ts';
 
 const read = (id: string, more: object = {}): CutDraft => CutDraft.parse(cut(id, more));
 const sounds: SoundInfo[] = [{ name: 'giấy', kind: 'hit', seconds: 1 }, { name: 'đêm', kind: 'music', seconds: 90 }];
@@ -37,7 +38,7 @@ test('each cut knows which words are read over it', () => {
 test('objective problems of a cut are named, with what would do instead', () => {
   assert.equal(wrong({}), '');
   assert.match(wrong({ place: 'lan' }), /"lan" không phải nơi chốn.*Có: phong/);
-  assert.match(wrong({ things: [{ ...lan, picture: 'ngồi' }] }), /không có hình "ngồi". Có: đứng, giơ tay/);
+  assert.match(wrong({ things: [{ ...lan, picture: 'ngồi' }] }), /không có hình "ngồi". Chọn lại số trong cast.look/);
   assert.match(wrong({ things: [{ ...lan, steps: [{ at: 0.5, until: 0.5, face: 'khóc' }] }] }), /không có mặt "khóc"/);
   assert.match(wrong({ things: [{ ...lan, what: 'kiem' }] }), /cảnh không có "kiem"/);
   assert.match(wrong({ things: [{ ...lan, on: 'thu' }] }), /không có "thu"/);
@@ -81,7 +82,7 @@ function studio() {
     running.catch(() => {});
     await new Promise(r => setImmediate(r));
     const work = desk.next()!, use = async (tool: string, input: unknown = {}) => {
-      const { parts, failed } = await desk.use(work.id, tool, input);
+      const { parts, failed } = await desk.use(work.id, tool, tool === 'plan.put_cut' ? handed(input as CutDraft) : input);
       return { failed, text: parts.flatMap(p => ('text' in p ? [p.text] : [])).join('\n'), pictures: parts.flatMap(p => ('picture' in p ? [p.picture] : [])) };
     };
     return { work, use, running };
@@ -94,11 +95,10 @@ test('the director writes cut by cut, sees each, and hands in what lies on the b
   const { runner, open } = studio(), { work, use, running } = await open(runner.run(direct, { pack, before: null }));
   assert.match(wordsOf(work.parts), /phải thấy \(vật\): phong thư trong tay Lan \[lan, thu, phong\]/);
   assert.match(wordsOf(work.parts), /Có mặt: LAN\n/);
+  assert.match(wordsOf(work.parts), /Chuyện tới lúc này: Có người lạ tới tìm Lan\.\nKhông khí: căng\nTrong lòng từng người:\n- LAN: Đang giấu phong thư, sợ bị hỏi\./);
   assert.match(wordsOf(work.parts), /b2 · dài 1\.4 giây · LAN nói:\n.*\nMốc đọc, giây tính từ đầu beat: 0\.0 "Ai bảo anh đến đây\?" \| 0\.8 cô hỏi\./);
 
   assert.match((await use('submit')).text, /chưa có cut nào/);
-  const refused = await use('plan.put_cut', cut('b1.1', { things: [{ ...lan, face: 'khóc' }] }));
-  assert.ok(refused.failed && /Chưa ghi b1.1/.test(refused.text));
   const first = await use('plan.put_cut', cut('b1.1', { things: [lan, { name: 'thu', what: 'thu', picture: 'thư', x: 480, y: 420, size: 90, on: 'lan' }], sounds: [{ name: 'giấy' }] }));
   assert.deepEqual([first.failed, first.pictures.length], [false, 1]);
   assert.match(first.text, /b1.1 \(2.0 giây\).*Chưa dựng: b2\.\nb1\.1 nghe đọc: Lan cầm phong thư\./);
@@ -106,7 +106,7 @@ test('the director writes cut by cut, sees each, and hands in what lies on the b
   const cropped = await use('plan.put_cut', cut('b2.1', { words: [{ kind: 'speech', text: 'Ai bảo anh đến đây?', x: 30, y: 100 }] }));
   assert.ok(cropped.failed && /mép khung cắt mất chữ/.test(cropped.text));
   assert.match((await use('plan.put_cut', cut('b2.1'))).text, /"thu" có ở cuối b1.1 nhưng không có ở b2.1/);
-  assert.deepEqual([(await use('plan.overview')).pictures.length, (await use('plan.view', { cut: 'b2.1', moment: 1, ruler: true })).pictures.length, (await use('cast.look', { need: 'lan', show: 'faces' })).text], [1, 1, '1 cười']);
+  assert.deepEqual([(await use('plan.overview')).pictures.length, (await use('plan.view', { cut: 'b2.1', moment: 1, ruler: true })).pictures.length, (await use('cast.look', { need: 'lan', show: 'faces' })).text], [1, 1, '1 mặt, đánh số từ trái sang phải, trên xuống dưới, trên 1 ảnh.']);
   assert.ok((await use('plan.set_music', { music: [{ name: 'gì đó', from: 'b1.1' }] })).failed);
   await use('plan.set_music', { music: [{ name: 'đêm', from: 'b1.1' }] });
   assert.equal((await use('submit')).failed, false);
@@ -115,6 +115,28 @@ test('the director writes cut by cut, sees each, and hands in what lies on the b
   assert.deepEqual([plan.cuts.map(c => [c.id, c.beat, c.frames]), plan.music[0]!.file, plan.cuts[0]!.sounds[0]!.file], [[['b1.1', 'b1', 60], ['b2.1', 'b2', 41]], fileOf('đêm'), fileOf('giấy')]);
   assert.equal(await colorAt(frames.cuts[0]!.shots[1]!.picture, 480, 420), 'thư');
   assert.deepEqual(state.places.map(p => [p.place, p.scene, p.things.map(t => t.name)]), [['phong', 'S01', ['lan']]]);
+});
+
+test('the director chooses by number, and is never told a name that says something else than the picture', async () => {
+  const { runner, open } = studio(), before: SceneState = { places: [{ place: 'phong', scene: 'S00', things: [{ name: 'lan', what: 'lan', picture: 'giơ tay', face: 'cười', x: 1, y: 1, size: 9, mirror: false, tilt: 0, on: null }] }] };
+  const { work, use, running } = await open(runner.run(direct, { pack, before })), told: string[] = [wordsOf(work.parts)];
+  running.catch(() => {});
+  const full = cut('b1.1', { things: [{ ...lan, steps: [{ at: 0.4, until: 0.4, picture: 'giơ tay', face: null }] }] });
+  for (const [tool, input] of [['cast.look', { need: 'lan', show: 'pictures' }], ['cast.look', { need: 'lan', show: 'faces' }], ['plan.put_cut', full], ['plan.view', { cut: 'b1.1', moment: 0 }]] as const) told.push((await use(tool, input)).text);
+  assert.doesNotMatch(told.join('\n'), /đứng|giơ tay|cười/);
+  assert.match(told[0]!, /Dáng: số 1–2\nMặt: chỉ có số 1/);
+  assert.match(told[0]!, /Bố trí cuối ở phong[^]*"picture":2,"face":1/);
+  assert.deepEqual((({ id, placePicture, things: [t] }) => [id, placePicture, t.picture, t.face, t.steps[0].picture, t.steps[0].face])(JSON.parse(told.at(-1)!)), ['b1.1', 1, 1, 1, 2, null]);
+
+  const asked = CutDraft.parse(full), numbers = cutNumbered(asked, pack.cast);
+  assert.deepEqual(named(numbers, pack.cast), { cut: asked, wrong: [] });
+  const [first] = numbers.things;
+  assert.deepEqual(named({ ...numbers, placePicture: 2, things: [{ ...first!, picture: 3, face: 9 }, { ...first!, name: 'thu', what: 'thu', picture: 1, face: 1, steps: [] }] }, pack.cast).wrong, [
+    'placePicture: không có hình số 2. Có từ 1 đến 1, xem bằng cast.look',
+    '"lan": không có hình số 3. Có từ 1 đến 2, xem bằng cast.look',
+    '"lan": không có mặt số 9. Có từ 1 đến 1, xem bằng cast.look',
+    '"thu": không có mặt số 1. Mặt đã vẽ liền vào hình: để face là null',
+  ].sort((a, b) => Number(b.startsWith('"')) - Number(a.startsWith('"'))));
 });
 
 test('what comes and goes between start, middle and end is drawn too, and what never comes into view is said', async () => {
@@ -184,6 +206,7 @@ test('the reviewer sees frames and the story only; code decides whether the scen
   const picture = role.pictures[0]!.picture, brief: SceneBrief = { scene, who: { picture, names: [{ need: 'lan', name: 'Lan', looks: 'cô gái' }] } };
   const frames: FrameSet = { scene: 'S01', cuts: [{ cut: 'b1.1', beat: 'b1', seconds: 2, heard: 'Lan cầm phong thư.', shots: [{ moment: 0, picture }, { moment: 0.5, picture }, { moment: 1, picture: room.pictures[0]!.picture }] }] };
   const shown = review.brief({ brief, frames }).slice(-3);
+  assert.match(wordsOf(review.brief({ brief, frames })), /Bối cảnh, không phải điều phải thấy: Có người lạ tới tìm Lan\. Không khí: căng\.\n- Lan: Đang giấu phong thư/);
   assert.match(wordsOf(shown), /nghe đọc: "Lan cầm phong thư\."\. Các khung ở giây 0\.0 và 1\.0; 2\.0:/);
   assert.equal(shown.filter(p => 'picture' in p).length, 2, 'hai lúc giống hệt nhau chỉ gửi một ảnh');
   const desk = new WorkDesk('thử');

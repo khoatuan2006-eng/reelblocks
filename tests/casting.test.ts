@@ -99,7 +99,7 @@ test('the scout hands on files that exist, the best for everyone first, and may 
     store.finishJob({ key: `ta-${i}`, block: 'asset.describe@1', run: 'thử', inputs: { index: store.putArtifact(index.type, index.data) } }, { cards: { type: AssetCards.type, data: { id: file.id, cards: [{ ...card('1', {}), id: file.id, file: file.id }] } } });
   }
   const needs = [need({ id: 'lan', name: 'Lan', looks: 'Cô bé' }), need({ id: 'den', kind: 'prop', name: 'Đèn', usedBy: 'lan', quotes: ['Lan thắp đèn.'] }), need({ id: 'bep', kind: 'place', name: 'Bếp' })];
-  const story: StoryFacts = { needs, scenes: [{ id: 'S01', title: 'Một', present: ['lan'], beats: [{ id: 'b1', quote: 'a', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'object', what: 'x', uses: ['lan', 'den', 'bep'], level: 'must' }] }] }] };
+  const story: StoryFacts = { needs, scenes: [{ id: 'S01', title: 'Một', context, present: ['lan'], beats: [{ id: 'b1', quote: 'a', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'object', what: 'x', uses: ['lan', 'den', 'bep'], level: 'must' }] }] }] };
   const done = new Runner({ store: new Store(':memory:'), tools: [librarySearchTool(names), libraryFileTool(names)], limits: {}, thinkerFor: () => desk }).run(scout, { story });
   await new Promise(r => setImmediate(r));
   const { id } = desk.status()[0]!, said = (r: { parts: Part[] }) => r.parts.map(p => ('text' in p ? p.text : '')).join('\n');
@@ -116,7 +116,7 @@ test('the scout hands on files that exist, the best for everyone first, and may 
 test('a long story gets files for every need, the last one too', async () => {
   const files = library(...Array.from({ length: 200 }, (_, i) => `f${i}`)), names = new LibraryNames(files, new AssetShelf(new Store(':memory:'), meanings()), meanings()), desk = new WorkDesk('thử');
   const needs = Array.from({ length: 50 }, (_, i) => need({ id: `vat-${i}`, kind: 'prop' })), first = (i: number) => files[4 * i]!.id;
-  const done = new Runner({ store: new Store(':memory:'), tools: [librarySearchTool(names), libraryFileTool(names)], limits: {}, thinkerFor: () => desk }).run(scout, { story: { needs, scenes: [{ id: 'S01', title: 'Một', present: [], beats: [{ id: 'b1', quote: 'a', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'object', what: 'x', uses: ['vat-0'], level: 'must' }] }] }] } });
+  const done = new Runner({ store: new Store(':memory:'), tools: [librarySearchTool(names), libraryFileTool(names)], limits: {}, thinkerFor: () => desk }).run(scout, { story: { needs, scenes: [{ id: 'S01', title: 'Một', context, present: [], beats: [{ id: 'b1', quote: 'a', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'object', what: 'x', uses: ['vat-0'], level: 'must' }] }] }] } });
   await new Promise(r => setImmediate(r));
   assert.equal((await desk.use(desk.status()[0]!.id, 'submit', { finds: needs.map((n, i) => ({ need: n.id, files: files.slice(4 * i, 4 * i + 4).map(f => f.id) })) })).failed, false);
   const got = (await done).outputs.files.map(f => f.id);
@@ -124,6 +124,7 @@ test('a long story gets files for every need, the last one too', async () => {
   assert.deepEqual(needs.map((_, i) => got.includes(first(i))), needs.map(() => true));
 });
 
+const context = { story: 'Chuyện mới bắt đầu.', mood: 'yên', people: [] };
 const need = (more: Partial<AssetNeed> = {}): AssetNeed => ({ id: 'ngo-khong', kind: 'role', name: 'Tôn Ngộ Không', looks: 'Khỉ mặc giáp', usedBy: null, neededFor: [], quotes: ['Ngộ Không vung gậy.'], ...more });
 const taken = (c: AssetCard): Taken => ({ card: c, canvas: [10, 10], pictures: [{ name: 'đứng', picture: picture('a'), box: [0, 0, 5, 5] }], faces: [], worn: [] });
 
@@ -240,8 +241,8 @@ test('casting.join lists each must-see that lost its asset, and leaves taste to 
   const story: StoryFacts = {
     needs: [need(), need({ id: 'bat-gioi', name: 'Bát Giới' }), need({ id: 'gay', kind: 'prop', name: 'Gậy' }), need({ id: 'quat', kind: 'prop', name: 'Quạt' })],
     scenes: [
-      { id: 'S01', title: 'Một', present: ['ngo-khong'], beats: [{ id: 'b1', quote: 'a', speaker: null, mustSee: [see('b1.m1', ['ngo-khong', 'gay']), see('b1.m2', ['quat'], 'nice')] }] },
-      { id: 'S02', title: 'Hai', present: ['bat-gioi'], beats: [{ id: 'b2', quote: 'b', speaker: null, mustSee: [see('b2.m1', ['gay'])] }] },
+      { id: 'S01', title: 'Một', context, present: ['ngo-khong'], beats: [{ id: 'b1', quote: 'a', speaker: null, mustSee: [see('b1.m1', ['ngo-khong', 'gay']), see('b1.m2', ['quat'], 'nice')] }] },
+      { id: 'S02', title: 'Hai', context, present: ['bat-gioi'], beats: [{ id: 'b2', quote: 'b', speaker: null, mustSee: [see('b2.m1', ['gay'])] }] },
     ],
   };
   const choice = (n: AssetNeed, asset: AssetCard | null): CastChoice => ({ need: n, asset: asset && taken(asset), why: 'x', passed: [] });

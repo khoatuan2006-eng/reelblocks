@@ -9,7 +9,7 @@ import type { SceneVideo, TimingLock } from '#contracts';
 import { castSheetTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
 import { hum } from '../apps/cli/example.ts';
 import { shelf } from '../apps/cli/shelf.ts';
-import { colorAt, cut, files, pack, room, scene, timing } from './helpers/stage.ts';
+import { colorAt, cut, files, handed, pack, room, scene, timing } from './helpers/stage.ts';
 
 const lan = cut('b1.1').things[0]!, letter = { name: 'thu', what: 'thu', picture: 'thư', x: 480, y: 420, size: 90, on: 'lan' };
 const tools: Tool[] = [
@@ -45,9 +45,9 @@ function crew(spoilt?: string) {
       }
       const said = text(job.opening);
       told.push(said);
-      if (!/nằm sẵn trên bàn/.test(said)) for (const id of ['b1.1', 'b2.1']) await use('plan.put_cut', cut(id, { caption: false }));
-      if (/không thấy/.test(said)) await use('plan.put_cut', cut('b1.1', { caption: false, things: [lan, letter] }));
-      if (/sang phải/.test(said)) await use('plan.put_cut', cut('b2.1', { caption: false, things: [{ ...lan, x: 900 }] }));
+      if (!/nằm sẵn trên bàn/.test(said)) for (const id of ['b1.1', 'b2.1']) await use('plan.put_cut', handed(cut(id, { caption: false })));
+      if (/không thấy/.test(said)) await use('plan.put_cut', handed(cut('b1.1', { caption: false, things: [lan, letter] })));
+      if (/sang phải/.test(said)) await use('plan.put_cut', handed(cut('b2.1', { caption: false, things: [{ ...lan, x: 900 }] })));
       await use('submit');
     },
   };

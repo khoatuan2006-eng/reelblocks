@@ -21,22 +21,22 @@ const ThingName = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'tên chỉ gồm
 
 const Look = z.object({ x: Spot, y: Spot, zoom: z.number().min(1).max(6) });
 
-const Step = z
-  .object({
-    at: Moment,
-    /** Equal to `at`: at once. */
-    until: Moment,
-    how: z.enum(['steady', 'ease', 'rush', 'walk', 'run', 'hop', 'fall', 'pop']).default('ease'),
-    picture: Text.optional(),
-    face: Text.nullable().optional(),
-    mirror: z.boolean().optional(),
-    x: Spot.optional(),
-    y: Spot.optional(),
-    size: Size.optional(),
-    tilt: Tilt.optional(),
-    opacity: Moment.optional(),
-  })
-  .refine(s => s.until >= s.at, 'until phải từ at trở đi');
+const stepShape = z.object({
+  at: Moment,
+  /** Equal to `at`: at once. */
+  until: Moment,
+  how: z.enum(['steady', 'ease', 'rush', 'walk', 'run', 'hop', 'fall', 'pop']).default('ease'),
+  picture: Text.optional(),
+  face: Text.nullable().optional(),
+  mirror: z.boolean().optional(),
+  x: Spot.optional(),
+  y: Spot.optional(),
+  size: Size.optional(),
+  tilt: Tilt.optional(),
+  opacity: Moment.optional(),
+});
+const forward = [(s: { at: number; until: number }) => s.until >= s.at, 'until phải từ at trở đi'] as const;
+const Step = stepShape.refine(...forward);
 export type Step = z.infer<typeof Step>;
 
 const Thing = z.object({
@@ -135,6 +135,19 @@ export const CutDraft = z.object({
   sounds: z.array(Sound).max(8).default([]),
 });
 export type CutDraft = z.infer<typeof CutDraft>;
+
+/** Counted from 1, as on the sheets of an asset. */
+const Numbered = z.number().int().min(1);
+/** The same cut with numbers for names, for whoever has to choose by looking. */
+export const CutByNumber = CutDraft.extend({
+  placePicture: Numbered,
+  things: z.array(Thing.extend({
+    picture: Numbered,
+    face: Numbered.nullable().default(null),
+    steps: z.array(stepShape.extend({ picture: Numbered.optional(), face: Numbered.nullable().optional() }).refine(...forward)).max(8).default([]),
+  })).max(24),
+});
+export type CutByNumber = z.infer<typeof CutByNumber>;
 
 const ENTERING: Record<CutDraft['enter'], number> = { cut: 0, dissolve: 14, black: 20, white: 16, 'wipe-left': 12, 'wipe-right': 12 };
 /** Frames before nothing is left of the cut before it. */

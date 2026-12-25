@@ -29,6 +29,16 @@ const shows = (words: string, ...names: RegExp[]): Say => story => {
 const there = (words: string, who: RegExp): Say => story => (presentAt(story, words).some(n => who.test(n)) ? [] : [`ở cảnh có "${words}" phải có mặt ${who}, nhận ${presentAt(story, words).join(', ') || 'không ai'}`]);
 const away = (words: string, who: RegExp, why: string): Say => story => presentAt(story, words).filter(n => who.test(n)).map(n => `${n} không có mặt ở cảnh có "${words}": ${why}`);
 const presentAt = (story: StoryFacts, words: string): string[] => (sceneWith(story, words)?.present ?? []).map(id => nameOf(story, id));
+/** The director of the scene of these words is told this, though the lines of the scene do not say it. */
+const tells = (words: string, what: string, ...about: RegExp[]): Say => story => {
+  const { story: past = '', people = [] } = sceneWith(story, words)?.context ?? {}, told = [past, ...people.map(p => p.inside)].join(' ');
+  return about.filter(a => !a.test(told)).map(a => `bối cảnh của cảnh có "${words}" phải cho biết ${what} (${a}), nhận: ${told}`);
+};
+/** What somebody there feels, by its right name. */
+const feels = (words: string, who: RegExp, ...feelings: RegExp[]): Say => story => {
+  const inside = (sceneWith(story, words)?.context.people ?? []).filter(p => who.test(nameOf(story, p.who))).map(p => p.inside).join(' ');
+  return feelings.filter(f => !f.test(inside)).map(f => `ở cảnh có "${words}" phải nói ${who} cảm thấy ${f}, nhận: ${inside || 'không gì cả'}`);
+};
 /** One thing that looks different later on needs a picture for each. */
 const states = (name: RegExp, count: number, why: string): Say => story => {
   const found = named(story, 'prop', name).map(n => n.name);
@@ -127,6 +137,7 @@ const cases: [StorySource, Say[]][] = [
       says('Ai bảo anh đến đây', /lan/i),
       shows('đẩy cửa bước vào', /minh/i, /tiệm|sách/i),
       shows('đánh rơi chiếc bút', /lan/i, /bút/i, /thư/i),
+      feels('đánh rơi chiếc bút', /lan/i, /giật mình|hoảng|sợ|bất ngờ|lo/i, /cảnh giác|dè chừng|đề phòng|nghi/i, /mong|chờ|hy vọng|hi vọng/i),
     ],
   ],
   [
@@ -153,6 +164,8 @@ const cases: [StorySource, Say[]][] = [
       says('Nó gửi về đấy', /mẹ/i),
       apart('Xe lăn bánh', 'Mười năm sau'),
       shows('Mười năm sau', /mẹ/i, /ba lô/i),
+      tells('Mười năm sau', 'Hà đã bỏ đi vì mẹ giận', /hà|con gái/i, /giận/i),
+      feels('Mười năm sau', /mẹ/i, /nhớ|mong|chờ|buồn|hối|day dứt|thương/i),
     ],
   ],
   [

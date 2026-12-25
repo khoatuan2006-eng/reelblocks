@@ -13,7 +13,7 @@ const beat = {
   mustSee: [{ id: 'b11.m1', kind: 'object', what: 'Samehada trong tay Kisame', uses: ['samehada', 'kisame'], level: 'must' }],
 };
 const need = { id: 'samehada', kind: 'prop', name: 'Samehada', looks: 'Đại đao bản lớn', usedBy: 'kisame', neededFor: ['b11.m1'], quotes: ['thanh đại đao'] };
-const facts = (change: object = {}) => ({ needs: [need], scenes: [{ id: 'S03', title: 'Trong quán', present: ['kisame'], beats: [{ ...beat, ...change }] }] });
+const facts = (change: object = {}) => ({ needs: [need], scenes: [{ id: 'S03', title: 'Trong quán', context: { story: 'Kisame vừa vào quán.', mood: 'căng', people: [{ who: 'kisame', inside: 'Khinh người.' }] }, present: ['kisame'], beats: [{ ...beat, ...change }] }] });
 const accepts = (value: unknown) => StoryFacts.schema.safeParse(value).success;
 
 test('story facts follow the blueprint sample', () => {

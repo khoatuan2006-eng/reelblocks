@@ -49,16 +49,26 @@ const Beat = z.object({
 });
 export type Beat = z.infer<typeof Beat>;
 
+/** What the lines and the list of sights do not tell, and nobody can act without. */
+const Context = z.object({
+  /** What has happened up to here, and what this scene is about. */
+  story: Text,
+  mood: Text,
+  /** Of everyone who is there: who they are to the others, what they want, what they feel and where that turns. */
+  people: z.array(z.object({ who: NeedId, inside: Text })),
+});
+
 const sceneShape = z.object({
   id: SceneId,
   title: Text,
+  context: Context,
   /** Every role that is there, also one that only stands by or is called to. Their pictures go to the director. */
   present: z.array(NeedId),
   beats: z.array(Beat).min(1),
 });
-export const Scene = contract('Scene', 2, sceneShape);
+export const Scene = contract('Scene', 3, sceneShape);
 export type Scene = Of<typeof Scene>;
 
 /** Everything the film must show, scene by scene. References between its parts are checked by story.facts. */
-export const StoryFacts = contract('StoryFacts', 2, z.object({ needs: z.array(needShape), scenes: z.array(sceneShape).min(1) }));
+export const StoryFacts = contract('StoryFacts', 3, z.object({ needs: z.array(needShape), scenes: z.array(sceneShape).min(1) }));
 export type StoryFacts = Of<typeof StoryFacts>;

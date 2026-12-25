@@ -5,7 +5,7 @@ export { AssetCards, AssetCard, CardId, type CardKind } from './asset-cards.ts';
 export { CastChoice, CastingLock, Taken, type Cutout, type GapAnswer } from './casting.ts';
 export { StorySource, StoryFacts, Scene, AssetNeed, NeedId, MustSeeId, SceneId, BeatId, type Beat, type MustSee } from './story-facts.ts';
 export { TimingLock, Voice, FPS, spoken, phrasesOf, lettersBy, secondOf } from './timing-lock.ts';
-export { ScenePlan, FrameSet, SceneState, Cut, CutDraft, entryOf, CutId, MusicDraft, VIEW, EFFECTS, COLORS, type Color, type Effect, type Step, type Thing, type Words } from './scene-plan.ts';
+export { ScenePlan, FrameSet, SceneState, Cut, CutDraft, CutByNumber, entryOf, CutId, MusicDraft, VIEW, EFFECTS, COLORS, type Color, type Effect, type Step, type Thing, type Words } from './scene-plan.ts';
 export { ScenePack, SceneBrief, ReviewReport, ReviewDraft } from './scene-pack.ts';
 export { SceneVideo, Video } from './video.ts';
 export type { Approved, ExamGiven, ExampleName, ExampleScene } from './exam.ts';

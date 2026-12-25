@@ -1,10 +1,11 @@
 // A tiny made-up cast on plain-coloured pictures, so that a test can tell from one pixel what was drawn there.
+import { cutNumbered } from '../../blocks/scene.direct/numbers.ts';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { Files } from '#core';
-import type { AssetCard, Box, Cutout, CutDraft, Scene, ScenePack, Taken, TimingLock } from '#contracts';
+import { CutDraft, type AssetCard, type Box, type Cutout, type Scene, type ScenePack, type Taken, type TimingLock } from '#contracts';
 
 export const files = new Files(mkdtempSync(join(tmpdir(), 'reelblocks-test-')));
 
@@ -32,7 +33,7 @@ const letter = plain('thư', '#ffff00', [500, 500, 600, 550]);
 export const prop: Taken = { card: card('c', 'prop', letter.picture), canvas: [1920, 1080], pictures: [letter], faces: [], worn: [] };
 
 export const scene: Scene = {
-  id: 'S01', title: 'Bức thư', present: ['lan'],
+  id: 'S01', title: 'Bức thư', context: { story: 'Có người lạ tới tìm Lan.', mood: 'căng', people: [{ who: 'lan', inside: 'Đang giấu phong thư, sợ bị hỏi.' }] }, present: ['lan'],
   beats: [
     { id: 'b1', quote: 'Lan cầm phong thư.', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'object', what: 'phong thư trong tay Lan', uses: ['lan', 'thu', 'phong'], level: 'must' }] },
     { id: 'b2', quote: '"Ai bảo anh đến đây?" cô hỏi.', speaker: 'lan', mustSee: [{ id: 'b2.m1', kind: 'expression', what: 'Lan cảnh giác', uses: ['lan'], level: 'nice' }] },
@@ -48,6 +49,9 @@ export const cut = (id: string, more: object = {}) => ({
   id, share: 1, place: 'phong', placePicture: 'phòng', camera: { from: { x: 640, y: 360, zoom: 1 } },
   things: [{ name: 'lan', what: 'lan', picture: 'đứng', face: 'cười', x: 400, y: 600, size: 400 }], ...more,
 }) as unknown as CutDraft;
+
+/** The same cut the way the director hands it in: pictures and faces by their numbers on the sheets. */
+export const handed = (asked: CutDraft) => cutNumbered(CutDraft.parse(asked), pack.cast);
 
 /** Red, green and blue of one pixel of a stored picture. */
 export async function pixelAt(picture: string, x: number, y: number): Promise<number[]> {

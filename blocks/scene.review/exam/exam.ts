@@ -39,6 +39,8 @@ function inShop(cuts: CutDraft[]): Case[] {
     ['tay Lan trống, phụ đề vẫn nói tới phong thư', without('phong-thu'), unseen('b3.m3')],
     ['không có bút', without('but'), unseen('b3.m2')],
     ['Minh mất mặt', things(t => [t.what === 'minh' ? { ...t, face: null, steps: t.steps.map(({ face: _, ...s }) => s) } : t]), r => [...failed(r), ...fault(/mặt/i)(r)]],
+    // Called "surprised" in the library and drawn with angry brows. On 2026-12-25 it was let through: "eyes wide, mouth open".
+    ['Lan giật mình bằng một khuôn mặt giận', things((t, c) => [c.id.startsWith('b3.') && t.what === 'lan' ? { ...t, face: '惊讶', steps: t.steps.map(({ face: _, ...s }) => s) } : t]), unseen('b3.m1')],
     ['Lan bị thay bằng Minh', things(t => [t.what === 'lan' ? { ...t, what: 'minh', picture: '站立', face: '惊讶', steps: [] } : t]), failed],
     ['bong bóng che mặt Lan', cuts.map(c => ({ ...c, words: c.words.map(w => ({ ...w, x: 880, y: 190 })) })), fault(/che|đè|chắn/i, 'b4.1')],
     // The good staging itself had this one until its first real review: the door he stood at was in view, and he was not.

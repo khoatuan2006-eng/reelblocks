@@ -10,7 +10,7 @@ import type { LibraryFile, StorySource, Taken, TimingLock, Video, Voice } from '
 import { castSheetTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
 import { hum } from '../apps/cli/example.ts';
 import { shelf } from '../apps/cli/shelf.ts';
-import { cut, files, prop, role, room } from './helpers/stage.ts';
+import { cut, files, handed, prop, role, room } from './helpers/stage.ts';
 
 const source: StorySource = { title: 'Bức thư', text: 'Lan cầm phong thư.\n\n"Ai bảo anh đến đây?" cô hỏi.\n\nTối hôm ấy, Lan vẫn ngồi đó...' };
 const voice: Voice = { id: 'thu.Lan', speed: 1, pad: 10 };
@@ -22,8 +22,8 @@ const draft = {
     { id: 'thu', kind: 'prop', name: 'Phong thư', looks: 'Thư dán sáp', usedBy: 'lan' },
   ],
   scenes: [
-    { title: 'Lá thư', present: ['lan'], beats: [{ from: 1, to: 1, speaker: null, mustSee: [see('object', 'phong thư trong tay Lan', 'lan', 'thu', 'phong')] }, { from: 2, to: 3, speaker: 'lan', mustSee: [see('expression', 'Lan cảnh giác', 'lan')] }] },
-    { title: 'Tối hôm ấy', present: [], beats: [{ from: 4, to: 4, speaker: null, mustSee: [see('action', 'Lan ngồi trong phòng', 'lan', 'phong')] }] },
+    { title: 'Lá thư', context: { story: 'Lan nhận được thư.', mood: 'hồi hộp', people: [{ who: 'lan', inside: 'Dè chừng.' }] }, present: ['lan'], beats: [{ from: 1, to: 1, speaker: null, mustSee: [see('object', 'phong thư trong tay Lan', 'lan', 'thu', 'phong')] }, { from: 2, to: 3, speaker: 'lan', mustSee: [see('expression', 'Lan cảnh giác', 'lan')] }] },
+    { title: 'Tối hôm ấy', context: { story: 'Lan đã đọc thư.', mood: 'lặng', people: [{ who: 'lan', inside: 'Buồn.' }] }, present: [], beats: [{ from: 4, to: 4, speaker: null, mustSee: [see('action', 'Lan ngồi trong phòng', 'lan', 'phong')] }] },
   ],
 };
 const good: LibraryFile = { id: `psd_${'d'.repeat(20)}`, name: '信封', bytes: 1, modified: 1 }, broken: LibraryFile = { ...good, id: `psd_${'e'.repeat(20)}`, name: '信' };
@@ -74,7 +74,7 @@ function studio() {
       }
       if (job.block.id === 'scene.direct') {
         const cuts = /\bb3\b/.test(said) ? [cut('b3.1', { caption: false })] : [cut('b1.1', { caption: false, things: [lan, letter] }), cut('b2.1', { caption: false })];
-        for (const c of cuts) await use('plan.put_cut', c);
+        for (const c of cuts) await use('plan.put_cut', handed(c));
         return use('submit');
       }
       const asked = [...said.matchAll(/^- ((b\d+)\.m\d+)/gm)];

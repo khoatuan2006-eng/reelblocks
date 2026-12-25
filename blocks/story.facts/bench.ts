@@ -66,6 +66,7 @@ export function openBench(sentences: string[], earlier: StoryDraft | undefined):
       const things = needs.map(n => `- ${n.id} [${n.kind}] ${n.name}${n.usedBy ? `, của ${n.usedBy}` : ''}: ${n.looks}`);
       const told = scenes.flatMap((s, i) => [
         `\n${sceneId(i)}. ${s.title}. Có mặt: ${s.present.join(', ') || 'không ghi ai'}`,
+        `Tới lúc này: ${s.context.story} Không khí: ${s.context.mood}. ${s.context.people.map(p => `${p.who}: ${p.inside}`).join(' ')}`,
         ...s.beats.map((b, k) => `b${beatsBefore(s) + k + 1} (${span(b.from, b.to)})${b.speaker ? `, ${b.speaker} nói` : ''}: ${b.mustSee.map(m => `${m.what} [${m.kind}, ${m.level}: ${m.uses.join(', ')}]`).join('; ')}`),
       ]);
       return [{ text: [table(), ...things, ...told].join('\n') }];

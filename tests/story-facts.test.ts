@@ -15,12 +15,20 @@ import { numbered, sentencesOf } from '../blocks/story.facts/source.ts';
 type Needs = Record<string, [kind: 'role' | 'place' | 'prop', name: string, usedBy?: string]>;
 /** First sentence, last sentence, speaker, and what is used by what must be seen. */
 type Told = [from: number, to: number, speaker: string | null, uses: string[]];
-type Acted = Told[] & { present?: string[] };
+type Acted = Told[] & { present?: string[]; story?: string; inside?: Record<string, string> };
 /** A scene with someone in it who neither speaks nor does anything that must be seen. */
 const beside = (present: string[], ...beats: Told[]): Acted => Object.assign(beats, { present });
+/** What a scene is about, and what is in someone's heart. */
+const about = (story: string, inside: Record<string, string>, beats: Acted): Acted => Object.assign(beats, { story, inside });
 const drafted = (needs: Needs, ...scenes: Acted[]): StoryDraft => ({
   needs: Object.entries(needs).map(([id, [kind, name, usedBy = null]]) => ({ id, kind, name, looks: name, usedBy })),
-  scenes: scenes.map(beats => ({ title: 'Cảnh', present: beats.present ?? [], beats: [...beats].map(([from, to, speaker, uses]) => ({ from, to, speaker, mustSee: [{ kind: 'action', what: 'Việc trong truyện', uses, level: 'must' }] })) })),
+  scenes: scenes.map(beats => {
+    const there = new Set([...(beats.present ?? []), ...beats.flatMap(([, , speaker, uses]) => [speaker ?? [], uses].flat())].filter(id => needs[id]?.[0] === 'role'));
+    return {
+      title: 'Cảnh', present: beats.present ?? [], context: { story: beats.story ?? 'Chuyện tới đây.', mood: 'yên', people: [...there].map(who => ({ who, inside: beats.inside?.[who] ?? 'Bình thản.' })) },
+      beats: [...beats].map(([from, to, speaker, uses]) => ({ from, to, speaker, mustSee: [{ kind: 'action', what: 'Việc trong truyện', uses, level: 'must' }] })),
+    };
+  }),
 });
 
 test('put together again the sentences are the story, whatever it is written like', () => {
@@ -70,7 +78,10 @@ test('all mistakes come back at once, each with its place', () => {
     'không cảnh nào dùng tới: den. Thêm vào đúng chỗ, hoặc bỏ khỏi "needs"',
   ]);
   assert.deepEqual(wrong(needs, [[1, 3, null, ['bep']]], beside(['bep', 'lan'], [5, 6, null, ['bep']])), ['S02: bỏ sót câu 4 ở ngay trước', 'S02 "present" có "bep", không phải một role trong "needs"']);
-  const twice = drafted(needs, [[1, 6, 'lan', ['bep']]]);
+  const one = drafted(needs, [[1, 6, 'lan', ['bep']]]), withPeople = (...who: string[]) => problemsIn(sentences, { ...one, scenes: [{ ...one.scenes[0]!, context: { ...one.scenes[0]!.context, people: who.map(w => ({ who: w, inside: 'Vui.' })) } }] });
+  assert.deepEqual([withPeople('lan'), withPeople()], [[], ['S01 "context.people" chưa nói gì về: lan']]);
+  assert.deepEqual(withPeople('lan', 'lan', 'bep'), ['S01 "context.people" nói hai lần về: lan', 'S01 "context.people" có "bep", không phải một vai có mặt trong cảnh']);
+  const twice = one;
   assert.deepEqual(problemsIn(sentences, { ...twice, needs: [...twice.needs, twice.needs[0]!] }), ['"needs" trùng mã: lan']);
 });
 
@@ -87,12 +98,14 @@ test('a story is laid out scene by scene, and one of them is done over without t
   assert.match(first, /Bà Tư bán trà được nhắc ở câu 2 mà không có mặt ở S01/);
   assert.match(await use('story.put_scene', morning), /Mọi câu đều đã có chỗ.*\n.*\n- Lan được nhắc ở câu 10 mà không có mặt ở S02.*thêm "lan" vào "present"/);
   // Once the notes were read: the old woman is there, and so is Lan, who was called.
-  assert.doesNotMatch(await use('story.put_scene', { ...night!, present: ['tu'] }), /được nhắc/);
-  assert.doesNotMatch(await use('story.put_scene', { ...morning!, present: ['lan'] }), /Số đo/);
+  const joined = (scene: StoryDraft['scenes'][number], who: string) => ({ ...scene, present: [who], context: { ...scene.context, people: [...scene.context.people, { who, inside: 'Lặng nghe.' }] } });
+  assert.doesNotMatch(await use('story.put_scene', joined(night!, 'tu')), /được nhắc/);
+  assert.doesNotMatch(await use('story.put_scene', joined(morning!, 'lan')), /Số đo/);
   assert.deepEqual([draft().scenes.length, problemsIn(sentences, draft())], [2, []]);
   // A scene that reaches into the next one takes its place, and what it held is open again.
   assert.match(await use('story.put_scene', { ...night!, beats: [...night!.beats, { ...morning!.beats[0]!, mustSee: night!.beats[0]!.mustSee }] }), /S01 "Cảnh" \(câu 1–9, 3 beat\)\. Chưa có: câu 10–11\./);
-  assert.match(await use('story.show'), /- tu \[role\] Bà Tư bán trà: .*\n[^]*S01\. Cảnh\. Có mặt: không ghi ai\nb1 \(câu 1–2\): Việc trong truyện \[action, must: lan, bep\]/);
+  assert.match(await use('story.show'), /Tới lúc này: Chuyện tới đây\. Không khí: yên\. lan: Bình thản\./);
+  assert.match(await use('story.show'), /- tu \[role\] Bà Tư bán trà: .*\n[^]*S01\. Cảnh\. Có mặt: không ghi ai\n.*\nb1 \(câu 1–2\): Việc trong truyện \[action, must: lan, bep\]/);
   const again = openBench(sentences, draft());
   assert.deepEqual(again.draft(), draft(), 'bài bị trả lại nằm sẵn trên bàn');
 });
@@ -125,12 +138,12 @@ const good: Record<string, StoryDraft> = {
   'Chén trà ở cổng trấn': drafted({ bach: ['role', 'Bạch Dạ'], tu: ['role', 'Bà Tư bán trà'], ngua: ['role', 'Con ngựa ô'], tra: ['prop', 'Chén trà'], cong: ['place', 'Cổng trấn'], quan: ['place', 'Quán trà'] }, [
     [1, 3, null, ['bach', 'ngua', 'cong']], [4, 4, 'tu', ['tu', 'quan']], [5, 7, null, ['bach', 'tra']],
   ]),
-  'Người khách trong mưa': drafted({ minh: ['role', 'Minh'], lan: ['role', 'Lan'], but: ['prop', 'Bút'], thu: ['prop', 'Phong thư dán sáp đỏ'], tiem: ['place', 'Tiệm sách cũ'], pho: ['place', 'Con phố nhỏ'] }, [
+  'Người khách trong mưa': drafted({ minh: ['role', 'Minh'], lan: ['role', 'Lan'], but: ['prop', 'Bút'], thu: ['prop', 'Phong thư dán sáp đỏ'], tiem: ['place', 'Tiệm sách cũ'], pho: ['place', 'Con phố nhỏ'] }, about('Minh tạt vào tránh mưa.', { lan: 'Hoảng hốt vì có người vào, rồi vừa dè chừng vừa mong chờ.' }, [
     [1, 1, null, ['pho']], [2, 2, null, ['minh', 'tiem']], [3, 3, null, ['lan', 'but', 'thu']], [4, 5, 'lan', ['lan']],
-  ]),
+  ])),
   'Chiếc ba lô đỏ': drafted({ ha: ['role', 'Hà'], nam: ['role', 'Nam'], me: ['role', 'Mẹ'], 'ba-lo': ['prop', 'Ba lô đỏ', 'ha'], ben: ['place', 'Bến xe'], bep: ['place', 'Căn bếp cũ'] },
     [[1, 2, null, ['ha', 'ba-lo', 'ben']], [3, 4, 'nam', ['nam']], [5, 5, 'ha', ['ha']], [6, 6, 'nam', ['nam']], [7, 7, 'ha', ['ha']], [8, 9, null, ['nam']]],
-    [[10, 10, null, ['me', 'ba-lo', 'bep']], [11, 12, 'me', ['me']]],
+    about('Mười năm trước Hà bỏ đi vì mẹ giận, từ đó chưa về.', { me: 'Nhớ con mà không nói ra.' }, [[10, 10, null, ['me', 'ba-lo', 'bep']], [11, 12, 'me', ['me']]]),
   ),
   'Phiên chợ cuối năm': drafted({ sau: ['role', 'Ông Sáu'], ti: ['role', 'Thằng Tí'], rong: ['prop', 'Con rồng tò he'], cho: ['place', 'Phiên chợ dưới gốc đa'] }, [
     [1, 2, null, ['sau', 'cho']], [3, 4, null, ['ti', 'rong']], [5, 5, null, ['sau', 'ti', 'rong']], [6, 6, 'sau', ['sau']], [7, 8, null, ['ti', 'sau']],
@@ -181,7 +194,9 @@ test('every trap of the exam is caught, and named', async () => {
   await caught('Người khách trong mưa', s => (beats(s)[3]!.quote = beats(s)[3]!.quote.replace('cô hỏi nhỏ', 'cô khẽ hỏi')), /lời truyện bị đổi/);
   await caught('Người khách trong mưa', s => (beats(s)[2]!.mustSee[0]!.uses = ['lan', 'thu']), /bút/);
   await caught('Chiếc ba lô đỏ', s => (beats(s)[4]!.speaker = 'nam'), /Khi nào mẹ hết giận/);
-  await caught('Chiếc ba lô đỏ', s => (s.scenes = [{ ...s.scenes[0]!, beats: beats(s) }]), /hai cảnh khác nhau/);
+  await caught('Chiếc ba lô đỏ', s => (s.scenes = [{ ...s.scenes[1]!, beats: beats(s) }]), /hai cảnh khác nhau/);
+  await caught('Người khách trong mưa', s => (s.scenes[0]!.context.people.find(p => p.who === 'lan')!.inside = 'Tức giận vì bị làm phiền.'), /phải nói \/lan\/i cảm thấy/);
+  await caught('Chiếc ba lô đỏ', s => (s.scenes[1]!.context.story = 'Mẹ ở trong bếp.'), /Hà đã bỏ đi vì mẹ giận/);
   await caught('Phiên chợ cuối năm', s => {
     const [a, b, c, ...rest] = beats(s);
     s.scenes[0]!.beats = [{ ...a!, quote: a!.quote + b!.quote + c!.quote, mustSee: [...a!.mustSee, ...b!.mustSee, ...c!.mustSee] }, ...rest];

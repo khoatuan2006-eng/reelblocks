@@ -99,11 +99,11 @@ export const castSheetTool = (files: Files): Tool => {
   const stage = new Theatre(files);
   return {
     name: 'cast.sheet',
-    version: 2,
+    version: 3,
     needs: 'render',
     async call({ asset, show }: { asset: Taken; show: 'pictures' | 'faces' }): Promise<string[]> {
-      const cells = asset[show], faces = show === 'faces', columns = faces ? 10 : cells.length <= 4 ? cells.length : cells.length <= 10 ? 5 : 7, rows = faces ? 6 : 4;
-      const w = VIEW.width / columns, h = cells.length <= 4 ? 560 : faces ? 124 : 262, sheets: string[] = [];
+      const cells = asset[show], faces = show === 'faces', columns = faces ? 8 : cells.length <= 4 ? cells.length : cells.length <= 10 ? 5 : 7, rows = faces ? 5 : 4;
+      const w = VIEW.width / columns, h = cells.length <= 4 ? 560 : faces ? 155 : 262, sheets: string[] = [];
       const usual = [...asset.faces].map(f => f.box[2] - f.box[0]).sort((a, b) => a - b)[Math.floor(asset.faces.length / 2)] ?? 0;
       const [face] = asset.faces, body = asset.pictures[0]!;
       for (let from = 0; from < cells.length; from += columns * rows) {

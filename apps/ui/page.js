@@ -144,12 +144,14 @@ const VIEWS = {
     };
     const here = scene => h('div', { class: 'card' }, h('span', {}, 'Ai có mặt trong cảnh: '), roles.map(r => h('label', { class: 'pick' },
       h('input', { type: 'checkbox', checked: scene.present.includes(r.id), onchange: e => (scene.present = roles.filter(o => (o === r ? e.target.checked : scene.present.includes(o.id))).map(o => o.id)) }), r.name)));
+    const around = ({ context }) => h('div', { class: 'card' }, field('Chuyện tới lúc này', context.story, v => (context.story = v), true), field('Không khí', context.mood, v => (context.mood = v)),
+      context.people.map(p => field(`${roles.find(r => r.id === p.who)?.name ?? p.who}: là ai với người kia, muốn gì, cảm thấy gì`, p.inside, v => (p.inside = v), true)));
     return {
-      about: 'Sửa được mọi thứ, trừ lời truyện.',
+      about: 'Sửa được mọi thứ, trừ lời truyện. Đạo diễn chỉ biết về truyện qua phần bối cảnh của từng cảnh.',
       show: [
         h('h3', {}, 'Cần có hình của'),
         h('div', { class: 'grid' }, story.needs.map(n => h('div', { class: 'card' }, h('span', { class: 'tag' }, KINDS[n.kind]), field('Tên', n.name, v => (n.name = v)), field('Trông thế nào', n.looks, v => (n.looks = v), true)))),
-        story.scenes.map(s => [h('h2', { style: { marginTop: '28px' } }, `${s.id}. ${s.title}`), here(s), s.beats.map(b => h('div', { class: 'card' }, h('p', { class: 'quote' }, b.quote.trim()),
+        story.scenes.map(s => [h('h2', { style: { marginTop: '28px' } }, `${s.id}. ${s.title}`), around(s), here(s), s.beats.map(b => h('div', { class: 'card' }, h('p', { class: 'quote' }, b.quote.trim()),
           h('label', {}, 'Người nói', h('select', { onchange: e => (b.speaker = e.target.value || null) }, [[null, 'người dẫn đọc'], ...roles.map(r => [r.id, r.name])].map(([id, name]) => h('option', { value: id ?? '', selected: id === b.speaker }, name)))),
           h('label', {}, 'Người xem phải thấy'), sights(b)))]),
       ],

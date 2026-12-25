@@ -104,7 +104,7 @@ test('the Edge door tells what cannot be helped from what may pass', async () =>
 });
 
 const beat = (n: number, quote: string, speaker: string | null = null): Scene['beats'][number] => ({ id: `b${n}`, quote, speaker, mustSee: [{ id: `b${n}.m1`, kind: 'action', what: 'Mưa rơi', uses: [], level: 'must' }] });
-const scene: Scene = { id: 'S01', title: 'Mưa', present: ['lan'], beats: [beat(4, 'Mưa rơi...'), beat(5, '"Đi thôi!"\n\n'), beat(6, 'Rồi nắng lên!'), beat(7, 'Chạy mau!', 'lan'), beat(8, '"Khoan đã…"'), beat(9, 'Ừ')] };
+const scene: Scene = { id: 'S01', title: 'Mưa', context: { story: 'Chuyện mới bắt đầu.', mood: 'yên', people: [] }, present: ['lan'], beats: [beat(4, 'Mưa rơi...'), beat(5, '"Đi thôi!"\n\n'), beat(6, 'Rồi nắng lên!'), beat(7, 'Chạy mau!', 'lan'), beat(8, '"Khoan đã…"'), beat(9, 'Ừ')] };
 const voice: Voice = { id: 'thu.Lan', speed: 1, pad: 10 };
 
 test('every beat lasts as long as it is heard, with the rests the words ask for', async () => {

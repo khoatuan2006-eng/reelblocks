@@ -7,7 +7,7 @@ const lines: [quote: string, speaker: string | null][] = [
   ['"Ra đây nào!"\n\n', 'lan'],
   ['Mèo con ngẩng đầu lên, đôi mắt tròn xoe nhìn cô bé.', null],
 ];
-const scene: Scene = { id: 'S01', title: 'Mèo con', present: ['lan'], beats: lines.map(([quote, speaker], i) => ({ id: `b${i + 1}`, quote, speaker, mustSee: [{ id: `b${i + 1}.m1`, kind: 'action', what: 'Con mèo', uses: [], level: 'must' }] })) };
+const scene: Scene = { id: 'S01', title: 'Mèo con', context: { story: 'Chuyện mới bắt đầu.', mood: 'yên', people: [] }, present: ['lan'], beats: lines.map(([quote, speaker], i) => ({ id: `b${i + 1}`, quote, speaker, mustSee: [{ id: `b${i + 1}.m1`, kind: 'action', what: 'Con mèo', uses: [], level: 'must' }] })) };
 const voice = (id: string, speed: number): Voice => ({ id, speed, pad: 10 });
 
 /** Vietnamese is read at some ten to twenty letters a second. Far slower means silence was counted as speech, far faster that words are missing. */

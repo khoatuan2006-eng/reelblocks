@@ -13,7 +13,7 @@ export function wrongNeeds(needs: DraftNeed[]): string[] {
 }
 
 /** Objective problems of one scene. `first` is the number its first beat has in the whole story. */
-export function wrongIn({ beats, present }: DraftScene, sentences: string[], needs: DraftNeed[], first = 1): string[] {
+export function wrongIn({ beats, present, context }: DraftScene, sentences: string[], needs: DraftNeed[], first = 1): string[] {
   const kinds = new Map(needs.map(n => [n.id, n.kind])), wrong: string[] = [];
   let next = beats[0]!.from;
   for (const [i, { from, to, speaker, mustSee }] of beats.entries()) {
@@ -30,6 +30,12 @@ export function wrongIn({ beats, present }: DraftScene, sentences: string[], nee
     for (const id of new Set(mustSee.flatMap(m => m.uses))) if (!kinds.has(id)) wrong.push(`${beat}: dùng "${id}" mà "needs" không có`);
   }
   for (const id of present) if (kinds.get(id) !== 'role') wrong.push(`"present" có "${id}", không phải một role trong "needs"`);
+  const acting = [...new Set([...present, ...beats.flatMap(b => [b.speaker ?? [], ...b.mustSee.map(m => m.uses)].flat())])].filter(id => kinds.get(id) === 'role'), told = context.people.map(p => p.who);
+  const silent = acting.filter(id => !told.includes(id)), twice = told.filter((id, i) => told.indexOf(id) !== i);
+  // The director stages what somebody feels, and is not told the story.
+  if (silent.length) wrong.push(`"context.people" chưa nói gì về: ${silent.join(', ')}`);
+  if (twice.length) wrong.push(`"context.people" nói hai lần về: ${[...new Set(twice)].join(', ')}`);
+  for (const id of new Set(told)) if (!acting.includes(id)) wrong.push(`"context.people" có "${id}", không phải một vai có mặt trong cảnh`);
   // scene.pack cannot build a scene that happens nowhere.
   if (!beats.some(b => b.mustSee.some(m => m.uses.some(id => kinds.get(id) === 'place')))) wrong.push('chưa có nơi chốn nào trong "uses"');
   return wrong;

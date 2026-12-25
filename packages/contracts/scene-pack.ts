@@ -10,7 +10,7 @@ const Text = z.string().trim().min(1);
 /** All a director needs for one scene. What must be seen is already changed by the user's answers to the gaps. */
 export const ScenePack = contract(
   'ScenePack',
-  1,
+  2,
   z.object({
     scene: Scene.schema,
     timing: TimingLock.schema,
@@ -24,7 +24,7 @@ export type ScenePack = Of<typeof ScenePack>;
 /** All a reviewer may know: what is told, what must be seen, and who is who. Never how the director went about it. */
 export const SceneBrief = contract(
   'SceneBrief',
-  1,
+  2,
   z.object({
     scene: Scene.schema,
     /** One picture with everyone and everything, numbered. */

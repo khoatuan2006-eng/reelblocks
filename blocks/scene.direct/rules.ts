@@ -163,9 +163,9 @@ export function wrongIn(cut: CutDraft, { scene, cast, timing }: ScenePack, sound
 }
 
 const missing = (asset: Taken, kind: 'pictures' | 'faces', name: string, where: string): string[] => {
-  const all = asset[kind].map(p => p.name);
-  if (all.includes(name)) return [];
-  return [`${where}: không có ${kind === 'faces' ? 'mặt' : 'hình'} "${name}". ${all.length ? `Có: ${all.slice(0, 40).join(', ')}${all.length > 40 ? '… (xem cast.look)' : ''}` : 'Mặt đã vẽ liền vào hình: để face là null'}`];
+  if (asset[kind].some(p => p.name === name)) return [];
+  // Happens when the asset was changed after the cut was written. Its names are not listed: they mislead (numbers.ts).
+  return [`${where}: tranh đang dùng không có ${kind === 'faces' ? 'mặt' : 'hình'} "${name}". ${asset[kind].length ? 'Chọn lại số trong cast.look' : 'Mặt đã vẽ liền vào hình: để face là null'}`];
 };
 
 function circles(thing: Thing, all: Thing[]): boolean {

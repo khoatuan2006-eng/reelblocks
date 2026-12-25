@@ -43,7 +43,7 @@ const stories: [string, Sought[]][] = [
 const facts = (sought: Sought[]): StoryFacts => {
   const needs = sought.map(([kind, name, looks, , quote], i): AssetNeed => ({ id: `thu-${i + 1}`, kind, name, looks, usedBy: null, neededFor: [`b${i + 1}.m1`], quotes: quote ? [quote] : [] }));
   const beats = needs.map((n, i) => ({ id: `b${i + 1}`, quote: n.quotes[0] ?? n.name, speaker: null, mustSee: [{ id: `b${i + 1}.m1`, kind: 'object' as const, what: n.name, uses: [n.id], level: 'must' as const }] }));
-  return { needs, scenes: [{ id: 'S01', title: 'Đề thi', present: needs.filter(n => n.kind === 'role').map(n => n.id), beats }] };
+  return { needs, scenes: [{ id: 'S01', title: 'Đề thi', context: { story: 'Chuyện mới bắt đầu.', mood: 'yên', people: [] }, present: needs.filter(n => n.kind === 'role').map(n => n.id), beats }] };
 };
 
 export default function exam(): Question<{ story: typeof StoryFacts }, { files: Contract<LibraryFile[]> }>[] {

@@ -33,9 +33,14 @@ export default async function exam({ example }: ExamGiven): Promise<Asked[]> {
     return [...new Set(wrong)];
   };
 
+  /** Lan's faces with the brows drawn together. The library calls one of them "surprised". */
+  const angry = ['瞪眼', '认真', '怒视', '争吵', '生气', '严肃', '难受', '惊讶', '嫌弃', '紫眼皱眉', '眼睛冒火', '咬牙切齿', '三角眼', '红眼张嘴', '蓝眼自信', '大小眼 2', '蓝眼说话'];
+  const facesOf = (cuts: Cut[], need: string) => cuts.flatMap(c => c.things.filter(t => t.what === need).flatMap(t => [t.face, ...t.steps.map(s => s.face)])).filter(f => typeof f === 'string');
+
   const inShop = (plan: ScenePlan): string[] => {
     const of = (beat: string) => plan.cuts.filter(c => c.beat === beat), wrong = lacking(shop.pack, plan);
     if (!of('b3').some(c => c.things.some(t => t.what === 'but' && t.steps.some(s => (s.y ?? 0) > t.y + 40)))) wrong.push('b3: bút không rơi');
+    for (const face of new Set(facesOf(of('b3'), 'lan').filter(f => angry.includes(f)))) wrong.push(`b3: Lan giật mình mà mặt "${face}" là mặt giận`);
     if (!of('b4').some(c => shows(c, 'minh') && shows(c, 'lan'))) wrong.push('b4: không có cut nào thấy cả hai người');
     if (!readable(of('b4'))) wrong.push('b4: không đọc được câu hỏi của Lan');
     return wrong;

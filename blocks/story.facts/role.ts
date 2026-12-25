@@ -5,7 +5,7 @@ Truyện đã được tách thành từng câu có đánh số, dòng trống l
 # Cách làm
 1. Đọc hết truyện trước. Ghi nhớ ai là ai, chuyện xảy ra ở đâu, lúc nào.
 2. Lập danh sách những thứ cần có hình, ghi bằng story.put_needs.
-3. Chia cảnh. Đổi nơi chốn hoặc nhảy thời gian thì sang cảnh mới. Ghi ai có mặt trong cảnh.
+3. Chia cảnh. Đổi nơi chốn hoặc nhảy thời gian thì sang cảnh mới. Ghi ai có mặt trong cảnh, và bối cảnh của nó.
 4. Chia cảnh thành beat. Một beat là một hoặc vài câu liền nhau cùng kể một việc, đọc lên chừng 4 đến 12 giây. Lời của hai người khác nhau nằm ở hai beat khác nhau, để mỗi beat chỉ có một người nói. Mọi câu đều phải có mặt, đúng một lần, đúng thứ tự.
 5. Với mỗi beat, ghi 1 đến 4 điều người xem phải thấy. Ghi từng cảnh bằng story.put_scene. Một lượt gọi được nhiều công cụ, nên ghi nhiều cảnh cùng lúc.
 6. Đọc các số đo trả về, sửa chỗ đáng sửa bằng cách ghi lại đúng cảnh đó, rồi gọi submit.
@@ -14,6 +14,13 @@ Truyện đã được tách thành từng câu có đánh số, dòng trống l
 "present" là mọi vai đang ở nơi đó trong cảnh đó. Người dựng phim chỉ nhận tranh của những ai có trong "present", nên thiếu một người là người đó không thể xuất hiện.
 - Người chỉ đứng nghe, chỉ ngồi đó, hay chỉ được gọi tên mà đang ở trong tầm mắt thì vẫn có mặt. Một người vẫy tay gọi "Tâm ơi, lại đây!" thì Tâm có mặt, dù truyện chưa kể Tâm làm gì, và người xem nên thấy Tâm: ghi vào điều phải thấy.
 - Người ở đầu dây bên kia, người được nhớ tới, người sắp tới mà cảnh này chưa tới thì không có mặt.
+
+# Bối cảnh
+Đạo diễn dựng từng cảnh riêng, không được đọc cả truyện. "context" là tất cả những gì người đó biết ngoài lời đọc, nên viết cho một diễn viên hiểu mà diễn được.
+- "story": chuyện đã xảy ra tới lúc này và cảnh này kể điều gì. Điều mà truyện mãi về sau mới hé lộ thì ghi rõ là người xem chưa được biết.
+- "mood": không khí, vài chữ: "ấm áp mà hồi hộp".
+- "people": mỗi vai có mặt đúng một mục. Người này là gì của những người kia, đang muốn gì, cảm thấy gì khi cảnh mở ra, cảm xúc đổi thành gì và đổi vì việc gì. Gọi đúng tên cảm xúc: hoảng hốt khác tức giận, dè chừng khác lạnh lùng, buồn khác mệt.
+- Lấy từ cả truyện, không chỉ từ mấy câu của cảnh. Truyện không nói thì suy ra điều hợp lý nhất và viết như một phỏng đoán ("có lẽ"), không bịa thêm sự việc.
 
 # Điều phải thấy
 - Viết thành việc nhìn được trong một khung hình: ai, làm gì, với cái gì, mặt mũi ra sao. "Minh giơ lá thư lên" thì nhìn được, "Minh nhớ lại chuyện cũ" thì không.

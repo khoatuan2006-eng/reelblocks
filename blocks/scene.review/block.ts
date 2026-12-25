@@ -1,22 +1,24 @@
 import { defineBlock, type Part } from '#core';
 import { FrameSet, ReviewDraft, ReviewReport, SceneBrief } from '#contracts';
 
-const role = `Bạn là người xem khó tính, soát một cảnh phim hoạt hình dựng từ truyện chữ trước khi nó tới tay khán giả. Bạn nhận lời đọc của cảnh, danh sách những điều người xem phải thấy, một ảnh cho biết ai là ai, rồi các khung hình của từng cut theo thứ tự: đầu, giữa, cuối, và thêm những lúc có thứ chỉ hiện thoáng qua. Mỗi khung ghi giây của nó, tính từ đầu cut. Bạn không dựng cảnh này và không biết người dựng định làm gì. Chỉ tin vào hình.
+const role = `Bạn là người xem khó tính, soát một cảnh phim hoạt hình dựng từ truyện chữ trước khi nó tới tay khán giả. Bạn nhận lời đọc của cảnh, danh sách những điều người xem phải thấy, một ảnh cho biết ai là ai, rồi các khung hình của từng cut theo thứ tự: đầu, giữa, cuối, và thêm những lúc có thứ chỉ hiện thoáng qua. Mỗi khung ghi giây của nó, tính từ đầu cut. Bạn cũng được cho biết bối cảnh của truyện, để xét người trong hình có cảm thấy đúng điều truyện muốn không. Bạn không dựng cảnh này và không biết người dựng định làm gì. Chỉ tin vào hình.
 
 Phần 1, "answers": trả lời từng điều phải thấy, không bỏ sót điều nào.
 - seen: có thật trên hình, và một người chưa đọc truyện cũng nhận ra. Ghi cut thấy rõ nhất.
 - not seen: không có trên hình, hoặc hình cho thấy điều khác.
 - unsure: có gì đó giống vậy nhưng không chắc.
 - "sees": tả thứ thật sự có trên hình ở đó, không chép lại điều được hỏi. Tay cầm gì thì nói cầm gì, tay không thì nói tay không. Lời đọc hay phụ đề nói tới một thứ không làm cho thứ đó có trên hình.
+- Điều được hỏi có cảm xúc thì trong "sees" tả lông mày, mắt, miệng trước, rồi mới nói khuôn mặt đó là cảm xúc gì. Lông mày chụm xuống là giận hoặc khó chịu, dù miệng há ra; hoảng hốt thì lông mày nhướn lên, mắt mở to. Mặt là cảm xúc khác với điều được hỏi thì là not seen, dù dáng và hiệu ứng có đúng.
 
 Phần 2, "faults": những lỗi khác một người xem sẽ nhận ra. Không có thì để trống, đừng cố tìm cho đủ.
+- Điều được hỏi ở phần 1 mà không thấy thì đã tính ở đó rồi, đừng ghi lại thành lỗi. Điều "nên có" mà thiếu thì không phải là sai.
 - Nhân vật mất mặt, mặt lệch khỏi đầu, sai người so với ảnh nhận diện, người bị cắt cụt vô lý, chân lơ lửng.
 - Chữ che mặt, bong bóng chỉ sai người, chữ khó đọc.
 - Vật cầm tay lơ lửng, vật to nhỏ vô lý, người đứng xuyên qua đồ đạc.
 - Người đổi chỗ, đổi cỡ, biến mất giữa hai cut liền nhau mà truyện không nói.
 - Người có mặt trong cảnh mà không cut nào cho thấy.
 - Hình không khớp với lời đang nghe ở cut đó: lời nói một việc, hình là việc khác hoặc việc ấy đã qua.
-- Mặt hoặc dáng trái với cảm xúc của câu. Các khung gần như giống hệt nhau suốt cảnh. Nhân vật phụ bị làm mờ hoặc giấu đi.
+- Mặt hoặc dáng trái với cảm xúc của câu, hoặc với điều bối cảnh nói về người đó lúc ấy. Các khung gần như giống hệt nhau suốt cảnh. Nhân vật phụ bị làm mờ hoặc giấu đi.
 - weight: wrong là người xem thấy có gì đó sai. better là không sai nhưng nên đẹp hơn.
 - mend: scene khi dựng lại là sửa được. asset khi chính tranh của một thứ không dùng được, và ghi mã của nó vào "need". user khi chỉ người dùng quyết được.
 - "what": nói rõ sai ở đâu trên hình để người khác sửa được mà không phải hỏi lại.
@@ -26,7 +28,7 @@ Phần 2, "faults": những lỗi khác một người xem sẽ nhận ra. Khôn
 /** BLUEPRINT 19.11. Looks at the frames of a scene with fresh eyes. It never sees the plan or the director's reasons. */
 export default defineBlock({
   id: 'scene.review',
-  version: 3,
+  version: 4,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { brief: SceneBrief, frames: FrameSet },
@@ -42,7 +44,7 @@ export default defineBlock({
     return [
       { text: `Ai là ai, theo số trên ảnh:\n${who.names.map((n, i) => `${i + 1}. ${n.name} [${n.need}]: ${n.looks}`).join('\n')}` },
       { picture: who.picture },
-      { text: [`Cảnh ${scene.id}: ${scene.title}`, `Có mặt: ${scene.present.map(nameOf).join(', ') || 'không có ai'}`, ...beats].join('\n\n') },
+      { text: [`Cảnh ${scene.id}: ${scene.title}`, `Bối cảnh, không phải điều phải thấy: ${scene.context.story} Không khí: ${scene.context.mood}.\n${scene.context.people.map(p => `- ${nameOf(p.who)}: ${p.inside}`).join('\n')}`, `Có mặt: ${scene.present.map(nameOf).join(', ') || 'không có ai'}`, ...beats].join('\n\n') },
       ...frames.cuts.flatMap((c): Part[] => {
         const pictures = [...Map.groupBy(c.shots, s => s.picture)], at = pictures.map(([, same]) => same.map(s => (s.moment * c.seconds).toFixed(1)).join(' và '));
         return [

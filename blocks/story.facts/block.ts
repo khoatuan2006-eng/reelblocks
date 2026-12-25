@@ -10,7 +10,7 @@ import { numbered, sentencesOf } from './source.ts';
 /** BLUEPRINT 19.4. Divides a story into scenes and beats, and lists what each one must show and what needs a picture. */
 export default defineBlock({
   id: 'story.facts',
-  version: 2,
+  version: 3,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { source: StorySource },

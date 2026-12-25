@@ -12,7 +12,7 @@ const story = (change: (s: StoryFacts) => void = () => {}): StoryFacts => {
       { id: 'bep', kind: 'place', name: 'Bếp', looks: 'Bếp củi', usedBy: null, neededFor: ['b1.m1'], quotes: [] },
       { id: 'den', kind: 'prop', name: 'Đèn', looks: 'Đèn dầu', usedBy: 'lan', neededFor: ['b1.m1'], quotes: [] },
     ],
-    scenes: [{ id: 'S01', title: 'Mở đầu', present: ['lan'], beats: [{ id: 'b1', quote: 'Lan thắp đèn.', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'action', what: 'Lan thắp đèn', uses: ['lan', 'den', 'bep'], level: 'must' }] }] }],
+    scenes: [{ id: 'S01', title: 'Mở đầu', context: { story: 'Trời vừa tối.', mood: 'yên', people: [{ who: 'lan', inside: 'Sợ bóng tối.' }] }, present: ['lan'], beats: [{ id: 'b1', quote: 'Lan thắp đèn.', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'action', what: 'Lan thắp đèn', uses: ['lan', 'den', 'bep'], level: 'must' }] }] }],
   };
   change(s);
   return s;
@@ -49,6 +49,7 @@ test('the user edits a story at the gate, but not its words, and never into a br
   refuse(s => s.scenes[0]!.beats[0]!.mustSee[0]!.uses.push('meo'), /b1\.m1: chưa có nhu cầu "meo"/);
   refuse(s => (s.scenes[0]!.beats[0]!.speaker = 'den'), /"den" không phải một vai/);
   refuse(s => s.scenes[0]!.present.push('den'), /S01: "den" không phải một vai/);
+  refuse(s => (s.scenes[0]!.context.people[0]!.who = 'den'), /S01: bối cảnh nói về "den", không phải một vai/);
   refuse(s => s.needs.push(s.needs[0]!), /nhu cầu trùng mã: lan/);
   refuse(s => (s.scenes[0]!.beats[0]!.mustSee = []), /không đúng kiểu/);
   refuse(s => (s.scenes[0]!.beats[0]!.mustSee[0]!.uses = ['lan', 'den']), /S01: phải còn ít nhất một nơi chốn/);

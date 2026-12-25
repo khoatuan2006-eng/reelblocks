@@ -3,8 +3,8 @@
   "version": 1,
   "nodes": {
     "pack": { "block": "scene.pack@3", "in": { "scene": "$run.scene", "casting": "$run.casting", "timing": "$run.timing" } },
-    "direct": { "block": "scene.direct@3", "in": { "pack": "pack.pack", "before": "$run.before" } },
-    "review": { "block": "scene.review@3", "in": { "brief": "pack.brief", "frames": "direct.frames" }, "sendBack": { "scene": "direct" }, "max": 2 },
+    "direct": { "block": "scene.direct@4", "in": { "pack": "pack.pack", "before": "$run.before" } },
+    "review": { "block": "scene.review@4", "in": { "brief": "pack.brief", "frames": "direct.frames" }, "sendBack": { "scene": "direct" }, "max": 2 },
     "render": { "block": "scene.render@1", "in": { "pack": "pack.pack", "plan": "direct.plan" } },
     "okScene": { "block": "gate.approve@3", "in": { "item": "render.video", "plan": "direct.plan", "frames": "direct.frames", "brief": "pack.brief", "report": "review.report" }, "sendBack": { "scene": "direct" } }
   }

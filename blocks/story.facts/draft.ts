@@ -19,6 +19,11 @@ export const StoryDraft = z.object({
     .array(
       z.object({
         title: Text,
+        context: z.object({
+          story: Text.describe('Chuyện đã xảy ra tới lúc này và cảnh này kể điều gì, một đến ba câu'),
+          mood: Text.describe('Không khí của cảnh, vài chữ'),
+          people: z.array(z.object({ who: NeedId, inside: Text.describe('Là gì của những người kia, đang muốn gì, cảm thấy gì, đổi ở chỗ nào') })).describe('Mỗi vai có mặt đúng một mục'),
+        }),
         present: z.array(NeedId).describe('Mã của mọi vai đang ở nơi này trong cảnh này, kể cả người chỉ đứng đó, chỉ nghe, hay vừa được gọi và ở trong tầm mắt'),
         beats: z
           .array(

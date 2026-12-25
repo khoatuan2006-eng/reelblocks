@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { SentBack, type Bench, type Desk, type Part, type Tool } from '#core';
-import { CutDraft, CutId, FPS, MusicDraft, NeedId, type FrameSet, type ScenePack, type ScenePlan, type SceneState, type Taken } from '#contracts';
+import { CutByNumber, CutId, FPS, MusicDraft, NeedId, type CutDraft, type FrameSet, type ScenePack, type ScenePlan, type SceneState, type Taken } from '#contracts';
 import type { SoundInfo } from '#assets';
 import type { Film, FrameJob, Frames } from '#engine';
+import { cutNumbered, named } from './numbers.ts';
 import { beatOf, clearFrom, framed, heardIn, inOrder, momentsOf, notesOn, timed, unheard, wrongIn, type Draft } from './rules.ts';
 
 const Text = z.string().trim().min(1);
@@ -66,8 +67,10 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
   const tool = <I extends z.ZodType>(name: string, about: string, input: I, call: (input: z.output<I>) => Promise<Part[]>, loose = false): Tool => ({ name, version: 1, offer: { about, input, loose }, call });
 
   const tools = [
-    tool('plan.put_cut', 'Ghi một cut lên bàn, thay cut cùng mã nếu đã có. Nhận lại ảnh đầu, giữa, cuối của cut, thêm ảnh ở những lúc có thứ chỉ hiện thoáng qua, và ảnh giữa có thước tọa độ của bối cảnh. Có lỗi thì cut không được ghi.', CutDraft, async asked => {
-      const { cut, moved } = framed(asked);
+    tool('plan.put_cut', 'Ghi một cut lên bàn, thay cut cùng mã nếu đã có. Nhận lại ảnh đầu, giữa, cuối của cut, thêm ảnh ở những lúc có thứ chỉ hiện thoáng qua, và ảnh giữa có thước tọa độ của bối cảnh. Có lỗi thì cut không được ghi.', CutByNumber, async asked => {
+      const inNames = named(asked, pack.cast);
+      if (inNames.wrong.length) throw Error(`Chưa ghi ${asked.id}:\n- ${[...new Set(inNames.wrong)].join('\n- ')}`);
+      const { cut, moved } = framed(inNames.cut);
       const wrong = wrongIn(cut, pack, await soundsOf(desk));
       const next = [...cuts.filter(c => c.id !== cut.id), cut].sort(inOrder);
       const short = timed(next, pack).filter(c => c.frames < 1);
@@ -93,9 +96,9 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
       music = given.music;
       return [{ text: `Đã đặt ${music.length} lớp nhạc.` }];
     }, true),
-    tool('plan.view', 'Xem một thời điểm của một cut ở cỡ lớn. moment từ 0 đến 1. ruler: vẽ thêm thước tọa độ của bối cảnh.', z.object({ cut: CutId, moment: Moment, ruler: z.boolean().default(false) }), async ({ cut, moment, ruler }) => {
+    tool('plan.view', 'Xem một thời điểm của một cut ở cỡ lớn, kèm nguyên văn cut đang nằm trên bàn để sửa tiếp từ đó. moment từ 0 đến 1. ruler: vẽ thêm thước tọa độ của bối cảnh.', z.object({ cut: CutId, moment: Moment, ruler: z.boolean().default(false) }), async ({ cut, moment, ruler }) => {
       need(cut);
-      return (await draw(desk, cuts, pack, [{ cut, moment, ruler }], false)).pictures.map(picture => ({ picture }));
+      return [{ text: JSON.stringify(cutNumbered(cuts.find(c => c.id === cut)!, pack.cast)) }, ...(await draw(desk, cuts, pack, [{ cut, moment, ruler }], false)).pictures.map(picture => ({ picture }))];
     }),
     tool('plan.overview', 'Xem cả cảnh: ảnh giữa của mọi cut theo thứ tự. Dùng để soát mạch, nhịp và bố trí trước khi nộp.', z.object({}), async () => {
       if (!cuts.length) throw Error(plan());
@@ -106,12 +109,12 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
       for (const page of pages) drawn.push(...(await draw(desk, cuts, pack, page.map(c => ({ cut: c.id, moment: 0.5 })), true)).pictures.map(picture => ({ picture })));
       return drawn;
     }),
-    tool('cast.look', 'Xem mọi hình (dáng) hoặc mọi mặt của một vai hay đồ vật, đánh số kèm tên để ghi vào "picture" và "face".', z.object({ need: NeedId, show: z.enum(['pictures', 'faces']) }), async ({ need: id, show }) => {
+    tool('cast.look', 'Xem mọi hình (dáng) hoặc mọi mặt của một vai hay đồ vật. Số ở góc mỗi ô là số để ghi vào "picture" và "face".', z.object({ need: NeedId, show: z.enum(['pictures', 'faces']) }), async ({ need: id, show }) => {
       const asset = pack.cast.find(c => c.need.id === id)?.asset;
       if (!asset) throw Error(`Cảnh không có "${id}". Có: ${pack.cast.map(c => c.need.id).join(', ')}`);
       if (!asset[show].length) return [{ text: 'Mặt đã vẽ liền vào hình. Để face là null.' }];
       const pictures = await desk.tool<string[]>('cast.sheet', { asset, show } satisfies { asset: Taken; show: 'pictures' | 'faces' });
-      return [{ text: asset[show].map((p, i) => `${i + 1} ${p.name}`).join(' · ') }, ...pictures.map(picture => ({ picture }))];
+      return [{ text: `${asset[show].length} ${show === 'faces' ? 'mặt' : 'hình'}, đánh số từ trái sang phải, trên xuống dưới, trên ${pictures.length} ảnh.` }, ...pictures.map(picture => ({ picture }))];
     }),
     tool('cast.refuse', 'Dừng việc vì tài nguyên đã chọn cho một vai, nơi chốn hay đồ vật không dùng được. Việc sẽ quay về khâu chọn tài nguyên. Chỉ dùng khi không cách dựng nào cứu được.', z.object({ need: NeedId, why: Text }), async ({ need: id, why }) => {
       if (!pack.cast.some(c => c.need.id === id)) throw Error(`Cảnh không có "${id}"`);

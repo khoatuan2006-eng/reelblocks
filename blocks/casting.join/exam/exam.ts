@@ -7,11 +7,12 @@ const place = (id: string): AssetNeed => need(id, 'place');
 const missing = (n: AssetNeed): CastChoice => ({ need: n, asset: null, why: 'kho không có', passed: [] });
 
 /** The casting of an old episode went on without the sword that two of its scenes are about (BLUEPRINT 13.1). */
+const context = { story: 'Kisame chặn đường.', mood: 'căng thẳng', people: [] };
 const story: StoryFacts = {
   needs: [need('kisame', 'role'), need('naruto', 'role'), need('sakura', 'role'), place('rung'), place('cau'), need('samehada', 'prop', 'kisame'), need('kunai', 'prop', 'naruto')],
   scenes: [
-    { id: 'S03', title: 'Rút đao', present: ['kisame'], beats: [{ id: 'b11', quote: 'Lời kể một.', speaker: null, mustSee: [sight('b11.m1', 'Samehada trong tay Kisame', ['samehada', 'kisame', 'rung']), sight('b11.m3', 'Kisame khinh thường', ['kisame'], 'nice')] }] },
-    { id: 'S04', title: 'Va chạm', present: ['kisame', 'naruto', 'sakura'], beats: [{ id: 'b15', quote: 'Lời kể hai.', speaker: null, mustSee: [sight('b15.m1', 'Samehada và kunai va vào nhau', ['samehada', 'kunai', 'cau'])] }] },
+    { id: 'S03', title: 'Rút đao', context, present: ['kisame'], beats: [{ id: 'b11', quote: 'Lời kể một.', speaker: null, mustSee: [sight('b11.m1', 'Samehada trong tay Kisame', ['samehada', 'kisame', 'rung']), sight('b11.m3', 'Kisame khinh thường', ['kisame'], 'nice')] }] },
+    { id: 'S04', title: 'Va chạm', context, present: ['kisame', 'naruto', 'sakura'], beats: [{ id: 'b15', quote: 'Lời kể hai.', speaker: null, mustSee: [sight('b15.m1', 'Samehada và kunai va vào nhau', ['samehada', 'kunai', 'cau'])] }] },
   ],
 };
 
