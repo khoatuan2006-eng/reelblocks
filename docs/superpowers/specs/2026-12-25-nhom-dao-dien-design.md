@@ -1,6 +1,6 @@
 # Nhóm đạo diễn: đạo diễn chính và một người dựng
 
-Trạng thái: **đã duyệt 2026-12-25. Đợt 1 đã viết, chưa thi với model. Đợt 2 chưa làm.** Nhánh `block/scene.direct`, thư mục riêng, không đụng các nhánh đang chạy.
+Trạng thái: **đã duyệt 2026-12-25. Đợt 1 đã viết, thi với Gemini Neon (Medium): `scene.board` 3/3, `scene.watch` 3/4 (BLUEPRINT 15). Đợt 2 chưa làm.** Nhánh `block/scene.direct`, thư mục riêng, không đụng các nhánh đang chạy.
 
 ## Vì sao
 

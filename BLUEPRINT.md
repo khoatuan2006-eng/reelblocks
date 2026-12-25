@@ -890,6 +890,8 @@ Mỗi câu mới thi một lần nên điểm còn dao động. `asset.cast`, `s
 
 **Tự xem lại trước khi nộp, 2026-12-25 [đo]:** cùng model, `scene.review` đạt 5/6 câu (hai bản tốt, câu mặt giận, ba câu có người hoặc mặt biến mất), mỗi câu một lần, 119–198 giây. Cả sáu lượt đều gọi `frames.closer` đúng một lần rồi mới nộp. Câu trượt là Minh biến mất giữa hai cut; sau khi `frames.closer` trả thêm mọi cut xếp cạnh nhau thì câu đó đạt 1/1 (158 giây). **Chưa đo:** hai bản tốt có bị chê oan sau lần sửa cuối đó không; đạo diễn thật làm việc với luật ba vòng ra sao; flow quay về bản ít lỗi nhất trong một lượt dựng thật. Ba điều này mới có test bằng agent giả.
 
+**Đạo diễn chính và người xem hình, 2026-12-25 [đo]:** `agy` với Gemini Neon (Medium), mỗi câu một lần. `scene.board` đạt 3/3, 200 tới 266 giây mỗi câu. `scene.watch` đạt 3/4, 127 tới 167 giây mỗi câu: nhận ra mặt giận, người biến mất và phong thư biến mất, nhưng trượt câu "bản dựng tốt" vì chê nặng hai cut: b2.2 (Minh đưa tay lên đầu chứ không giũ nước khỏi áo) và b3.2 (Lan lo mà như cười gượng). Xem lại hình thì cả hai lời chê đều có cơ sở, nên chưa rõ là người xem quá khắt khe hay bản mẫu chưa thật tốt. Chưa sửa đề, chưa sửa lời dặn. Hai lượt `scene.watch` trước đó hỏng trước khi model nhận được đề (thiếu một ảnh trong bản chép dữ liệu, rồi mất kết nối), không tính điểm. Một lần mỗi câu thì chưa biết điểm có ổn định không.
+
 **Bài học về cách đo:** ngày đó cùng một câu thi được chạy tới năm lần vì sửa từng chút rồi thi lại. Từ nay gom thay đổi rồi mới thi, câu đã đạt thì không thi lại khi thay đổi không chạm tới nó, và ưu tiên dựng truyện mới hơn là dựng lại cảnh mẫu.
 
 **`asset.describe` bản 3, Gemini 3.5 Flash-Lite, 2026-12-25 [đo]:** thêm bảy câu về mắt, đề còn 22 câu.
@@ -1236,7 +1238,7 @@ Cách làm việc: mục 9.3.
 - **Lệnh:** `npm run library -- faces --limit=10 --usd=0.2`. Không có `--usd` thì chỉ liệt kê mẫu nào chưa ai tả.
 - **Đề thi:** 3 câu, mỗi câu một mẫu mặt cho một kiểu vẽ. Chỉ chấm những mặt không ai cãi được, tổng cộng 55 mặt. Sai một mặt là trượt cả câu.
 
-### 19.17 `scene.board` · agent · mốc 3 · đã viết, chưa nối vào phim, chưa chạy với model thật
+### 19.17 `scene.board` · agent · mốc 3 · đã viết, chưa nối vào phim, đề thi đạt 3/3
 
 Đạo diễn chính phân cảnh trước khi có người dựng. Thiết kế: `docs/superpowers/specs/2026-12-25-nhom-dao-dien-design.md`.
 
@@ -1250,7 +1252,7 @@ Cách làm việc: mục 9.3.
 - **Máy và ngân sách:** `network`, `render`. 20 lần gọi, 0,40 USD, 10 phút **[ước]**.
 - **Đề thi:** 3 câu trên hai cảnh mẫu. Chính cái đề được thử trong `tests/board.test.ts`.
 
-### 19.18 `scene.watch` · agent · mốc 3 · đã viết, chưa nối vào phim, chưa chạy với model thật
+### 19.18 `scene.watch` · agent · mốc 3 · đã viết, chưa nối vào phim, đề thi mới đạt 3/4
 
 - **Nhận:** `SceneBoard`, `SceneBrief`, `FrameSet`. Không thấy kế hoạch hay lời giải thích của người dựng.
 - **Trả:** `DirectorNotes@1`: mỗi góp ý ghi thứ có trên hình và điều cần đổi, mức `wrong` hoặc `better`.
