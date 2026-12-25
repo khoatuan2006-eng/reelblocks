@@ -137,6 +137,8 @@ Nhánh `block/scene.effects` đang sửa `scene.direct`, `scene-plan.ts` và cá
 
 Đợt 1 tạm có hai block mà bản vẽ chưa nhắc tới. Phiếu của chúng được viết ngay trong đợt 1, thêm vào cuối mục 19 để ít xung đột. **Không gộp** đợt 1 riêng vào `main`.
 
+**Đã gộp ở `integration/all-features` (2026-12-25).** Vật ở chỗ gắn được đưa cho đạo diễn chính không kèm `x`, `y`, chỉ ghi là đang ở trên ai; chưa đổi ra tọa độ. Ảnh phác không dùng chỗ gắn. Hai block vẫn chưa nối vào phim.
+
 **Phải khớp với nhánh `block/scene.hold`** (f8c07c0, chưa gộp; theo tin của phiên làm nhánh đó, chưa chạy thử trên bản gộp). Nhánh này thêm chỗ gắn cho vật cầm tay: `ScenePlan@2`, `SceneState@2`, bản nháp `{cuts, marks, music}`, `scene.direct@6`. Khi gộp:
 
 - `scene.board` đọc `SceneState` của cảnh trước: ở vật có chỗ gắn, `x`, `y` là độ lệch khỏi chỗ đó, không phải tọa độ trong cảnh. Phải đổi ra tọa độ trước khi đưa cho đạo diễn chính.

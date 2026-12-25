@@ -1171,7 +1171,7 @@ Cách làm việc: mục 9.2.
 - **Nhận:** `ScenePack`, `SceneState` của cảnh trước (cảnh đầu thì trống), góp ý và bản dựng lần trước nếu bị trả lại.
 - **Agent nộp:** các cut đang nằm trên bàn. **`finish` tạo:** `ScenePlan`, `FrameSet` và `SceneState`.
 - **Một cut** gồm nơi chốn, máy quay, các vật xếp từ sau ra trước, chữ, hiệu ứng và tiếng động. Độ dài cut ghi bằng tỉ phần của beat, code chia ra số khung nên tổng luôn khớp lời đọc.
-- **Hiệu ứng đặt lên đâu** là do `over`: cả khung, bối cảnh, vài vật ghi tên, hoặc tất cả trừ vài vật. Thứ cầm trên tay đi theo người cầm, trừ khi `held` là false. Mưa, khói và những thứ có chỗ trong cảnh nằm sau lưng một vật được, nhờ `behind`. `misplaced` trong `packages/contracts/effects.ts` nói rõ chỗ đặt sai.
+- **Hiệu ứng đặt lên đâu** là do `over`: cả khung, bối cảnh, vài vật ghi tên, hoặc tất cả trừ vài vật. Thứ cầm trên tay đi theo người **đang** cầm ở khung đó, trừ khi `held` là false: vật đã trao tay thì hiệu ứng của người cũ buông nó ra. Mưa, khói và những thứ có chỗ trong cảnh nằm sau lưng một vật được, nhờ `behind`, và sau cả thứ người đó đeo sau lưng. `misplaced` trong `packages/contracts/effects.ts` nói rõ chỗ đặt sai.
 - **Có 159 hiệu ứng,** kể tên ở `EFFECTS` trong `packages/contracts/effects.ts`, chia theo chỗ chúng nằm. 40 kiểu ẩn hiện (`fade`) lấy từ gl-transitions 3.9.0, 18 kiểu đổi vẻ lấy từ pixi-filters 5.3.0, đều giấy phép MIT. Mã và giấy phép nằm ở `packages/engine/shaders`, chỉ được chép vào thứ có giấy phép cho dùng lại. Một kiểu `fade` chỉ đổi cách vật ẩn hay hiện, còn lúc nào ẩn hay hiện vẫn do đạo diễn.
 - **Vật đứng sau đồ đạc của bối cảnh:** tranh nền là một ảnh phẳng, nên `covers` khoanh phần nền phải vẽ đè lên vật, ví dụ quầy hàng trước người bán.
 - **Nghe gì ở cut nào:** mỗi cut được báo đúng những từ đang đọc, theo mốc của giọng, để hình không đi trước hay sau lời.
@@ -1211,7 +1211,7 @@ Cách làm việc: mục 9.3.
 - **Mỗi cảnh có khóa dùng lại riêng.** Sửa một cảnh thì chỉ xuất lại cảnh đó.
 - **Chặn khi:** kế hoạch là của cảnh khác; hình không dài bằng lời đọc; video ra thiếu khung hoặc không có tiếng.
 - **Máy:** `render`. Cảnh 13,9 giây mất khoảng 35 giây **[đo]**, tức khoảng 2,5 giây máy cho một giây phim. Chỗ chậm là nén video, không phải vẽ.
-- **Đề thi:** 2 câu, đạt 2/2 sau khi thêm chớp mắt **[đo 2026-12-25]**. Độ to được so với bộ lọc `ebur128` của ffmpeg và khớp. Hình trong video được so với đúng khung đã duyệt (`apps/cli/astray.ts`): khung đúng lệch 2–2,5, chậm một khung ở chỗ chuyển cut lệch 47, ngưỡng là 5 **[đo 2026-12-24]**. Chưa có người nghe thử.
+- **Đề thi:** 2 câu, đạt 2/2 sau khi gộp hiệu ứng và vật cầm tay **[đo 2026-12-25]**. Vẽ bằng tiến trình thay cho luồng phụ làm đề thi dài từ 34–35 giây lên 42 giây. Độ to được so với bộ lọc `ebur128` của ffmpeg và khớp. Hình trong video được so với đúng khung đã duyệt (`apps/cli/astray.ts`): khung đúng lệch 2–2,5, chậm một khung ở chỗ chuyển cut lệch 47, ngưỡng là 5 **[đo 2026-12-24]**. Chưa có người nghe thử.
 
 ### 19.13 `video.render` · code · mốc 4 · đã viết
 
