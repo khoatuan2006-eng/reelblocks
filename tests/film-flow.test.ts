@@ -66,7 +66,7 @@ function studio() {
         for (const { id } of draft.needs) await use('library.search', { need: id });
         return use('submit', { finds: draft.needs.map(n => ({ need: n.id, files: n.kind === 'prop' ? [good.id, broken.id] : [] })) });
       }
-      if (job.block.id === 'asset.describe') return use('submit', { things: [{ cells: [], kind: 'prop', name: 'Phong bì', looks: 'Phong bì trắng.', era: 'nay', art: 'chibi', knownAs: [], words: ['信封'], face: null }] });
+      if (job.block.id === 'asset.describe') return use('submit', { things: [{ cells: [], kind: 'prop', name: 'Phong bì', looks: 'Phong bì trắng.', era: 'nay', art: 'chibi', knownAs: [], words: ['信封'], body: null, head: null, eyes: null }] });
       if (job.block.id === 'asset.cast') {
         const { id } = library[draft.needs.find(n => said.includes(`: ${n.name}\n`))!.id]!.card;
         await use('assets.view', { ids: [id] });

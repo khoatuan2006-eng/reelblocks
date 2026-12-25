@@ -5,6 +5,8 @@ import { AssetCards, AssetIndex, AssetSheet, type AssetCard } from '#contracts';
 const Text = z.string().trim().min(1);
 /** A closed list, so that code can tell when a cast does not match (casting.join). In free words every card would differ. */
 const ART = ['hoạt hình viền đen tô mảng phẳng', 'chibi', 'tranh vẽ có khối và bóng', 'ảnh chụp hoặc tả thực', 'khác'] as const;
+/** Written in front of the looks, because whoever casts a person must not miss it. */
+const BODY = { person: '', animal: 'Con vật. ', creature: 'Sinh vật không phải người. ', robot: 'Người máy. ', dummy: 'Hình nộm, không phải người thường. ', shadow: 'Bóng người một màu. ' };
 
 /** What the model says about one thing. Counts and layers are not asked for: code knows them. */
 const Thing = z.object({
@@ -18,10 +20,15 @@ const Thing = z.object({
   art: z.enum(ART).describe('Phong cách vẽ, chọn cái gần nhất. chibi: đầu rất to, thân ngắn, dù viền nét thế nào'),
   knownAs: z.array(Text).describe('Tên riêng của nhân vật, nơi chốn hay đồ vật có thật hoặc nổi tiếng, tiếng Việt và tiếng Trung. Chỉ ghi khi tên file hoặc hình cho thấy rõ là ai, là gì. Không chắc thì để trống.'),
   words: z.array(Text).describe('5 đến 12 từ khác mà người cần thứ này có thể gõ để tìm, cả tiếng Việt lẫn tiếng Trung'),
-  face: z
-    .enum(['painted', 'covered', 'blank'])
+  body: z
+    .enum(['person', 'animal', 'creature', 'robot', 'dummy', 'shadow'])
     .nullable()
-    .describe('Chỉ dành cho character, loại khác để null. painted: thân hình đã có sẵn mắt hoặc miệng vẽ liền. covered: mặt bị mặt nạ, khăn, mũ che nên không cần ghép mặt. blank: chỗ khuôn mặt để trống, phải ghép mặt vào mới dùng được.'),
+    .describe('Chỉ dành cho character, loại khác để null. Xét da và thân, không xét quần áo. person: người, kể cả người có tai thú, cánh hay da màu lạ. animal: con vật. creature: yêu quái, quái vật. robot: người máy. dummy: hình nộm, ma-nơ-canh: đầu tròn trọc không tai không tóc, cả thân trơn một màu xám hay trắng, cổ hay khớp là vòng máy, dù có mặc quần áo. shadow: bóng đen, thân hình một màu không có chi tiết.'),
+  head: Text.nullable().describe('Chỉ dành cho character, loại khác để null. Nhìn ô "đầu" (không có thì nhìn các ô dáng) rồi kể thứ thật sự thấy: ở chỗ hai mắt có gì, ở chỗ miệng có gì. Ví dụ: "chỗ mắt chỉ có da trơn, chỗ miệng là khẩu trang đen".'),
+  eyes: z
+    .enum(['drawn', 'hidden', 'blank'])
+    .nullable()
+    .describe('Chỉ dành cho character, loại khác để null. Trả lời theo điều vừa kể ở "head", chỉ xét mắt, không xét miệng. drawn: đã vẽ sẵn mắt, kể cả một mắt, chấm nhỏ hay mắt không có con ngươi. hidden: chỗ mắt bị kính đen, mặt nạ hay khăn che kín. blank: chỗ mắt chỉ có da trơn, phải ghép mặt vào mới có mắt, kể cả khi đeo kính trong, tóc mái phủ một phần, hay miệng và mũi bị che.'),
 });
 
 const role = `Bạn lập thẻ cho một kho tranh dùng để dựng phim hoạt hình từ truyện chữ. Mỗi lần bạn nhận ảnh xem thử của một file. Người chọn vai và đạo cụ sẽ chỉ đọc thẻ của bạn để tìm, nên thẻ phải cho biết đúng thứ có trên hình.
@@ -29,12 +36,12 @@ const role = `Bạn lập thẻ cho một kho tranh dùng để dựng phim ho�
 Cách đọc ảnh xem thử: ảnh chia thành ô, số của ô nằm ở góc. Có các loại ô:
 - toàn cảnh: cả file như họa sĩ lưu.
 - dáng: nhân vật ở một dáng, đã được ghép sẵn một khuôn mặt.
-- đầu: phần đầu của nhân vật khi CHƯA ghép mặt. Nhìn ô này để trả lời mục "face": thấy mắt hoặc miệng ở đây nghĩa là mặt đã vẽ liền vào thân. File không có ô này thì nhìn các ô dáng.
+- đầu: phần đầu của nhân vật khi CHƯA ghép mặt, luôn nằm riêng một ảnh. Chỉ ảnh này cho biết mắt đã vẽ liền vào thân hay chưa, nên chỉ nhìn nó để trả lời "head" và "eyes": mắt thấy ở các ô dáng và ô mặt là mắt ghép thêm. File không có ảnh này thì nhìn các ô dáng.
 - mặt: một khuôn mặt phóng to.
 - món: một lớp riêng của file.
 
 Tả điều nhìn thấy, theo thứ tự quan trọng khi chọn:
-- Nhân vật: giới tính và tuổi áng chừng, tóc, trang phục và màu, đồ đang cầm, nét nổi bật. Nếu không phải người bình thường thì nói rõ ngay câu đầu: con vật, yêu quái, robot, hình nộm, thân hình một màu, bóng đen.
+- Nhân vật: giới tính và tuổi áng chừng, tóc, trang phục và màu, đồ đang cầm, thứ che mặt, nét nổi bật. Không phải người bình thường thì tả rõ khác ở đâu: màu da, đầu, cổ, khớp.
 - Nơi chốn: trong nhà hay ngoài trời, là chỗ nào, ngày hay đêm, có những gì, còn chỗ trống cho nhân vật đứng hay không.
 - Đồ vật: là gì, chất liệu, màu, hình dáng, kích cỡ nếu đoán được, mở hay đóng, nguyên hay vỡ.
 - Hiệu ứng: hình dáng, màu, hướng.
@@ -50,7 +57,7 @@ Xem xong thì gọi công cụ submit, không cần viết gì thêm.`;
 /** BLUEPRINT 19.3. Looks at a file and writes what it shows, so that it can be found by meaning and not by file name. */
 export default defineBlock({
   id: 'asset.describe',
-  version: 2,
+  version: 3,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { index: AssetIndex, sheet: AssetSheet },
@@ -76,8 +83,8 @@ export default defineBlock({
     const problems = things.flatMap(t => {
       // Only such a file has faces that code can take out and lend to a body.
       if (bare !== (t.kind === 'faces')) return [bare ? `file này chỉ có mặt rời, không có thân nào, nên "${t.name}" phải là faces` : `"${t.name}" không phải faces: loại đó chỉ dành cho file toàn mặt rời`];
-      if (t.kind === 'character' && t.face === null) return [`"${t.name}" là character nên phải trả lời mục "face"`];
-      return t.kind !== 'character' && t.face !== null ? [`"${t.name}" không phải character nên "face" phải là null`] : [];
+      const acts = t.kind === 'character', off = (['body', 'head', 'eyes'] as const).filter(k => (t[k] === null) === acts).map(k => `"${k}"`).join(', ');
+      return off ? [`"${t.name}" ${acts ? 'là character nên phải trả lời' : 'không phải character nên phải để null'}: ${off}`] : [];
     });
     if (!manyThings(index)) return things.length === 1 ? problems : [...problems, `file này là một thứ nên cần đúng 1 mục, nhận ${things.length}`];
     const wanted = new Set(sheet.pages.flatMap(p => p.cells).filter(c => c.shows === 'item').map(c => c.n));
@@ -98,19 +105,21 @@ export default defineBlock({
   finish({ index, sheet }, { things }) {
     if (index.status !== 'ok') throw Error(`${index.name} là file hỏng`);
     const many = manyThings(index), owner = ownersOf(index, sheet);
-    const cards = things.map(({ cells, face, ...said }): AssetCard => {
+    const cards = things.map(({ cells, body, head: _, eyes, ...said }): AssetCard => {
       return {
         // Named by its first cell, so describing the file again gives the same thing the same id.
         id: many ? `${index.id}#${Math.min(...cells)}` : index.id,
         file: index.id,
         fileName: index.name,
         ...said,
+        looks: BODY[body ?? 'person'] + said.looks,
         layers: many ? index.items.map(l => l.path).filter(path => cells.includes(owner.get(path)!)) : [],
         seen: sheet.pages.flatMap(p => p.cells.filter(c => !many || cells.includes(c.n)).map(({ n, at }) => ({ picture: p.picture, n, at }))),
         poses: index.poses.length,
         faces: index.faces.length,
         faceSets: index.faceSets.map(s => s.name),
-        faceSource: said.kind !== 'character' ? null : face !== 'blank' ? 'baked' : index.faceSource === 'own' || index.faceSource === 'shared' ? index.faceSource : 'none',
+        // Only the eyes decide. A face laid over drawn eyes gives four; without one a man with a covered mouth has none.
+        faceSource: said.kind !== 'character' ? null : eyes !== 'blank' ? 'baked' : index.faceSource === 'own' || index.faceSource === 'shared' ? index.faceSource : 'none',
       };
     });
     return { cards: { id: index.id, cards } };

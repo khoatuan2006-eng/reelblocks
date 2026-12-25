@@ -16,6 +16,8 @@ type Content = Omit<PlannedCell, 'n' | 'at'>;
 
 const WIDTH = 1280;
 const PER_PAGE = 20;
+/** Width of the picture that shows nothing but the bare head. */
+const HEAD = 640;
 /** Every file with more items than this is one animation, each item a frame. A page of them shows what it is. */
 const MOST_ITEMS = 40;
 const SCENE_PARTS = 12;
@@ -26,15 +28,18 @@ const FACES = ['微笑', '生气', '大哭', '惊讶', '大笑', '叹气'];
 const POSES = [/^站/, /坐/, /跑/, /叉腰/, /摊/, /抱胸|指/];
 
 export function layout(index: Index): PlannedPage[] {
-  if (index.shape === 'character') return index.poses.length ? [characterPage(index)] : gridPages(faceSamples(index, PER_PAGE).map(closeUp));
+  if (index.shape === 'character') return index.poses.length ? characterPages(index) : gridPages(faceSamples(index, PER_PAGE).map(closeUp));
   if (index.shape === 'merged') return gridPages([whole]);
   if (index.shape === 'scene') return [scenePage(index.items)];
   const items = index.items.length > MOST_ITEMS ? pick(index.items, [], PER_PAGE) : index.items;
   return gridPages(items.map(item));
 }
 
-/** One large pose at the left; at the right five more poses, then the bare head and five faces. */
-function characterPage(index: Index): PlannedPage {
+/**
+ * One large pose at the left; at the right five more poses, then five faces. The bare head comes on a picture of its own:
+ * among the others a model took the eyes of the next cell for its own (measured 2026-12-25).
+ */
+function characterPages(index: Index): PlannedPage[] {
   const close: (LayerRef & { set?: string })[] = index.sampleFace ? [index.sampleFace] : faceSamples(index, 5);
   const face = close[0];
   const shifts = new Map(index.faceSets.map(s => [s.name, s.shift]));
@@ -48,17 +53,15 @@ function characterPage(index: Index): PlannedPage {
     crop: null,
   }));
   const crop = face ? headAround(face.box, 293 / 215) : null, body = asFiled(poses[0]!);
-  const zoomed: Content[] = !face ? [] : [
-    { shows: 'head', name: '', layers: [body], crop },
-    ...close.map((f): Content => ({ shows: 'face', name: nameOf(f), layers: [body, worn(f)], crop })),
-  ];
+  const zoomed = close.map((f): Content => ({ shows: 'face', name: nameOf(f), layers: [body, worn(f)], crop }));
   const places: Box[] = [
     [0, 0, 400, 760],
     ...Array.from({ length: 5 }, (_, i): Box => [400 + i * 176, 0, 576 + i * 176, 330]),
-    ...Array.from({ length: 6 }, (_, i): Box => cellAt(i, 3, 293, 215, 400, 330)),
+    ...Array.from({ length: 5 }, (_, i): Box => cellAt(i, 3, 293, 215, 400, 330)),
   ];
   const contents = [...dressed, ...zoomed], at = [...places.slice(0, dressed.length), ...places.slice(6, 6 + zoomed.length)];
-  return { width: WIDTH, height: 760, cells: contents.map((c, i) => ({ ...c, n: i + 1, at: at[i]! })) };
+  const [width, height] = [HEAD, Math.round((HEAD * 215) / 293)], head: PlannedCell = { shows: 'head', name: '', layers: [body], crop, n: contents.length + 1, at: [0, 0, width, height] };
+  return [{ width: WIDTH, height: 760, cells: contents.map((c, i) => ({ ...c, n: i + 1, at: at[i]! })) }, ...(face ? [{ width, height, cells: [head] }] : [])];
 }
 
 /** The scene as a whole, then its largest parts, because some hold a second picture under the first. */

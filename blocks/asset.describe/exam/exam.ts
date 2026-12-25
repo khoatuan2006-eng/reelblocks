@@ -21,6 +21,15 @@ const cases: Record<string, [about: string, say: Say]> = {
   psd_01a82ed1d575b263f811: ['唐僧: Đường Tăng', both(one('character', 'own', /sư|tăng/), known(/đường tăng|唐僧|tam tạng|唐三藏/i))],
   psd_dd672560f3ce860c2763: ['拉苏: mắt vẽ liền vào dáng', one('character', 'baked', /vest|com lê|âu phục|suit/, /cà vạt|cà-vạt/)],
   psd_2055365aa7b9fca749bd: ['卡卡西: Kakashi, mặt bị che kín', both(one('character', 'baked', /mặt nạ|khẩu trang|khăn|che/), known(/kakashi|卡卡西/i))],
+  // Bare heads out of the library, 2026-12-25. Only the eyes decide: a face laid over painted ones gives four, and without one a masked man has none.
+  psd_bd29128264fb439c7544: ['何大春: mắt và miệng vẽ sẵn, dù file có bộ mặt', one('character', 'baked')],
+  psd_2e0c9e304efa0ee06c93: ['持国天王: mắt vẽ sẵn rất nhỏ, miệng lẫn trong râu', one('character', 'baked')],
+  psd_1eca665f0c6ca1af5fc8: ['单眼独角: chỉ có một mắt, vẽ sẵn', one('character', 'baked')],
+  psd_50b1bfdf7797c0fe7d49: ['油女志辉: mắt khuất sau kính đen', one('character', 'baked', /kính/)],
+  psd_8ae5fe5e284a88bb7c7f: ['少年卡卡西: khăn che miệng, chỗ mắt để trống', one('character', 'own', /khăn|khẩu trang|mặt nạ|che/)],
+  psd_5b3ca73f47b56aed954a: ['桃地再不斩: băng quấn che miệng, chỗ mắt để trống', one('character', 'own', /băng|khăn|vải|che/)],
+  psd_8d6895231923718e089d: ['秘书: đeo kính trong, sau kính không có mắt', one('character', 'own', /kính/)],
+
   psd_b8c54ebd1be268d67257: ['豹子: một con báo ba dáng', one('character', 'baked', /báo/, /đốm/)],
   psd_a8cc2f7da2a9615acf33: ['Q版雪乃三视图: một cô gái ba góc nhìn', one('character', 'baked', /nữ|cô gái|cô bé/, /chibi|đồng phục/)],
   psd_e61134ecbbdf13208531: ['【新表情】豆豆眼: chỉ có mặt rời', one('faces', null)],

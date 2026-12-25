@@ -408,10 +408,10 @@ Hệ tọa độ dùng chung: nơi chốn rộng 1280 × 720 đơn vị, và ả
 |---|---|---|
 | `own` | PSD có nhóm mặt riêng | `asset.index` đọc từ lớp |
 | `shared` | PSD chỉ có một mặt mẫu, `sampleFace`. Dùng thêm bộ mặt chung, đặt vào đúng chỗ của mặt mẫu | `asset.index` đọc từ lớp |
-| `baked` | Mặt vẽ liền vào dáng, hoặc bị mặt nạ, khăn che nên không cần ghép | `asset.describe` nhìn hình |
+| `baked` | Mắt vẽ liền vào dáng, hoặc chỗ mắt bị kính đen, mặt nạ, khăn che kín, nên không ghép mặt | `asset.describe` nhìn hình |
 | `none` | Đầu để trống mà file không cho biết đặt mặt vào đâu | `asset.describe` nhìn hình |
 
-File không có lớp mặt thì chỉ mục ghi `unseen`. **File có nhóm mặt vẫn có thể là `baked`:** khoảng 8 trong 120 nhân vật xem thử có mắt vẽ sẵn trong dáng, ghép thêm mặt là thành bốn mắt. Vì vậy `asset.describe` xem ô "đầu chưa ghép mặt" của mọi nhân vật, và được sửa `own` thành `baked`.
+File không có lớp mặt thì chỉ mục ghi `unseen`. **File có nhóm mặt vẫn có thể là `baked`:** khoảng 8 trong 120 nhân vật xem thử có mắt vẽ sẵn trong dáng, ghép thêm mặt là thành bốn mắt. Vì vậy `asset.describe` xem ảnh "đầu chưa ghép mặt" của mọi nhân vật, và được sửa `own` thành `baked`. **Chỉ mắt quyết định, miệng thì không:** Kakashi hồi nhỏ và Zabuza che kín miệng nhưng chỗ mắt để trống, không ghép mặt là không có mắt.
 
 **Bộ mặt thứ hai thường nằm sai chỗ.** Họa sĩ đặt bộ chính `表情` lên đầu, nhưng quên bộ `表情豆豆眼` ở vị trí mặc định trong 768 trên 1.098 file có hai bộ. `faceSets` ghi độ dời `shift` của từng bộ. Ai ghép mặt cũng phải cộng `shift`, kể cả engine dựng phim.
 
@@ -534,8 +534,8 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
     "okStory":   { "block": "gate.approve@3",  "in": { "item": "facts.story" }, "sendBack": { "author": "facts" } },
     "scout":     { "block": "asset.scout@2",   "in": { "story": "okStory.item" } },
     "index":     { "block": "asset.index@2",   "each": "scout.fresh", "in": { "file": "$each" } },
-    "sheet":     { "block": "asset.sheet@2",   "each": "scout.fresh", "in": { "index": "index[$key].index" } },
-    "describe":  { "block": "asset.describe@2", "each": "scout.fresh", "in": { "index": "index[$key].index", "sheet": "sheet[$key].sheet" } },
+    "sheet":     { "block": "asset.sheet@3",   "each": "scout.fresh", "in": { "index": "index[$key].index" } },
+    "describe":  { "block": "asset.describe@3", "each": "scout.fresh", "in": { "index": "index[$key].index", "sheet": "sheet[$key].sheet" } },
     "cast":      { "block": "asset.cast@3",    "each": "okStory.item.needs", "in": { "need": "$each" }, "after": ["describe"] },
     "join":      { "block": "casting.join@2",  "in": { "story": "okStory.item", "choices": "cast[*].choice" } },
     "okCasting": { "block": "gate.approve@3",  "in": { "item": "join.casting" }, "sendBack": { "asset": "cast" } },
@@ -779,6 +779,7 @@ Hai dòng compiler, renderer và dòng test của engine **không còn áp dụn
 | `asset.index` | 24 PSD có lớp `表情_通用` | Tất cả phải ra `faceSource: shared`, điểm neo đúng chỗ mặt (đã soi bằng mắt đủ 24 file) |
 | `asset.index` | 16 file khó: nhóm mặt nằm trong nhóm dáng, dáng để rời, bộ mặt dùng chung, tranh nền vẽ nhiều lớp, file nhiều món… | Đúng dạng file, số dáng, số lớp mặt, số món |
 | `asset.describe` | `绿衣服路人` | Thẻ phải nói rõ đây là thân hình nộm xám, cổ máy |
+| `asset.describe` | Bảy đầu chưa ghép mặt: `何大春`, `持国天王`, `单眼独角`, `油女志辉`; `少年卡卡西`, `桃地再不斩`, `秘书` | Bốn file đầu là `baked`: mắt vẽ sẵn hoặc khuất sau kính đen. Ba file sau là `own`: chỗ mắt để trống, dù miệng bị che hay có đeo kính trong |
 | `asset.describe` | Món "một phong thư" trong `psd_ce434a6d55bca4559a37` | Có thẻ riêng cho đúng món đó, tìm "phong thư" phải ra |
 | `asset.cast` | Tôn Ngộ Không | Đạt: `psd_0d8580d685549e4d99ee` (大圣) hoặc `psd_4885696c16cc6390e0cd` (齐天大圣). Sai: `列车长` |
 | `asset.cast` | Đường Tăng | Đạt: `psd_01a82ed1d575b263f811` (唐僧) |
@@ -861,6 +862,18 @@ Mỗi câu mới thi một lần nên điểm còn dao động. `asset.cast`, `s
 **Tự xem lại trước khi nộp, 2026-12-25 [đo]:** cùng model, `scene.review` đạt 5/6 câu (hai bản tốt, câu mặt giận, ba câu có người hoặc mặt biến mất), mỗi câu một lần, 119–198 giây. Cả sáu lượt đều gọi `frames.closer` đúng một lần rồi mới nộp. Câu trượt là Minh biến mất giữa hai cut; sau khi `frames.closer` trả thêm mọi cut xếp cạnh nhau thì câu đó đạt 1/1 (158 giây). **Chưa đo:** hai bản tốt có bị chê oan sau lần sửa cuối đó không; đạo diễn thật làm việc với luật ba vòng ra sao; flow quay về bản ít lỗi nhất trong một lượt dựng thật. Ba điều này mới có test bằng agent giả.
 
 **Bài học về cách đo:** ngày đó cùng một câu thi được chạy tới năm lần vì sửa từng chút rồi thi lại. Từ nay gom thay đổi rồi mới thi, câu đã đạt thì không thi lại khi thay đổi không chạm tới nó, và ưu tiên dựng truyện mới hơn là dựng lại cảnh mẫu.
+
+**`asset.describe` bản 3, Gemini 3.5 Flash-Lite, 2026-12-25 [đo]:** thêm bảy câu về mắt, đề còn 22 câu.
+
+| Bản | Đo trên | Đạt |
+|---|---|---|
+| 2: một mục `face`, đầu chưa ghép mặt là một ô giữa các ô khác | 8 câu có chữ "mắt", ba lần | 18/24 lượt |
+| Hỏi riêng mắt, đầu vẫn là một ô giữa các ô khác | cả 22 câu, một lần | 17/22 |
+| 3: hỏi riêng mắt, đầu nằm riêng một ảnh | 7 file, gồm cả 5 file vừa trượt, một lần, chỉ xem câu trả lời về mắt và thân | 7/7 |
+| 3 | cả 22 câu, ba lần | **64/66 lượt** |
+| 3 | 8 câu có chữ "mắt" như dòng đầu, ba lần | 23/24 lượt |
+
+Hỏi khác đi không chữa được lỗi: model tả "mắt đen tròn" ở cái đầu không có mắt, tức là nhìn nhầm sang ô mặt bên cạnh. Tách đầu ra một ảnh riêng thì lời tả đúng với hình. Đổi lại mỗi nhân vật tốn thêm một ảnh, trung bình 0,0026 USD một file (cả lượt thi: 0,1718 USD, 301 giây). Hai lượt trượt thuộc `绿衣服路人` và `桃地再不斩`, mỗi câu 2/3: chỗ mắt để trống mà vẫn bị cho là đã có mắt. Chưa so với model mạnh hơn.
 
 Giá mỗi triệu token vào/ra, tra ngày 2026-12-24: Gemini 3.8 Flash 1,50/7,50 USD (tới hết 2026-12-31 chỉ một nửa; cấu hình ghi sẵn giá mới để trần chi phí không bị vượt), Gemini 3.5 Flash-Lite 0,30/2,50 USD, Gemini 3.1 Flash-Lite 0,25/1,50 USD. Để so: Haiku 5.5 0,10/0,50 USD, Sonnet 5.6 2/10 USD. Một ảnh là 1.120 token với Gemini 3, cỡ nào cũng vậy.
 
@@ -986,12 +999,12 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 ### 19.2 `asset.sheet` · code · mốc 1 · đã viết
 
 - **Nhận:** một `AssetIndex`.
-- **Trả:** `AssetSheet`: ảnh rộng 1280px chia ô có đánh số, và chú thích ô nào là gì. Hầu hết file chỉ cần một ảnh.
+- **Trả:** `AssetSheet`: ảnh rộng 1280px chia ô có đánh số, và chú thích ô nào là gì. Hầu hết file chỉ cần một ảnh, nhân vật cần hai.
 - **Các ô:**
 
 | Dạng file | Trong ảnh |
 |---|---|
-| Nhân vật | Một dáng đứng lớn, 5 dáng khác, **đầu chưa ghép mặt**, 5 mặt phóng to. Bộ mặt nào cũng có ít nhất một ô |
+| Nhân vật | Một dáng đứng lớn, 5 dáng khác, 5 mặt phóng to. Bộ mặt nào cũng có ít nhất một ô. **Đầu chưa ghép mặt nằm riêng một ảnh**, vì đặt cạnh các ô mặt thì model lấy mắt của ô bên cạnh **[đo]** |
 | Chỉ có mặt | 20 mặt, lấy đều các bộ |
 | Nhiều món | Mỗi món một ô, 20 ô mỗi ảnh. Quá 40 món thì luôn là khung hình của một đoạn hoạt hình, nên chỉ lấy 20 khung trải đều |
 | Bối cảnh | Toàn cảnh đúng như họa sĩ lưu, rồi 12 lớp lớn nhất |
@@ -1003,19 +1016,20 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Đề thi chỉ đếm được ô, không biết hình có đúng không.** Đổi cách vẽ thì phải soi lại bằng mắt: `npm run library -- sheet <tên>`. Mắt nằm trên tóc và nhân vật bốn mắt đều chỉ lộ ra khi nhìn.
 - **Từ repo cũ:** `cũ:story_workflow_ui/visual-editor/scripts/extract-one-psd.py`. Phần ghép mặt là viết mới.
 
-### 19.3 `asset.describe` · agent · mốc 1 · đã viết, chưa chạy với model thật
+### 19.3 `asset.describe` · agent · mốc 1 · đã viết, thi đạt 64/66 lượt
 
 - **Nhận:** `AssetIndex` và `AssetSheet` của một PSD.
 - **Trả:** một `AssetCard` cho mỗi nhân vật, hoặc mỗi thứ nếu PSD gộp nhiều món. Thẻ ghi các ô thuộc về nó, vì một thứ có thể được vẽ nhiều lần.
 - **Các bước:** nhìn ảnh → tả ngoại hình, trang phục, thời đại, phong cách vẽ → ghi các tên gọi có thể dùng để tìm, cả tiếng Việt lẫn tiếng Trung.
-- **Model ghi loại** (nhân vật, nền, đạo cụ, hiệu ứng). Với nhân vật, model nhìn ô đầu chưa ghép mặt và cho biết mặt đã vẽ liền hay chưa.
+- **Model ghi loại** (nhân vật, nền, đạo cụ, hiệu ứng). Với nhân vật, model nhìn ảnh đầu chưa ghép mặt, kể ở chỗ mắt và chỗ miệng có gì, rồi trả lời riêng về mắt: vẽ sẵn, bị che kín, hay để trống. Code suy ra `faceSource` từ mắt, model không tự kết luận.
+- **Thân là gì cũng hỏi riêng:** người, con vật, sinh vật, người máy, hình nộm, bóng một màu. Không phải người thì code ghi điều đó lên đầu `looks`, để người chọn vai không bỏ sót.
 - **Tên file là manh mối tốt cho file nhiều món.** Nhiều file ghi đủ tên từng món, ví dụ `地球北极，地球南极，地球全貌…`, nhưng thứ tự chưa chắc trùng thứ tự lớp.
 - **Model không được tự khai số liệu.** Số dáng, số mặt, nguồn mặt `own` và `shared` do code chép từ chỉ mục. `knownAs` chỉ ghi khi tên file hoặc hình cho thấy rõ là ai.
-- **Chặn khi:** có ô món không thuộc đúng một thẻ, thiếu `looks`, trỏ tới ô không có trong ảnh, nhân vật mà không trả lời mục mặt; file nhân vật không có dáng nào mà không ghi là `faces`, hoặc ngược lại.
+- **Chặn khi:** có ô món không thuộc đúng một thẻ, thiếu `looks`, trỏ tới ô không có trong ảnh, nhân vật mà không trả lời về thân, đầu và mắt, hoặc thứ khác mà lại trả lời; file nhân vật không có dáng nào mà không ghi là `faces`, hoặc ngược lại.
 - **Phong cách vẽ là danh sách đóng** năm mục. Để model tự viết thì mỗi thẻ một kiểu chữ, và `casting.join` báo lệch phong cách ở mọi phim.
 - **Máy và ngân sách:** `network`. 3 lần gọi, 0,02 USD, 10 phút. File 40 món cần khoảng 6.000–8.000 token trả lời **[ước]**.
 - **Lệnh:** `npm run library -- cards --shape=sheet,single --usd=0.5`.
-- **Đề thi:** 15 câu, đáp án soi bằng mắt.
+- **Đề thi:** 22 câu, đáp án soi bằng mắt.
 - **Từ repo cũ:** không có. Đây là phần kho cũ thiếu.
 
 ### 19.4 `story.facts` · agent · mốc 1 · đã viết, chờ chạy với model thật
