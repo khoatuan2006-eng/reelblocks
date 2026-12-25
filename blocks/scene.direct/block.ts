@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineBlock, maybe, type Part } from '#core';
 import { CutDraft, FPS, FrameSet, MusicDraft, phrasesOf, ScenePack, ScenePlan, SceneState, secondOf } from '#contracts';
-import { framesOf, openBench, planOf, soundsOf } from './bench.ts';
+import { framesOf, looksOf, openBench, planOf, soundsOf } from './bench.ts';
 import { numbered } from './numbers.ts';
 import { role } from './role.ts';
 import { inOrder, standing, wrongOverall } from './rules.ts';
@@ -9,7 +9,7 @@ import { inOrder, standing, wrongOverall } from './rules.ts';
 /** BLUEPRINT 19.10. Stages one scene by looking at what it stages. */
 export default defineBlock({
   id: 'scene.direct',
-  version: 4,
+  version: 5,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { pack: ScenePack, before: maybe(SceneState) },
@@ -25,6 +25,8 @@ export default defineBlock({
   async check({ pack }, draft, desk) {
     return wrongOverall(draft, pack, await soundsOf(desk));
   },
+
+  owed: (_input, _draft, { calls }) => (looksOf(calls).changed ? ['Bạn đã sửa mà chưa nhìn lại cả cảnh. Gọi plan.overview, xem kỹ ảnh trả về, rồi mới nộp.'] : []),
 
   async finish({ pack, before }, { cuts: drafts, music }, desk) {
     const scene = pack.scene.id;

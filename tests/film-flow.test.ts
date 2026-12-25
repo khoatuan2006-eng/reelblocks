@@ -75,9 +75,11 @@ function studio() {
       if (job.block.id === 'scene.direct') {
         const cuts = /\bb3\b/.test(said) ? [cut('b3.1', { caption: false })] : [cut('b1.1', { caption: false, things: [lan, letter] }), cut('b2.1', { caption: false })];
         for (const c of cuts) await use('plan.put_cut', handed(c));
+        await use('plan.overview');
         return use('submit');
       }
       const asked = [...said.matchAll(/^- ((b\d+)\.m\d+)/gm)];
+      await use('frames.closer');
       return use('submit', { answers: asked.map(([, mustSee, beat]) => ({ mustSee, verdict: 'seen', cut: `${beat}.1`, sees: 'có trên hình' })), faults: [] });
     },
   };

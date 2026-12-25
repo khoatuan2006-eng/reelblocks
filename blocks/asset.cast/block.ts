@@ -43,7 +43,7 @@ export default defineBlock({
   input: { need: AssetNeed },
   output: { choice: CastChoice },
   tools: ['assets.search', 'assets.compare', 'assets.view', 'assets.card', 'assets.cut'],
-  budget: { calls: 12, usd: 0.3, minutes: 5 },
+  budget: { calls: 12, usd: 0.3, minutes: 10 },
   role,
   draft: Draft,
 

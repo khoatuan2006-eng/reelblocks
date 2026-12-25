@@ -1,4 +1,4 @@
-import { VIEW, type Cut, type Cutout, type Step, type Taken, type Thing, type TimingLock } from '#contracts';
+import { VIEW, type Box, type Cut, type Cutout, type Step, type Taken, type Thing, type TimingLock } from '#contracts';
 
 /** A cut as far as eyes are concerned. */
 export type Shot = Omit<Cut, 'sounds'>;
@@ -210,6 +210,22 @@ export function inPicture(film: Film, cut: Shot, start: number, name: string, lo
   const corners = parts.flatMap(({ box: [l, t, r, b] }) => ([[l, t], [r, t], [r, b], [l, b]] as const).map(p => at(view, p)));
   const inside = (axis: 0 | 1, full: number) => Math.min(full, Math.max(...corners.map(c => c[axis]))) - Math.max(0, Math.min(...corners.map(c => c[axis])));
   return inside(0, VIEW.width) >= NOTICED && inside(1, VIEW.height) >= NOTICED;
+}
+
+/** The faces in the picture at one frame of a cut, in the units of `VIEW`. Whoever looks away has none. What stands before a face is not reckoned with. */
+export function facesAt(film: Film, cut: Shot, start: number, local: number): { who: string; face: string; box: Box }[] {
+  const look = through(lookAt(cut, local));
+  return cut.things.flatMap(({ name, what }) => {
+    const asset = film.cast[what]!;
+    if (asset.card.kind !== 'character') return [];
+    const { parts, matrix, opacity } = thingAt(film, cut, start, name, local), mask = parts.find(p => (asset.faces as Cutout[]).includes(p)), pose = parts[0]!;
+    if (opacity < 0.05 || (asset.faces.length && !mask)) return [];
+    // A face drawn into the pose is where a head is.
+    const { head: [x, y], length } = gauge(asset, pose.name), half = length * 0.1, [l, t, r, b] = mask?.box ?? [x - half, y - half, x + half, y + half];
+    const corners = ([[l, t], [r, t], [r, b], [l, b]] as const).map(p => at(times(look, matrix), p)), xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
+    const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(Math.round) as Box, [cx, cy] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+    return cx > 0 && cy > 0 && cx < VIEW.width && cy < VIEW.height ? [{ who: name, face: (mask ?? pose).name, box }] : [];
+  });
 }
 
 export interface Look {

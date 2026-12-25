@@ -138,6 +138,42 @@ test('the reviewer sends back a few times, then the user sees it anyway; the use
   assert.ok((await flow.run(later, { words: one })).done);
 });
 
+test('when nothing may be sent back any more, the user gets the try with least wrong in it, not the last', async () => {
+  // Faults of the 1st, 2nd and 3rd try, and which of them the user should see.
+  const counted = defineBlock({ ...judge, faults: ({ line }) => Number(/\d+$/.exec(line.text)![0]) });
+  for (const [faults, best] of [[[3, 1, 2], 1], [[1, 3, 2], 1], [[3, 2, 1], 1], [[2, 2, 2], 2]] as const) {
+    const store = new Store(':memory:'), { thinker, asked } = player((name, n) => (name === 'line.write' ? { text: `bản ${n} lỗi ${faults[(n - 1) % 3]}` } : { good: false }));
+    const flow = new Flow(lined(), { ...all, 'line.judge': counted }), one = { words: [words.words[0]!] }, open = () => new Runner({ store, tools: [], limits: {}, thinkerFor: () => thinker });
+    const shown = (steps: Step[]) => (steps.find(s => s.at === 'verse/w1/ok')!.gate!.given.item as { text: string }).text;
+    let runner = open(), end = await flow.run(runner, { words: one });
+    const nth = faults.lastIndexOf(best as never) + 1;
+    assert.deepEqual([at(end.steps, 'waiting'), shown(end.steps), asked.length], [['verse/w1/ok'], `bản ${nth} lỗi ${best}`, 6], 'lấy lại bản cũ không tốn lượt nào');
+
+    // The user speaks of what they saw, and what was made before they spoke is not brought back.
+    runner.decide(runner.waiting[0]!.key, { sendBack: 'line', notes: [{ by: 'user', about: null, text: 'Bớt buồn đi.' }] });
+    runner = open();
+    end = await flow.run(runner, { words: one });
+    assert.match(shown(end.steps), /^bản [456] /);
+    assert.equal(asked.length, 12);
+    approve(runner);
+    assert.ok((await flow.run(open(), { words: one })).done);
+  }
+});
+
+test('a try made from other things is not brought back', async () => {
+  // The judge sends the first line back and, the second time, the word it was made from.
+  const both = defineBlock({ ...judge, sendBack: ({ line }, { verdict }) => (verdict.good ? [] : [{ to: /nắng/.test(line.text) ? 'line' : 'word', notes: [{ by: 'reviewer', about: 'w1', text: `chưa hay: ${line.text}` }] }]), faults: ({ line }) => Number(/\d+$/.exec(line.text)![0]) });
+  const pick = defineBlock({ ...agent, id: 'word.pick', input: { word: Word }, output: { word: Word }, draft: z.object({ text: z.string() }), brief: () => [], check: () => [], finish: ({ word }, { text }) => ({ word: { ...word, text } }) });
+  const f = lined();
+  f.nodes.pick = { block: 'word.pick@1', each: 'list.words.words', in: { word: '$each' } };
+  f.nodes.verse.nodes.write.in.word = 'pick[$key].word';
+  f.nodes.verse.nodes.judge.sendBack = { line: 'write', word: 'pick' };
+  f.nodes.verse.nodes.judge.max = 1;
+  const { thinker } = player((name, n) => (name === 'word.pick' ? { text: `từ ${n}` } : name === 'line.write' ? { text: `mưa bản ${n} lỗi ${n}` } : { good: false }));
+  const end = await new Flow(f, { ...all, 'line.judge': both, 'word.pick': pick }).run(new Runner({ store: new Store(':memory:'), tools: [], limits: {}, thinkerFor: () => thinker }), { words: { words: [words.words[0]!] } });
+  assert.equal((end.steps.find(s => s.at === 'verse/w1/ok')!.gate!.given.item as { text: string }).text, 'mưa bản 2 lỗi 2');
+});
+
 test('work that comes back unchanged does not go round for ever', async () => {
   const { thinker } = player(block => (block === 'line.write' ? { text: 'y như cũ' } : { good: true }));
   const flow = new Flow(lined(), all), runner = new Runner({ store: new Store(':memory:'), tools: [], limits: {}, thinkerFor: () => thinker }), one = { words: [words.words[0]!] };

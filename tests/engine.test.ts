@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { CutDraft, type Beat, type Taken } from '#contracts';
-import { thingAt } from '../packages/engine/stage.ts';
+import { facesAt, thingAt } from '../packages/engine/stage.ts';
 import { castSheetTool, framesDrawTool, type FrameJob, type Frames } from '#engine';
 import { Theatre } from '../packages/engine/draw.ts';
 import { captionAt } from '../packages/engine/words.ts';
@@ -29,6 +29,17 @@ test('a role stands with its feet at (x, y) and is as tall as its size; a prop i
 test('the camera frames the place and moves nothing in it', async () => {
   const { at } = await shoot([cut('b1.1', { things: [{ ...thu, x: 900, y: 300 }], camera: { from: { x: 640, y: 360, zoom: 1 }, to: { x: 900, y: 300, zoom: 2 } } })], 1);
   assert.deepEqual(await Promise.all([at(640, 360), at(640 + 95, 360), at(640 + 105, 360)]), ['thư', 'thư', 'phòng']);
+});
+
+test('it is known where every face is in the picture, and whose', () => {
+  const faces = (things: object[], camera: object = { from: { x: 640, y: 360, zoom: 1 } }) => {
+    const cuts = timed([CutDraft.parse(cut('b1.1', { things, camera }))], pack);
+    return facesAt({ cuts, cast, timing: pack.timing }, cuts[0]!, 0, 30).map(f => [f.who, f.face, ...f.box]);
+  };
+  // 40 wide on a body 200 tall that stands 400 tall here.
+  assert.deepEqual(faces([lan, { ...thu, x: 900 }]), [['lan', 'cười', 360, 220, 440, 300]]);
+  assert.deepEqual(faces([lan], { from: { x: 400, y: 360, zoom: 2 } }), [['lan', 'cười', 560, 80, 720, 240]]);
+  assert.deepEqual([faces([{ ...lan, face: null }]), faces([{ ...lan, x: 1400 }]), faces([{ ...lan, opacity: 0 }])], [[], [], []], 'quay lưng, ngoài khung, đã mờ hết');
 });
 
 test('steps move a thing in time, a new pose keeps the feet, and a thing on another goes along, mirrored too', async () => {

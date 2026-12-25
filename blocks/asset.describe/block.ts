@@ -56,7 +56,7 @@ export default defineBlock({
   input: { index: AssetIndex, sheet: AssetSheet },
   output: { cards: AssetCards },
   tools: [],
-  budget: { calls: 3, usd: 0.02, minutes: 4 },
+  budget: { calls: 3, usd: 0.02, minutes: 10 },
   role,
   draft: z.object({ things: z.array(Thing).min(1) }),
 

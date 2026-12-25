@@ -31,15 +31,23 @@ export class CalledIde implements Thinker {
 
   think(job: AgentJob, { hold }: Pick<Parameters<Thinker['think']>[1], 'hold'>): Promise<void> {
     return hold('agy', async () => {
-      const { id, done } = this.#desk.put(job), over = new AbortController(), started = Date.now();
+      const { id, done } = this.#desk.put(job), over = new AbortController(), started = Date.now(), { minutes } = job.block.budget;
+      // Both calls together, so that one that hangs does not hold up the film.
+      const late = new AbortController(), clock = setTimeout(() => late.abort(), minutes * 60_000), closed = this.#closed.signal, stop = AbortSignal.any([over.signal, late.signal, closed]);
       this.#say(`Antigravity nhận ${job.block.id}…`);
       try {
         let said = '';
-        for (let call = 0; call < CALLS && !job.done; call++) said = await Promise.race([done.then(() => ''), this.#call(id, AbortSignal.any([over.signal, this.#closed.signal]))]);
-        if (!job.done) this.#desk.giveUp(id, `Antigravity dừng ${CALLS} lần mà chưa nộp bài. Lời cuối: ${said || '(không nói gì)'}`);
+        for (let call = 0; call < CALLS && !job.done && !stop.aborted; call++) said = await Promise.race([done.then(() => ''), this.#call(id, stop)]);
+        if (!job.done) {
+          const why = late.signal.aborted ? `Antigravity chưa nộp bài sau ${minutes} phút` : `Antigravity dừng ${CALLS} lần mà chưa nộp bài. Lời cuối: ${said || '(không nói gì)'}`;
+          // Work cut short by the user is not finished work.
+          if (closed.aborted) this.#desk.giveUp(id, 'Lệnh đã dừng');
+          else if (await this.#desk.handInAsItLies(id, why)) this.#say(`${why}. Đã nộp bản đang có trên bàn.`);
+        }
         await done;
         this.#say(`Antigravity xong ${job.block.id} sau ${Math.round((Date.now() - started) / 1000)} giây`);
       } finally {
+        clearTimeout(clock);
         over.abort();
       }
     });
@@ -55,8 +63,6 @@ const program = (): string => {
   return existsSync(own) ? own : 'agy';
 };
 
-/** So that one that hangs does not hold up the film for ever. */
-const LONGEST = 30 * 60_000;
 /** The lock of the box once more: Antigravity takes a hook that is too slow for a yes, but never overrules these. */
 const settings = JSON.stringify({ permissions: { deny: ['command(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)', 'download_url(*)'] } });
 
@@ -64,14 +70,14 @@ function run(args: string[], folder: string, signal?: AbortSignal): Promise<{ ou
   // It signs in as the user. The keys of the API are not for it.
   const { GEMINI_API_KEY: _, ANTHROPIC_API_KEY: __, ...env } = process.env;
   return new Promise(tell => {
-    const child = execFile(program(), args, { cwd: folder, env, signal, timeout: LONGEST, maxBuffer: 2 ** 26 }, (error, out, err) => tell({ out: out.trim(), error: error ? err.trim() || error.message : '' }));
+    const child = execFile(program(), args, { cwd: folder, env, signal, maxBuffer: 2 ** 26 }, (error, out, err) => tell({ out: out.trim(), error: error ? err.trim() || error.message : '' }));
     child.stdin?.end();
   });
 }
 
 /** Calls Antigravity's command line in `folder`. Fails right away when it is not there, not signed in, or lacks the model. */
 export async function openAntigravity(model: string, folder: string): Promise<Call> {
-  const { out, error } = await run(['models'], folder), known = out.split('\n').map(l => l.split('\t')[0]!.trim()).filter(l => /^[a-z][\w.-]*$/.test(l));
+  const { out, error } = await run(['models'], folder, AbortSignal.timeout(60_000)), known = out.split('\n').map(l => l.split('\t')[0]!.trim()).filter(l => /^[a-z][\w.-]*$/.test(l));
   if (error || !known.length) throw Error(`Chưa gọi được Antigravity. Cần cài bản dòng lệnh agy và đăng nhập bằng lệnh "agy login". ${(error || out).slice(0, 300)}`);
   if (!known.includes(model)) throw Error(`Antigravity không có model ${model}. Có: ${known.join(', ')}`);
   return async (id, signal) => {

@@ -1,8 +1,8 @@
 import { createCanvas, type Canvas, type SKRSContext2D as Context } from '@napi-rs/canvas';
 import type { Files, Tool } from '#core';
-import { entryOf, VIEW, type Beat, type Taken } from '#contracts';
+import { entryOf, VIEW, type Beat, type Box, type Taken } from '#contracts';
 import { Theatre } from './draw.ts';
-import { at, frameOf, gauge, inPicture, lookAt, through, type Film } from './stage.ts';
+import { at, facesAt, frameOf, gauge, inPicture, lookAt, through, type Film } from './stage.ts';
 import { boxOf, label } from './words.ts';
 
 export interface FrameJob {
@@ -18,6 +18,8 @@ export interface Frames {
   pictures: string[];
   /** Words that the edge of the picture cuts off. */
   cropped: { cut: string; text: string }[];
+  /** For every shot, whose faces are in it and where. */
+  faces: { who: string; face: string; box: Box }[][];
 }
 
 const jpeg = async (files: Files, canvas: Canvas): Promise<string> => files.put(await canvas.encode('jpeg', 85), 'jpg');
@@ -27,16 +29,17 @@ export const framesDrawTool = (files: Files): Tool => {
   const stage = new Theatre(files);
   return {
     name: 'frames.draw',
-    version: 2,
+    version: 3,
     needs: 'render',
     async call({ film, beats, shots, sheet }: FrameJob): Promise<Frames> {
       const across = !sheet ? 1 : shots.length <= 1 ? 1 : shots.length <= 4 ? 2 : shots.length <= 9 ? 3 : 4, width = VIEW.width / across, height = VIEW.height / across;
-      const canvas = sheet ? createCanvas(VIEW.width, height * Math.ceil(shots.length / across)) : null, pictures: string[] = [];
+      const canvas = sheet ? createCanvas(VIEW.width, height * Math.ceil(shots.length / across)) : null, pictures: string[] = [], faces: Frames['faces'] = [];
       for (const [i, { cut: id, moment, ruler }] of shots.entries()) {
         const index = film.cuts.findIndex(c => c.id === id), cut = film.cuts[index];
         if (!cut) throw Error(`Không có cut ${id}`);
         const start = startOf(film, index), local = Math.max(entryOf(cut), Math.round(frameOf(cut, moment)));
         const frame = await stage.frame(film, start + local, sheet ? width : VIEW.width, beats);
+        faces.push(facesAt(film, cut, start, local));
         if (ruler) drawRuler(frame.getContext('2d'), film, index, local);
         if (!canvas) {
           pictures.push(await jpeg(files, frame));
@@ -49,7 +52,7 @@ export const framesDrawTool = (files: Files): Tool => {
       if (canvas) pictures.push(await jpeg(files, canvas));
       const drawn = new Set(shots.map(s => s.cut));
       const cropped = film.cuts.filter(c => drawn.has(c.id)).flatMap(c => c.words.filter(cutOff).map(w => ({ cut: c.id, text: w.text })));
-      return { pictures, cropped };
+      return { pictures, cropped, faces };
     },
   };
 };

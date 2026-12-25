@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { contract, FileName, type Of } from '#core';
+import { Box } from './library-file.ts';
 import { BeatId, NeedId, SceneId } from './story-facts.ts';
 
 /**
@@ -178,9 +179,20 @@ export type ScenePlan = Of<typeof ScenePlan>;
 /** Every cut as a viewer sees it: its start, middle and end, and more moments when something shows only between those. */
 export const FrameSet = contract(
   'FrameSet',
-  3,
-  /** `heard`: the words read while the cut is on. */
-  z.object({ scene: SceneId, cuts: z.array(z.object({ cut: CutId, beat: BeatId, seconds: z.number().positive(), heard: z.string(), shots: z.array(z.object({ moment: Moment, picture: FileName })).min(1) })).min(1) }),
+  4,
+  z.object({
+    scene: SceneId,
+    cuts: z.array(z.object({
+      cut: CutId,
+      beat: BeatId,
+      seconds: z.number().positive(),
+      /** The words read while the cut is on. */
+      heard: z.string(),
+      shots: z.array(z.object({ moment: Moment, picture: FileName })).min(1),
+      /** Every face anyone wears in this cut, once, in the shot where it is largest: which shot, counted from 0, and where in its picture. */
+      faces: z.array(z.object({ shot: z.number().int().nonnegative(), box: Box })),
+    })).min(1),
+  }),
 );
 export type FrameSet = Of<typeof FrameSet>;
 

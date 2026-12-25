@@ -1,5 +1,6 @@
 import { defineBlock, type Part } from '#core';
-import { FrameSet, ReviewDraft, ReviewReport, SceneBrief } from '#contracts';
+import { FrameSet, ReviewDraft, ReviewReport, SceneBrief, type Scene } from '#contracts';
+import { openBench } from './closer.ts';
 
 const role = `Bạn là người xem khó tính, soát một cảnh phim hoạt hình dựng từ truyện chữ trước khi nó tới tay khán giả. Bạn nhận lời đọc của cảnh, danh sách những điều người xem phải thấy, một ảnh cho biết ai là ai, rồi các khung hình của từng cut theo thứ tự: đầu, giữa, cuối, và thêm những lúc có thứ chỉ hiện thoáng qua. Mỗi khung ghi giây của nó, tính từ đầu cut. Bạn cũng được cho biết bối cảnh của truyện, để xét người trong hình có cảm thấy đúng điều truyện muốn không. Bạn không dựng cảnh này và không biết người dựng định làm gì. Chỉ tin vào hình.
 
@@ -23,20 +24,29 @@ Phần 2, "faults": những lỗi khác một người xem sẽ nhận ra. Khôn
 - mend: scene khi dựng lại là sửa được. asset khi chính tranh của một thứ không dùng được, và ghi mã của nó vào "need". user khi chỉ người dùng quyết được.
 - "what": nói rõ sai ở đâu trên hình để người khác sửa được mà không phải hỏi lại.
 
-Đừng kết luận cảnh đạt hay không: người khác sẽ tính từ câu trả lời của bạn. Xong thì gọi submit.`;
+Đừng kết luận cảnh đạt hay không: người khác sẽ tính từ câu trả lời của bạn.
+
+# Cách làm
+1. Xem hết các khung hình, nghĩ sẵn câu trả lời cho cả hai phần.
+2. Gọi frames.closer đúng một lần: bạn nhận mọi khuôn mặt trong cảnh, phóng to, những chỗ bạn chỉ ra trong "spots", và mọi cut xếp cạnh nhau theo thứ tự. Hãy chỉ ra chỗ của từng lỗi định ghi và từng điều còn chưa chắc.
+3. So từng câu trả lời với ảnh phóng to. Mặt là cảm xúc khác với bạn tưởng thì đổi câu trả lời; lỗi nhìn gần không còn là lỗi thì bỏ; thấy lỗi mới thì thêm. Rồi đi dọc các cut xếp cạnh nhau: người ở cut trước đứng chỗ nào, cut sau nhìn đúng chỗ đó mà không thấy họ, hoặc họ đã sang chỗ khác, thì là lỗi, trừ khi truyện nói họ đi. Khung hình không nhìn tới chỗ đó thì không phải lỗi. Điều đã đúng thì giữ nguyên, đừng đổi ý chỉ vì được xem lại.
+4. Gọi submit.`;
+
+const mustsOf = (scene: Scene): string[] => scene.beats.flatMap(b => b.mustSee.filter(m => m.level === 'must').map(m => m.id));
 
 /** BLUEPRINT 19.11. Looks at the frames of a scene with fresh eyes. It never sees the plan or the director's reasons. */
 export default defineBlock({
   id: 'scene.review',
-  version: 4,
+  version: 5,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { brief: SceneBrief, frames: FrameSet },
   output: { report: ReviewReport },
-  tools: [],
-  budget: { calls: 3, usd: 0.5, minutes: 5 },
+  tools: ['pictures.tile'],
+  budget: { calls: 5, usd: 0.5, minutes: 10 },
   role,
   draft: ReviewDraft,
+  bench: ({ frames }, desk) => openBench(frames, desk),
 
   brief({ brief: { scene, who }, frames }): Part[] {
     const nameOf = (id: string) => who.names.find(n => n.need === id)?.name ?? id;
@@ -67,10 +77,20 @@ export default defineBlock({
     ];
   },
 
+  /** Once, not until it is sure: a second look finds a face misread in a small picture, a third only wears out what was right. */
+  owed({ frames }, { answers, faults }, { calls }) {
+    const doubt = faults.length > 0 || answers.some(a => a.verdict === 'unsure') || frames.cuts.some(c => c.faces.length);
+    return doubt && !calls.length ? ['Bạn chưa xem lại. Gọi frames.closer một lần, so câu trả lời với các khuôn mặt và những chỗ được phóng to, rồi nộp.'] : [];
+  },
+
   finish({ brief: { scene } }, { answers, faults }) {
-    const musts = scene.beats.flatMap(b => b.mustSee.filter(m => m.level === 'must').map(m => m.id));
-    const passed = answers.every(a => a.verdict === 'seen' || !musts.includes(a.mustSee)) && !faults.some(f => f.weight === 'wrong');
+    const passed = answers.every(a => a.verdict === 'seen' || !mustsOf(scene).includes(a.mustSee)) && !faults.some(f => f.weight === 'wrong');
     return { report: { scene: scene.id, answers, faults, passed } };
+  },
+
+  faults({ brief: { scene } }, { report: { answers, faults } }) {
+    const wrong = faults.filter(f => f.weight === 'wrong').length + answers.filter(a => a.verdict !== 'seen' && mustsOf(scene).includes(a.mustSee)).length;
+    return wrong * 100 + faults.filter(f => f.weight === 'better').length;
   },
 
   /** Nothing goes back from a scene that passed. What only the user can mend goes on to them. */

@@ -1,15 +1,17 @@
 import { z } from 'zod';
 import { SentBack, type Bench, type Desk, type Part, type Tool } from '#core';
-import { CutByNumber, CutId, FPS, MusicDraft, NeedId, type CutDraft, type FrameSet, type ScenePack, type ScenePlan, type SceneState, type Taken } from '#contracts';
+import { CutByNumber, CutId, FPS, MusicDraft, NeedId, type Box, type CutDraft, type FrameSet, type ScenePack, type ScenePlan, type SceneState, type Taken } from '#contracts';
 import type { SoundInfo } from '#assets';
 import type { Film, FrameJob, Frames } from '#engine';
 import { cutNumbered, named } from './numbers.ts';
-import { beatOf, clearFrom, framed, heardIn, inOrder, momentsOf, notesOn, timed, unheard, wrongIn, type Draft } from './rules.ts';
+import { beatOf, clearFrom, framed, heardIn, inOrder, momentsOf, notesOn, timed, unheard, wrongIn, wrongOverall, type Draft } from './rules.ts';
 
 const Text = z.string().trim().min(1);
 const Moment = z.number().min(0).max(1);
 /** Cuts on one overview picture. */
 const ON_ONE = 9;
+/** Times the director may look at the whole scene and mend it. The look after the last mending ends the work. */
+const ROUNDS = 3;
 
 type Tools = Pick<Desk, 'tool'>;
 
@@ -24,8 +26,25 @@ const draw = (desk: Tools, cuts: CutDraft[], pack: ScenePack, shots: FrameJob['s
 /** Every cut, large, at the moments that show all there is in it. */
 export async function framesOf(desk: Tools, cuts: CutDraft[], pack: ScenePack): Promise<FrameSet> {
   const heard = heardIn(cuts, pack), film = timed(cuts, pack).map(c => ({ ...c, moments: momentsOf(c) }));
-  const pictures = (await draw(desk, cuts, pack, film.flatMap(c => c.moments.map(moment => ({ cut: c.id, moment }))), false)).pictures.values();
-  return { scene: pack.scene.id, cuts: film.map(c => ({ cut: c.id, beat: c.beat, seconds: c.frames / FPS, heard: heard.get(c.id)!, shots: c.moments.map(moment => ({ moment: Math.max(moment, clearFrom(c)), picture: pictures.next().value! })) })) };
+  const drawn = await draw(desk, cuts, pack, film.flatMap(c => c.moments.map(moment => ({ cut: c.id, moment }))), false), pictures = drawn.pictures.values(), faces = drawn.faces.values();
+  return {
+    scene: pack.scene.id,
+    cuts: film.map(c => ({
+      cut: c.id, beat: c.beat, seconds: c.frames / FPS, heard: heard.get(c.id)!,
+      shots: c.moments.map(moment => ({ moment: Math.max(moment, clearFrom(c)), picture: pictures.next().value! })),
+      faces: largest(c.moments.map(() => faces.next().value!)),
+    })),
+  };
+}
+
+/** Every face of a cut once, from the shot where it is largest. */
+function largest(shots: Frames['faces']): FrameSet['cuts'][number]['faces'] {
+  const wide = ({ box: [left, , right] }: { box: Box }) => right - left, best = new Map<string, { shot: number; box: Box }>();
+  for (const [shot, faces] of shots.entries()) for (const { who, face, box } of faces) {
+    const key = `${who}/${face}`, known = best.get(key);
+    if (!known || wide({ box }) > wide(known)) best.set(key, { shot, box });
+  }
+  return [...best.values()];
 }
 
 /** What must be seen in a beat and never comes into the picture while that beat is on, for beats that have a cut. */
@@ -52,13 +71,27 @@ export async function planOf(desk: Tools, { cuts, music }: Draft, pack: ScenePac
 
 export const soundsOf = (desk: Tools): Promise<SoundInfo[]> => desk.tool('sounds.list', {});
 
+/** How often the whole scene was looked at after a change, and whether it changed since. */
+export function looksOf(calls: Desk['calls']): { looks: number; changed: boolean } {
+  let looks = 0, changed = true, touched = false;
+  for (const { tool } of calls) {
+    if (tool === 'plan.put_cut' || tool === 'plan.drop_cut') changed = touched = true;
+    else if (tool === 'plan.overview' && changed) looks++, changed = false;
+  }
+  return { looks, changed: changed && touched };
+}
+
 /** Where the director works: cuts are written and seen one at a time (BLUEPRINT 9.2). */
-export function openBench({ pack, before }: { pack: ScenePack; before: SceneState | null }, desk: Desk, earlier: Draft | undefined): Bench<Draft> {
+export function openBench({ pack, before }: { pack: ScenePack; before: SceneState | null }, desk: Desk, earlier: Draft | undefined): Required<Bench<Draft>> {
   let cuts = [...(earlier?.cuts ?? [])], music = earlier?.music ?? [];
   const seconds = (frames: number) => `${(frames / FPS).toFixed(1)} giây`;
   const plan = (): string => {
     const lines = timed(cuts, pack).map(c => `${c.id} (${seconds(c.frames)})`), open = pack.scene.beats.filter(b => !cuts.some(c => c.id.startsWith(`${b.id}.`))).map(b => b.id);
     return `Trên bàn: ${lines.join(', ') || 'chưa có cut nào'}.${open.length ? ` Chưa dựng: ${open.join(', ')}.` : ' Mọi beat đều có cut.'}`;
+  };
+  /** Mending has an end, or a director that is never content would never hand in. What cannot be handed in may always be mended. */
+  const mayMend = async () => {
+    if (looksOf(desk.calls).looks > ROUNDS && !wrongOverall({ cuts, music }, pack, await soundsOf(desk)).length) throw Error(`Đã hết ${ROUNDS} vòng sửa. Gọi submit để nộp bản đang có trên bàn.`);
   };
   const listen = (id: string): string => `${id} nghe đọc: ${heardIn(cuts, pack).get(id) || '(không có lời)'}`;
   const need = (id: string) => {
@@ -68,6 +101,7 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
 
   const tools = [
     tool('plan.put_cut', 'Ghi một cut lên bàn, thay cut cùng mã nếu đã có. Nhận lại ảnh đầu, giữa, cuối của cut, thêm ảnh ở những lúc có thứ chỉ hiện thoáng qua, và ảnh giữa có thước tọa độ của bối cảnh. Có lỗi thì cut không được ghi.', CutByNumber, async asked => {
+      await mayMend();
       const inNames = named(asked, pack.cast);
       if (inNames.wrong.length) throw Error(`Chưa ghi ${asked.id}:\n- ${[...new Set(inNames.wrong)].join('\n- ')}`);
       const { cut, moved } = framed(inNames.cut);
@@ -87,6 +121,7 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
     }, true),
     tool('plan.drop_cut', 'Bỏ một cut khỏi bàn.', z.object({ id: CutId }), async ({ id }) => {
       need(id);
+      await mayMend();
       cuts = cuts.filter(c => c.id !== id);
       return [{ text: plan() }];
     }),
@@ -100,12 +135,14 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
       need(cut);
       return [{ text: JSON.stringify(cutNumbered(cuts.find(c => c.id === cut)!, pack.cast)) }, ...(await draw(desk, cuts, pack, [{ cut, moment, ruler }], false)).pictures.map(picture => ({ picture }))];
     }),
-    tool('plan.overview', 'Xem cả cảnh: ảnh giữa của mọi cut theo thứ tự. Dùng để soát mạch, nhịp và bố trí trước khi nộp.', z.object({}), async () => {
+    tool('plan.overview', 'Xem cả cảnh: ảnh giữa của mọi cut theo thứ tự. Dùng để soát mạch, nhịp và bố trí. Phải xem sau lần sửa cuối thì mới nộp được.', z.object({}), async () => {
       if (!cuts.length) throw Error(plan());
       const pages = Array.from({ length: Math.ceil(cuts.length / ON_ONE) }, (_, i) => cuts.slice(i * ON_ONE, (i + 1) * ON_ONE));
       const unseen = pack.cast.filter(({ need }) => pack.scene.present.includes(need.id) && !cuts.some(c => c.things.some(t => t.what === need.id))).map(c => c.need.name);
       const missed = await outOfSight(desk, cuts, pack);
-      const drawn: Part[] = [{ text: [plan(), ...cuts.map(c => listen(c.id)), ...(unseen.length ? [`Có mặt mà chưa cut nào cho thấy: ${unseen.join(', ')}`] : []), ...(missed.length ? [`Đo vị trí thì thấy còn thiếu (bỏ qua nếu hình khác đã vẽ sẵn thứ đó):\n- ${missed.join('\n- ')}`] : [])].join('\n') }];
+      const { looks, changed } = looksOf(desk.calls), left = ROUNDS + 1 - (changed || !looks ? looks + 1 : looks);
+      const rounds = left > 0 ? `Còn ${left} vòng sửa: sửa chỗ yếu nhất rồi xem lại cả cảnh, hoặc nộp nếu đã ổn.` : 'Đã hết vòng sửa: gọi submit để nộp.';
+      const drawn: Part[] = [{ text: [plan(), rounds, ...cuts.map(c => listen(c.id)), ...(unseen.length ? [`Có mặt mà chưa cut nào cho thấy: ${unseen.join(', ')}`] : []), ...(missed.length ? [`Đo vị trí thì thấy còn thiếu (bỏ qua nếu hình khác đã vẽ sẵn thứ đó):\n- ${missed.join('\n- ')}`] : [])].join('\n') }];
       for (const page of pages) drawn.push(...(await draw(desk, cuts, pack, page.map(c => ({ cut: c.id, moment: 0.5 })), true)).pictures.map(picture => ({ picture })));
       return drawn;
     }),

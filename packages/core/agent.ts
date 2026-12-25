@@ -56,26 +56,34 @@ export class AgentJob<I extends Ports = Ports, O extends Ports = Ports, D = any>
     this.#input = input;
     this.#desk = { tool: context.tool, calls: this.#calls };
     this.#bench = block.bench?.(input, this.#desk, redo && block.draft.parse(redo.draft));
-    this.opening = redo ? [...block.brief(input), recall(redo, !this.#bench)] : block.brief(input);
+    this.opening = redo ? [...block.brief(input), recall(redo, !this.#bench?.draft)] : block.brief(input);
     this.offers = [
       ...[...(this.#bench?.tools ?? []), ...tools].flatMap(t => (t.offer ? [{ name: t.name, ...t.offer }] : [])),
-      this.#bench
+      this.#bench?.draft
         ? { name: SUBMIT, about: 'Nộp bản đang có trên bàn. Nếu còn lỗi, bạn sẽ nhận lại danh sách lỗi để sửa rồi nộp lại.', input: z.object({}) }
         : { name: SUBMIT, about: 'Nộp bài. Nếu bài có lỗi, bạn sẽ nhận lại danh sách lỗi để sửa rồi nộp lại.', input: block.draft },
     ];
-  }
-
-  /** Whether the work so far is kept here, so that it can be handed in even when the thinker may not go on. */
-  get kept(): boolean {
-    return this.#bench !== undefined;
   }
 
   /** Everything a thinker does goes through here. A bad call is answered, never thrown: the thinker can correct it. */
   use(name: string, input: unknown): Promise<Reply> {
     const own = this.#bench?.tools.find(t => t.name === name);
     if (!own && name !== SUBMIT) return this.#use(name, input);
-    // An IDE may ask for several things at once. There is one bench, so what is done to it is done in turn.
-    const mine = this.#last.then(() => this.#use(name, input, own));
+    return this.#inTurn(() => this.#use(name, input, own));
+  }
+
+  /**
+   * The thinker may not go on. What lies on the bench was paid for and may already be good enough, so it is handed in
+   * without the last look its thinker still owes. Undefined: this job has no bench to take it from.
+   */
+  async handInAsItLies(): Promise<Reply | undefined> {
+    if (!this.#bench?.draft) return undefined;
+    return this.#inTurn(async () => (this.done ? taken : this.#submit(this.#bench!.draft!(), false)));
+  }
+
+  /** An IDE may ask for several things at once. There is one bench, so what is done to it is done in turn. */
+  #inTurn(task: () => Promise<Reply>): Promise<Reply> {
+    const mine = this.#last.then(task);
     this.#last = mine.catch(() => {});
     return mine;
   }
@@ -86,7 +94,7 @@ export class AgentJob<I extends Ports = Ports, O extends Ports = Ports, D = any>
     if (!offer) return refuse(`Không có công cụ "${name}". Có: ${this.offers.map(o => o.name).join(', ')}.`);
     const given = offer.input.safeParse(input);
     if (!given.success) return refuse(`Sai định dạng: ${problemsOf(given.error)}`);
-    if (name === SUBMIT) return this.#submit(this.#bench ? this.#bench.draft() : given.data);
+    if (name === SUBMIT) return this.#submit(this.#bench?.draft ? this.#bench.draft() : given.data);
     try {
       const parts = own ? ((await own.call(given.data)) as Part[]) : await this.#desk.tool<Part[]>(name, given.data);
       this.#calls.push({ tool: name, input: given.data });
@@ -98,16 +106,20 @@ export class AgentJob<I extends Ports = Ports, O extends Ports = Ports, D = any>
     }
   }
 
-  async #submit(work: unknown): Promise<Reply> {
+  async #submit(work: unknown, owing = true): Promise<Reply> {
     const whole = this.block.draft.safeParse(work);
     if (!whole.success) return refuse(`Bài chưa đủ: ${problemsOf(whole.error)}`);
     const draft = whole.data;
     const problems = await this.block.check(this.#input, draft, this.#desk);
     if (problems.length) return refuse(`Bài chưa được nhận. Sửa các lỗi sau rồi nộp lại toàn bộ:\n- ${problems.join('\n- ')}`);
+    const owed = owing ? (this.block.owed?.(this.#input, draft, this.#desk) ?? []) : [];
+    if (owed.length) return refuse(`Chưa nộp được, còn việc phải làm trước:\n- ${owed.join('\n- ')}`);
     this.done = { draft, outputs: await this.block.finish(this.#input, draft, this.#desk) };
-    return { parts: [{ text: 'Đã nhận bài.' }], failed: false };
+    return taken;
   }
 }
+
+const taken: Reply = { parts: [{ text: 'Đã nhận bài.' }], failed: false };
 
 const refuse = (text: string): Reply => ({ parts: [{ text }], failed: true });
 

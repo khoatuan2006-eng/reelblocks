@@ -38,6 +38,7 @@ function crew(spoilt?: string) {
       if (job.block.id === 'scene.review') {
         const pictures = job.opening.flatMap(p => ('picture' in p ? [p.picture] : [])).slice(1);
         const there = (await Promise.all(pictures.map(p => colorAt(p, 480, 420)))).includes('thư');
+        await use('frames.closer');
         return use('submit', {
           answers: [{ mustSee: 'b1.m1', verdict: there ? 'seen' : 'not seen', cut: there ? 'b1.1' : null, sees: there ? 'thư trong tay' : 'tay không' }, { mustSee: 'b2.m1', verdict: 'seen', cut: 'b2.1', sees: 'mặt nhìn thẳng' }],
           faults: spoilt ? [{ cut: 'b1.1', weight: 'wrong', mend: 'asset', need: 'lan', what: spoilt }] : [],
@@ -48,6 +49,7 @@ function crew(spoilt?: string) {
       if (!/nằm sẵn trên bàn/.test(said)) for (const id of ['b1.1', 'b2.1']) await use('plan.put_cut', handed(cut(id, { caption: false })));
       if (/không thấy/.test(said)) await use('plan.put_cut', handed(cut('b1.1', { caption: false, things: [lan, letter] })));
       if (/sang phải/.test(said)) await use('plan.put_cut', handed(cut('b2.1', { caption: false, things: [{ ...lan, x: 900 }] })));
+      await use('plan.overview');
       await use('submit');
     },
   };

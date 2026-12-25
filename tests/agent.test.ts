@@ -231,6 +231,17 @@ test('when calls, money or time run out, what lies on the bench is handed in, if
   await assert.rejects(run([{}, {}, {}]), OutOfBudget, 'bàn trống thì không có gì để nộp');
 });
 
+test('what a thinker still owes its work is asked of it, but not once it may not go on', async () => {
+  const looked = defineBlock({ ...row, owed: (_input, _draft, { calls }) => (calls.at(-1)?.tool === 'words.look_up' ? [] : ['chưa tra lại từ cuối']) });
+  const { model, asked } = scripted([puts('mây'), call(SUBMIT, {}), call('words.look_up', { ending: 'ây' }), call(SUBMIT, {})]), longer = { ...looked, budget: { ...row.budget, calls: 4 } };
+  assert.deepEqual((await setup(model).runner.run(longer, input)).outputs.line.words, ['mây']);
+  assert.match(JSON.stringify(asked[2]!.turns), /Chưa nộp được, còn việc phải làm trước:.*chưa tra lại từ cuối/);
+  const late = setup(scripted([puts('mây'), call(SUBMIT, {}), puts('cây')]).model).runner.run(looked, input);
+  assert.deepEqual((await late).outputs.line.words, ['mây', 'cây']);
+  // What is wrong with the work itself is wrong at any time.
+  await assert.rejects(setup(scripted([puts('mây'), puts('sai'), puts('cây')]).model).runner.run(looked, input), OutOfBudget);
+});
+
 test('a thinker may end its job by sending earlier work back', async () => {
   const { runner } = setup(scripted([puts('mây'), call('row.refuse', {})]).model);
   await assert.rejects(runner.run(row, input), (e: unknown) => e instanceof SentBack && e.to === 'word');

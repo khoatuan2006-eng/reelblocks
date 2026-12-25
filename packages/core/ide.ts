@@ -79,6 +79,21 @@ export class WorkDesk implements Thinker {
     }
   }
 
+  /** Whoever had this job may not go on. What lies on its bench is handed in if it is good enough; if not, the job fails. Tells whether it was handed in. */
+  async handInAsItLies(id: string, why: string): Promise<boolean> {
+    const { job, finish } = this.#find(id), reply = await job.handInAsItLies().catch((error: Error) => ({ failed: true, parts: [{ text: error.message }] }));
+    // Handed in by its own thinker at the very last moment.
+    if (!this.#open.has(id)) return true;
+    if (!reply || reply.failed) {
+      const text = reply?.parts.flatMap(p => ('text' in p ? [p.text] : [])).join(' ');
+      this.giveUp(id, text ? `${why}. Bản trên bàn cũng chưa dùng được: ${text}` : why);
+      return false;
+    }
+    this.#open.delete(id);
+    finish();
+    return true;
+  }
+
   giveUp(id: string, why: string): void {
     const work = this.#find(id);
     this.#open.delete(id);

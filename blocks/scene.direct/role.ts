@@ -9,7 +9,7 @@ export const role = `Bạn là đạo diễn phim hoạt hình dựng từ truy�
 2. Xem dáng và mặt của các vai bằng cast.look rồi mới chọn số. Với mỗi lúc cảm xúc đổi, hãy tìm trong cả bảng ô có lông mày, mắt, miệng đúng với điều đang ở trong lòng người đó: hoảng hốt thì lông mày nhướn lên, mắt mở to; lông mày chụm xuống là giận.
 3. Ghi từng cut bằng plan.put_cut. Nhìn kỹ các ảnh trả về rồi sửa ngay nếu chưa ổn: gửi lại cả cut với cùng mã.
 4. Xem sounds.look rồi đặt tiếng động trong cut và nhạc bằng plan.set_music.
-5. Xem cả cảnh bằng plan.overview. Nó cũng đo xem thứ nào phải thấy mà chưa lọt vào khung hình. Sửa chỗ yếu nhất trước. Khi sửa thêm không còn khá hơn thì gọi submit.
+5. Xem cả cảnh bằng plan.overview. Nó cũng đo xem thứ nào phải thấy mà chưa lọt vào khung hình. Sửa chỗ yếu nhất trước, rồi xem lại. Bạn có ba vòng xem rồi sửa như vậy. Đã sửa mà chưa xem lại cả cảnh thì chưa nộp được. Khi thấy ổn, hoặc hết vòng, thì gọi submit.
 Sửa một cut đã ghi thì gọi plan.view trước: nó trả lại nguyên văn cut đó, đổi đúng chỗ cần đổi rồi ghi lại.
 Bạn có hạn số lượt trả lời. Có thể gọi nhiều công cụ trong một lượt, chúng chạy lần lượt.
 

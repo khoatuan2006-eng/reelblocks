@@ -44,9 +44,13 @@ export interface AgentBlock<I extends Ports = Ports, O extends Ports = Ports, D 
   bench?(input: Values<I>, desk: Desk, earlier: D | undefined): Bench<D>;
   /** Objective problems only (BLUEPRINT 10). They go back to the thinker, which may hand in again. */
   check(input: Values<I>, draft: D, desk: Desk): string[] | Promise<string[]>;
+  /** What the thinker has yet to do before it may hand in this draft, such as a last look at it. Not asked of one who may not go on. */
+  owed?(input: Values<I>, draft: D, desk: Desk): string[];
   finish(input: Values<I>, draft: D, desk: Desk): Values<O> | Promise<Values<O>>;
   /** Earlier work that has to be done over, judging by this result. Directions are names; the flow knows which node each one is. */
   sendBack?(input: Values<I>, output: Values<O>): { to: string; notes: Feedback[] }[];
+  /** How much is wrong with the work it judged; less is better. Once nothing may be sent back any more, the flow goes on with the best try, not the last. */
+  faults?(input: Values<I>, output: Values<O>): number;
 }
 
 /**
@@ -61,7 +65,8 @@ export interface HumanBlock<I extends Ports = Ports, O extends Ports = Ports> ex
 
 export interface Bench<D = unknown> {
   readonly tools: readonly Tool[];
-  draft(): D;
+  /** What lies there. Without it the bench only has tools, and the draft comes whole with `submit`. */
+  draft?(): D;
 }
 
 export type Block<I extends Ports = Ports, O extends Ports = Ports> = CodeBlock<I, O> | AgentBlock<I, O> | HumanBlock<I, O>;

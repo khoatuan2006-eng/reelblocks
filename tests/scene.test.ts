@@ -109,6 +109,9 @@ test('the director writes cut by cut, sees each, and hands in what lies on the b
   assert.deepEqual([(await use('plan.overview')).pictures.length, (await use('plan.view', { cut: 'b2.1', moment: 1, ruler: true })).pictures.length, (await use('cast.look', { need: 'lan', show: 'faces' })).text], [1, 1, '1 mặt, đánh số từ trái sang phải, trên xuống dưới, trên 1 ảnh.']);
   assert.ok((await use('plan.set_music', { music: [{ name: 'gì đó', from: 'b1.1' }] })).failed);
   await use('plan.set_music', { music: [{ name: 'đêm', from: 'b1.1' }] });
+  await use('plan.put_cut', cut('b2.1', { share: 2 }));
+  assert.match((await use('submit')).text, /Chưa nộp được[^]*chưa nhìn lại cả cảnh. Gọi plan.overview/);
+  await use('plan.overview');
   assert.equal((await use('submit')).failed, false);
 
   const { outputs: { plan, frames, state } } = await running;
@@ -162,17 +165,40 @@ test('what comes and goes between start, middle and end is drawn too, and what n
 test('work sent back lies on the bench again, and an asset that cannot do sends the job to casting', async () => {
   const { runner, open } = studio(), first = await open(runner.run(direct, { pack, before: null }));
   for (const id of ['b1.1', 'b2.1']) await first.use('plan.put_cut', cut(id));
+  await first.use('plan.overview');
   await first.use('submit');
   const { draft } = await first.running;
   const again = await open(runner.run(direct, { pack, before: null }, { notes: [{ by: 'user', about: 'b2.1', text: 'Cho Lan sang phải' }], draft }));
   assert.match(wordsOf(again.work.parts), /\[b2.1\] Cho Lan sang phải[^]*nằm sẵn trên bàn/);
   await again.use('plan.put_cut', cut('b2.1', { things: [{ ...lan, x: 900 }] }));
+  await again.use('plan.overview');
   await again.use('submit');
   assert.deepEqual((await again.running).outputs.plan.cuts.map(c => c.things[0]!.x), [400, 900]);
 
   const third = await open(runner.run(direct, { pack, before: { places: [] } }));
   await assert.rejects(third.use('cast.refuse', { need: 'lan', why: 'không có dáng ngồi' }));
   await assert.rejects(third.running, (e: unknown) => e instanceof SentBack && e.to === 'asset' && e.notes[0]!.about === 'lan');
+});
+
+test('the director looks and mends three times, and then hands in what lies there', async () => {
+  const { runner, open } = studio(), { use, running } = await open(runner.run(direct, { pack, before: null }));
+  const put = (id: string, x: number) => use('plan.put_cut', cut(id, { things: [{ ...lan, x }] }));
+  // Looking again at what did not change is no new round.
+  await put('b1.1', 400);
+  const seen = [(await use('plan.overview')).text, (await use('plan.overview')).text];
+  for (const x of [410, 420, 430]) {
+    assert.equal((await put('b1.1', x)).failed, false);
+    seen.push((await use('plan.overview')).text);
+  }
+  assert.deepEqual(seen.map(t => /Còn (\d) vòng sửa/.exec(t)?.[1] ?? 'hết'), ['3', '3', '2', '1', 'hết']);
+  // It cannot be handed in with a beat missing, so that may still be mended. Nothing else.
+  assert.equal((await put('b2.1', 400)).failed, false);
+  assert.match((await put('b1.1', 440)).text, /Đã hết 3 vòng sửa\. Gọi submit/);
+  assert.match((await use('plan.drop_cut', { id: 'b1.1' })).text, /Đã hết 3 vòng sửa/);
+  assert.match((await use('submit')).text, /chưa nhìn lại cả cảnh/);
+  await use('plan.overview');
+  await use('submit');
+  assert.deepEqual((await running).outputs.plan.cuts.map(c => c.things[0]!.x), [430, 400]);
 });
 
 const casting = (answer: CastingLock['gaps'][number]['lost'][number]['answer'], more: Partial<CastingLock> = {}): CastingLock => ({
@@ -204,16 +230,19 @@ test('a scene is packed with what the user said about its gaps, and not at all w
 
 test('the reviewer sees frames and the story only; code decides whether the scene passes', async () => {
   const picture = role.pictures[0]!.picture, brief: SceneBrief = { scene, who: { picture, names: [{ need: 'lan', name: 'Lan', looks: 'cô gái' }] } };
-  const frames: FrameSet = { scene: 'S01', cuts: [{ cut: 'b1.1', beat: 'b1', seconds: 2, heard: 'Lan cầm phong thư.', shots: [{ moment: 0, picture }, { moment: 0.5, picture }, { moment: 1, picture: room.pictures[0]!.picture }] }] };
+  const frames: FrameSet = { scene: 'S01', cuts: [{ cut: 'b1.1', beat: 'b1', seconds: 2, heard: 'Lan cầm phong thư.', shots: [{ moment: 0, picture }, { moment: 0.5, picture }, { moment: 1, picture: room.pictures[0]!.picture }], faces: [] }] };
   const shown = review.brief({ brief, frames }).slice(-3);
   assert.match(wordsOf(review.brief({ brief, frames })), /Bối cảnh, không phải điều phải thấy: Có người lạ tới tìm Lan\. Không khí: căng\.\n- Lan: Đang giấu phong thư/);
   assert.match(wordsOf(shown), /nghe đọc: "Lan cầm phong thư\."\. Các khung ở giây 0\.0 và 1\.0; 2\.0:/);
   assert.equal(shown.filter(p => 'picture' in p).length, 2, 'hai lúc giống hệt nhau chỉ gửi một ảnh');
   const desk = new WorkDesk('thử');
+  const tile: Tool = { name: 'pictures.tile', version: 1, call: async () => picture };
   const judge = async (answers: object[], faults: object[] = []) => {
-    const running = new Runner({ store: new Store(':memory:'), tools: [], limits: {}, thinkerFor: () => desk }).run(review, { brief, frames });
+    const running = new Runner({ store: new Store(':memory:'), tools: [tile], limits: {}, thinkerFor: () => desk }).run(review, { brief, frames });
     await new Promise(r => setImmediate(r));
-    const work = desk.next()!, reply = await desk.use(work.id, 'submit', { answers, faults });
+    const work = desk.next()!;
+    await desk.use(work.id, 'frames.closer', {});
+    const reply = await desk.use(work.id, 'submit', { answers, faults });
     if (reply.failed) return running.catch(() => {}), desk.giveUp(work.id, 'thôi'), wordsOf(reply.parts);
     return (await running).outputs.report.passed;
   };
@@ -226,4 +255,39 @@ test('the reviewer sees frames and the story only; code decides whether the scen
   assert.match(String(await judge([{ ...m1, cut: null }, m2])), /phải ghi thấy ở cut nào/);
   assert.match(String(await judge([{ ...m1, cut: 'b9.1' }, m2])), /không có cut b9.1/);
   assert.match(String(await judge([m1, m2], [{ cut: null, weight: 'wrong', mend: 'asset', need: null, what: 'sai người' }])), /"need" phải là một trong: lan/);
+});
+
+test('the reviewer looks once more, close by, at every face and at what it is in doubt about', async () => {
+  const [first, second] = [role.pictures[0]!.picture, room.pictures[0]!.picture], brief: SceneBrief = { scene, who: { picture: first, names: [{ need: 'lan', name: 'Lan', looks: 'cô gái' }] } };
+  const shots = [{ moment: 0, picture: first }, { moment: 1, picture: second }];
+  const frames: FrameSet = { scene: 'S01', cuts: [{ cut: 'b1.1', beat: 'b1', seconds: 2, heard: '', shots, faces: [{ shot: 1, box: [600, 300, 700, 400] }, { shot: 0, box: [0, 0, 40, 40] }] }, { cut: 'b2.1', beat: 'b2', seconds: 2, heard: '', shots, faces: [] }] };
+  const asked: { picture: string; at: number[] }[][] = [], desk = new WorkDesk('thử');
+  const tile: Tool = { name: 'pictures.tile', version: 1, call: async ({ tiles }) => (asked.push(tiles), first) };
+  const open = async (given: FrameSet) => {
+    const running = new Runner({ store: new Store(':memory:'), tools: [tile], limits: {}, thinkerFor: () => desk }).run(review, { brief, frames: given });
+    await new Promise(r => setImmediate(r));
+    const { id } = desk.next()!;
+    return { running, use: async (tool: string, input: unknown) => (({ failed, parts }) => ({ failed, text: wordsOf(parts) }))(await desk.use(id, tool, input)) };
+  };
+  const answers = [{ mustSee: 'b1.m1', verdict: 'seen', cut: 'b1.1', sees: 'thư trong tay' }, { mustSee: 'b2.m1', verdict: 'seen', cut: 'b2.1', sees: 'mặt nghiêm' }], fault = { cut: 'b1.1', weight: 'wrong', mend: 'scene', need: null, what: 'mất tay' };
+
+  const { running, use } = await open(frames);
+  assert.match((await use('submit', { answers, faults: [] })).text, /Chưa nộp được[^]*frames\.closer/);
+  assert.match((await use('frames.closer', { spots: [{ cut: 'b9.1', second: 0, x: 0, y: 0 }] })).text, /Không có cut b9\.1/);
+  const seen = await use('frames.closer', { spots: [{ cut: 'b2.1', second: 1.8, x: 1, y: 0.5 }] });
+  assert.match(seen.text, /Các khuôn mặt, theo số trên ảnh: 1\. b1\.1 giây 0\.0; 2\. b1\.1 giây 2\.0\nNhững chỗ bạn hỏi, theo số trên ảnh: 1\. b2\.1 giây 2\.0\nCác cut xếp theo thứ tự, mỗi cut một khung giữa, theo số trên ảnh: 1\. b1\.1; 2\. b2\.1/);
+  // A face with room around it, never past the edge of the frame.
+  assert.deepEqual(asked.slice(-3), [[{ picture: first, at: [0, 0, 100, 100] }, { picture: second, at: [540, 240, 760, 460] }], [{ picture: second, at: [900, 170, 1280, 550] }], frames.cuts.map(() => ({ picture: first, at: [0, 0, 1280, 720] }))]);
+  assert.match((await use('frames.closer', {})).text, /đã xem lại rồi/);
+  assert.equal((await use('submit', { answers, faults: [] })).failed, false);
+  assert.equal((await running).outputs.report.passed, true);
+
+  // Nobody in the picture and nothing in doubt: there is nothing to look at again.
+  const empty = { ...frames, cuts: frames.cuts.map(c => ({ ...c, faces: [] })) }, sure = await open(empty), unsure = await open(empty);
+  assert.equal((await sure.use('submit', { answers, faults: [] })).failed, false);
+  assert.match((await unsure.use('submit', { answers, faults: [fault] })).text, /frames\.closer/);
+  unsure.running.catch(() => {});
+
+  const weigh = (answers: object[], faults: object[]) => review.faults!({ brief, frames }, { report: { answers, faults } } as never);
+  assert.deepEqual([weigh(answers, []), weigh(answers, [fault]), weigh([{ ...answers[0], verdict: 'unsure' }, { ...answers[1], verdict: 'not seen' }], [{ ...fault, weight: 'better' }])], [0, 100, 101], 'điều "nên có" không tính là lỗi');
 });

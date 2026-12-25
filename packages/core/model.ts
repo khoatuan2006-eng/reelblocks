@@ -1,4 +1,4 @@
-import { SUBMIT, type AgentJob, type Offer, type Thinker } from './agent.ts';
+import { type AgentJob, type Offer, type Thinker } from './agent.ts';
 import type { Part } from './block.ts';
 import { SentBack } from './gate.ts';
 import { OutOfBudget, Purse } from './purse.ts';
@@ -76,11 +76,11 @@ export class ModelThinker implements Thinker {
     try {
       await this.#talk(job, help);
     } catch (error) {
-      if (error instanceof SentBack || job.done || !job.kept) throw error;
-      // Out of calls, money or time. What lies on the bench was paid for, and it may already be good enough.
-      const { failed, parts } = await job.use(SUBMIT, {});
-      help.log({ model: this.id, kind: 'handed in as it lay', failed, why: messageOf(error), parts });
-      if (failed) throw error;
+      if (error instanceof SentBack || job.done) throw error;
+      // Out of calls, money or time.
+      const reply = await job.handInAsItLies();
+      if (reply) help.log({ model: this.id, kind: 'handed in as it lay', failed: reply.failed, why: messageOf(error), parts: reply.parts });
+      if (!reply || reply.failed) throw error;
     }
   }
 
