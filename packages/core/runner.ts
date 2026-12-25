@@ -5,9 +5,10 @@ import { problemsOf, type Ports, type Values } from './contract.ts';
 import { SentBack, Waiting, type Pending } from './gate.ts';
 import { hashOf } from './hash.ts';
 import { Limiter, limitersOf, type Limiters } from './limiter.ts';
-import type { Store } from './store.ts';
+import type { EventKind, Store } from './store.ts';
 
 export interface JobResult<O extends Ports> {
+  key: string;
   outputs: Values<O>;
   reused: boolean;
   /** What the thinker handed in, for an agent block. */
@@ -41,8 +42,8 @@ export class Runner {
     }
   }
 
-  /** `redo` sends finished work of an agent block back with remarks. */
-  async run<I extends Ports, O extends Ports>(block: Block<I, O>, input: Values<I>, redo?: Redo): Promise<JobResult<O>> {
+  /** `redo` sends finished work of an agent block back with remarks. `onStart` hears of it when there is work to do, so not for finished work. */
+  async run<I extends Ports, O extends Ports>(block: Block<I, O>, input: Values<I>, redo?: Redo, onStart: (key: string) => void = () => {}): Promise<JobResult<O>> {
     const name = `${block.id}@${block.version}`, started = Date.now();
     try {
       const tools = block.tools.map(t => this.#toolOf(name, t));
@@ -59,14 +60,15 @@ export class Runner {
         ...(block.kind === 'agent' && { thinker: thinker!.id, role: block.role, redo }),
       });
 
-      if (block.kind === 'human') return this.#gate(block, key, name, given);
+      if (block.kind === 'human') return this.#gate(block, key, name, given, inputs);
       const before = this.#store.findJob(key);
       if (before) {
         this.#store.log(this.runId, 'reused', name, { key });
         if (before.sentBack) throw new SentBack(before.sentBack.to, before.sentBack.notes);
         // Refuses a result saved before its contract or block changed shape without a new version number.
-        return { outputs: parsePorts(name, 'kết quả đã lưu', block.output, this.#load(before.outputs)) as Values<O>, reused: true, ...('draft' in before && { draft: before.draft }) };
+        return { key, outputs: parsePorts(name, 'kết quả đã lưu', block.output, this.#load(before.outputs)) as Values<O>, reused: true, ...('draft' in before && { draft: before.draft }) };
       }
+      onStart(key);
       const same = this.#running.get(key);
       if (same) return { ...(await same), reused: true };
       const work = this.#work(block, { key, name, inputs }, given, tools, thinker, redo);
@@ -75,6 +77,15 @@ export class Runner {
     } catch (error) {
       if (!(error instanceof Waiting || error instanceof SentBack)) this.#store.log(this.runId, 'failed', name, { error: messageOf(error), ms: Date.now() - started });
       throw error;
+    }
+  }
+
+  /** Writes down where a film stands. That is only for looking at later, so it never stops the film. */
+  note(kind: Extract<EventKind, 'film' | 'step' | 'back' | 'taken' | 'used'>, block: string, data: object): void {
+    try {
+      this.#store.log(this.runId, kind, block, data);
+    } catch (error) {
+      console.warn(`Không ghi được sổ (${kind}): ${messageOf(error)}`);
     }
   }
 
@@ -109,11 +120,11 @@ export class Runner {
     this.#store.log(this.runId, 'decided', name, { key, verdict: 'sendBack' in said ? 'sent back' : 'approved' });
   }
 
-  #gate<I extends Ports, O extends Ports>(block: HumanBlock<I, O>, key: string, name: string, given: Values<I>): JobResult<O> {
-    const decision = this.#store.decision(key), pending = { key, block: name, given };
+  #gate<I extends Ports, O extends Ports>(block: HumanBlock<I, O>, key: string, name: string, given: Values<I>, inputs: Record<string, string>): JobResult<O> {
+    const decision = this.#store.decision(key), pending = { key, block: name, given, inputs };
     const known = this.#gates.has(key);
     this.#gates.set(key, { block, pending });
-    if (decision?.verdict === 'approved') return { outputs: parsePorts(name, 'bản đã duyệt', block.output, this.#load(decision.outputs)) as Values<O>, reused: true, pending };
+    if (decision?.verdict === 'approved') return { key, outputs: parsePorts(name, 'bản đã duyệt', block.output, this.#load(decision.outputs)) as Values<O>, reused: true, pending };
     if (decision) throw new SentBack(decision.to, decision.notes, pending);
     if (!known) this.#store.log(this.runId, 'waiting', name, { key });
     throw new Waiting(pending);
@@ -130,8 +141,9 @@ export class Runner {
     const started = Date.now();
     const context = this.#contextFor(name, tools);
     let result: Values<O>, draft: unknown;
+    this.#store.log(this.runId, 'started', name, { key, inputs, ...(thinker && { by: thinker.id }) });
     if (block.kind === 'agent') {
-      const job = new AgentJob(block, given, context, tools, redo);
+      const job = new AgentJob(block, given, context, tools, redo, (kind, data) => this.note(kind, name, { key, ...data }));
       try {
         await thinker!.think(job, { hold: (resource, task) => this.#hold(resource, task), log: data => this.#store.log(this.runId, 'asked', name, { key, ...data }) });
       } catch (error) {
@@ -155,7 +167,7 @@ export class Runner {
       Object.fromEntries(Object.entries(block.output).map(([port, c]) => [port, { type: c.type, data: outputs[port] }])),
     );
     this.#store.log(this.runId, 'done', name, { key, ms: Date.now() - started });
-    return { outputs, reused: false, ...(draft !== undefined && { draft }) };
+    return { key, outputs, reused: false, ...(draft !== undefined && { draft }) };
   }
 
   /** One job per item, results in the order given. A failed item does not stop the others. */

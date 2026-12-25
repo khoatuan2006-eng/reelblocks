@@ -35,8 +35,9 @@ const setup = (tool = lengthTool(), store = new Store(':memory:')) => ({ store, 
 test('same input is not worked on twice; a new block or tool version is', async () => {
   const seen = { calls: 0, now: 0, most: 0 }, { store, runner } = setup(lengthTool(1, seen));
   const input = { word: { text: 'chào' } };
-  assert.deepEqual(await runner.run(measure, input), { outputs: { size: { n: 4 } }, reused: false });
-  assert.deepEqual(await runner.run(measure, input), { outputs: { size: { n: 4 } }, reused: true });
+  const first = await runner.run(measure, input);
+  assert.deepEqual(first, { key: first.key, outputs: { size: { n: 4 } }, reused: false });
+  assert.deepEqual(await runner.run(measure, input), { ...first, reused: true });
   assert.equal(seen.calls, 1);
   assert.equal((await runner.run(defineBlock({ ...measure, version: 2 }), input)).reused, false);
   assert.equal((await setup(lengthTool(2, seen), store).runner.run(measure, input)).reused, false);
@@ -56,7 +57,7 @@ test('a result that breaks its type or its check is refused, logged and not kept
   await assert.rejects(runner.run(wrong, { word: { text: 'a' } }), /đầu ra "size" không đúng kiểu Size@1/);
   for (let i = 0; i < 2; i++) await assert.rejects(runner.run(measure, { word: { text: 'dài quá mức' } }), /từ quá dài/);
   await assert.rejects(runner.run(measure, { word: { text: '' } }), /đầu vào "word" không đúng kiểu Word@1/);
-  assert.deepEqual(store.events(runner.runId).map(e => e.kind), ['failed', 'failed', 'failed', 'failed']);
+  assert.deepEqual(store.events(runner.runId).map(e => e.kind), ['started', 'failed', 'started', 'failed', 'started', 'failed', 'failed']);
 });
 
 test('a block gets only the tools it declared', async () => {

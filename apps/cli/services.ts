@@ -28,6 +28,8 @@ export interface Services {
   /** The whole library, by the names of its files. */
   names: LibraryNames;
   runner: Runner;
+  /** The desk an IDE works at, when the command has one. */
+  desk?: WorkDesk;
   /** Remembers nothing, so the same question gets a new answer. */
   forgetfulRunner(): Runner;
   /** What this command may spend, and what it has spent. */
@@ -94,6 +96,7 @@ export async function openServices({ fresh = false, ...thinking }: ServiceOption
     shelf,
     names,
     purse,
+    desk,
     runner: new Runner({ store, tools, limits: counters, thinkerFor }),
     forgetfulRunner: () => new Runner({ store: new Store(':memory:'), tools, limits: counters, thinkerFor }),
     close() {

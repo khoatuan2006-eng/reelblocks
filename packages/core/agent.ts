@@ -32,6 +32,9 @@ export interface Reply {
   failed: boolean;
 }
 
+/** Hears what a thinker does: that it took the job, and every tool it used with what came back. */
+export type Tell = (kind: 'taken' | 'used', data: object) => void;
+
 /** Name of the tool that hands in the work. */
 export const SUBMIT = 'submit';
 
@@ -49,9 +52,11 @@ export class AgentJob<I extends Ports = Ports, O extends Ports = Ports, D = any>
   readonly #desk: Desk;
   readonly #calls: { tool: string; input: unknown }[] = [];
   readonly #bench?: Bench<D>;
+  readonly #tell: Tell;
   #last: Promise<unknown> = Promise.resolve();
 
-  constructor(block: AgentBlock<I, O, D>, input: Values<I>, context: BlockContext, tools: Tool[], redo?: Redo) {
+  constructor(block: AgentBlock<I, O, D>, input: Values<I>, context: BlockContext, tools: Tool[], redo?: Redo, tell: Tell = () => {}) {
+    this.#tell = tell;
     this.block = block;
     this.#input = input;
     this.#desk = { tool: context.tool, calls: this.#calls };
@@ -68,8 +73,26 @@ export class AgentJob<I extends Ports = Ports, O extends Ports = Ports, D = any>
   /** Everything a thinker does goes through here. A bad call is answered, never thrown: the thinker can correct it. */
   use(name: string, input: unknown): Promise<Reply> {
     const own = this.#bench?.tools.find(t => t.name === name);
-    if (!own && name !== SUBMIT) return this.#use(name, input);
-    return this.#inTurn(() => this.#use(name, input, own));
+    if (!own && name !== SUBMIT) return this.#told(name, input, () => this.#use(name, input));
+    return this.#inTurn(() => this.#told(name, input, () => this.#use(name, input, own)));
+  }
+
+  /** An IDE took the job. */
+  taken(by: string): void {
+    this.#tell('taken', { by });
+  }
+
+  /** The one place where the doings of a thinker are written down, whoever it is. */
+  async #told(tool: string, input: unknown, task: () => Promise<Reply>, late = false): Promise<Reply> {
+    const started = Date.now(), tell = ({ parts, failed }: Reply) => this.#tell('used', { tool, input, parts, failed, ms: Date.now() - started, ...(late && { late }) });
+    try {
+      const reply = await task();
+      tell(reply);
+      return reply;
+    } catch (error) {
+      tell({ parts: [{ text: error instanceof Error ? error.message : String(error) }], failed: true });
+      throw error;
+    }
   }
 
   /**
@@ -78,7 +101,7 @@ export class AgentJob<I extends Ports = Ports, O extends Ports = Ports, D = any>
    */
   async handInAsItLies(): Promise<Reply | undefined> {
     if (!this.#bench?.draft) return undefined;
-    return this.#inTurn(async () => (this.done ? taken : this.#submit(this.#bench!.draft!(), false)));
+    return this.#inTurn(async () => (this.done ? taken : this.#told(SUBMIT, {}, () => this.#submit(this.#bench!.draft!(), false), true)));
   }
 
   /** An IDE may ask for several things at once. There is one bench, so what is done to it is done in turn. */
