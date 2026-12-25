@@ -116,7 +116,7 @@ test('later things cover earlier ones, and a part of the place can cover a thing
 });
 
 test('the silhouette hides the face, and see-through things show no seams', async () => {
-  const dark = await shoot([cut('b1.1', { effects: [{ name: 'silhouette', on: 'lan', color: 'black' }] })], 0.5);
+  const dark = await shoot([cut('b1.1', { effects: [{ name: 'silhouette', over: 'things', names: ['lan'], color: 'black' }] })], 0.5);
   assert.deepEqual([await dark.at(400, 260), await dark.at(400, 500)], ['đen', 'đen']);
   const faint = await shoot([cut('b1.1', { things: [{ ...lan, opacity: 0.5 }] })], 0.5);
   const [red, , blue] = await pixelAt(faint.pictures[0]!, 400, 260);

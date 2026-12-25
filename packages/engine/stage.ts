@@ -292,11 +292,12 @@ function handedOver(film: Film, cut: Shot, start: number, thing: Thing, last: nu
   return { ...now, matrix: matrixOf({ ...now.state, x: between(there.x, goal.x), y: between(there.y, goal.y), size: between(there.size, goal.size), tilt: facing + turn * p, mirror: goal.mirror, lift: 0, wide: 1, tall: 1 }, measure) };
 }
 
-/** From the back to the front, each with the names whose covers come right after it. What sits at a spot goes right before its holder or right behind, wherever it is written. */
-export function stacked(shown: Shown[]): { one: Shown; covered: string[] }[] {
-  const around = (one: Shown): { one: Shown; covered: string[] }[] => {
+/** From the back to the front, each with the names of whom it is the first of, with all they hold at spots, and the names whose covers come right after it. What sits at a spot goes right before its holder or right behind, wherever it is written. */
+export function stacked(shown: Shown[]): { one: Shown; first: string[]; covered: string[] }[] {
+  const around = (one: Shown): { one: Shown; first: string[]; covered: string[] }[] => {
     const held = shown.filter(s => s.spot !== null && s.on === one.thing.name);
-    const group = [...held.filter(h => h.behind).flatMap(around), { one, covered: [] as string[] }, ...held.filter(h => !h.behind).flatMap(around)];
+    const group = [...held.filter(h => h.behind).flatMap(around), { one, first: [] as string[], covered: [] as string[] }, ...held.filter(h => !h.behind).flatMap(around)];
+    group[0]!.first.push(one.thing.name);
     group.at(-1)!.covered.push(one.thing.name);
     return group;
   };

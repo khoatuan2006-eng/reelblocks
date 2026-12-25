@@ -29,7 +29,7 @@ export const framesDrawTool = (files: Files): Tool => {
   const stage = new Theatre(files);
   return {
     name: 'frames.draw',
-    version: 4,
+    version: 5,
     needs: 'render',
     async call({ film, beats, shots, sheet }: FrameJob): Promise<Frames> {
       const across = !sheet ? 1 : shots.length <= 1 ? 1 : shots.length <= 4 ? 2 : shots.length <= 9 ? 3 : 4, width = VIEW.width / across, height = VIEW.height / across;

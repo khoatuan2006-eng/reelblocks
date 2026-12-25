@@ -71,6 +71,7 @@ test('a scene goes from its words to a video: mended after the review, mended ag
   runner.decide(gate.key, { sendBack: 'scene', notes: [{ by: 'user', about: 'b2.1', text: 'Cho Lan sang phải.' }] });
   runner = open();
   end = await flow.run(runner, given);
+  assert.deepEqual(end.steps.flatMap(s => s.error ?? []), []);
   assert.equal(told.length, 3);
 
   // Another plan is another gate: the first decision does not count for it.

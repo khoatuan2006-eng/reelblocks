@@ -51,8 +51,12 @@ Bạn có hạn số lượt trả lời. Có thể gọi nhiều công cụ tro
 - words: speech, shout, thought, whisper là bong bóng. Lời trong bong bóng phải chép đúng nguyên văn trong lời đọc của beat. by là tên người nói, đuôi bong bóng tự chỉ về đầu người đó. sound là chữ tượng thanh vẽ to ("RẦM!"), width là bề ngang chữ, color là màu. sign là dòng ghi địa điểm, thời gian.
 - caption: phụ đề chạy theo lời đọc. Tắt khi bong bóng đã ghi đúng câu đang đọc.
 - effects, với at, until, strength từ 0 đến 2 (1 là vừa), color thuộc ${list(COLORS)}:
-  - phủ cả khung: ${list(EFFECTS.screen)}
+  - phủ cả khung: ${list([...EFFECTS.air, ...EFFECTS.whole])}
   - tại điểm x, y, cỡ size: ${list(EFFECTS.spot)}
-  - gắn vào vật "on": ${list(EFFECTS.thing)}
+  - đổi vẻ của cả khung, hoặc của một phần nếu ghi over: ${list(EFFECTS.look)}
+  - lên vật, với over là "things" và names là tên các vật: ${list([...EFFECTS.around, ...EFFECTS.body, ...EFFECTS.mark])}
+  - lên vật ẩn hoặc hiện trong cut (opacity đổi), để chọn kiểu ẩn hiện: ${list(EFFECTS.fade)}
+  - color là white thì hiệu ứng giữ màu tự nhiên của nó.
+  - over: picture (cả khung), place (bối cảnh), things (các vật trong names), others (tất cả trừ names). behind: tên vật mà hiệu ứng phủ khung hay tại điểm nằm ngay sau lưng.
 - sounds: tiếng động ngắn, name lấy từ sounds.look, at là lúc phát, volume 1 là vừa.
 Trường nào để mặc định được thì không cần ghi.`;

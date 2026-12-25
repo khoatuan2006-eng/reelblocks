@@ -43,8 +43,8 @@ test('objective problems of a cut are named, with what would do instead', () => 
   assert.match(wrong({ things: [{ ...lan, what: 'kiem' }] }), /cảnh không có "kiem"/);
   assert.match(wrong({ things: [{ ...lan, on: 'thu' }] }), /không có "thu"/);
   assert.match(wrong({ things: [{ ...lan, on: 'b' }, { ...lan, name: 'b', on: 'lan' }] }), /vòng tròn/);
-  assert.match(wrong({ effects: [{ name: 'aura' }] }), /aura phải có "on"/);
-  assert.match(wrong({ effects: [{ name: 'rain', on: 'lan' }] }), /rain không gắn vào vật/);
+  assert.match(wrong({ effects: [{ name: 'aura' }] }), /aura phải đặt lên vật/);
+  assert.match(wrong({ effects: [{ name: 'rain', over: 'things', names: ['lan'] }] }), /rain chỉ đặt lên cả khung/);
   assert.match(wrong({ sounds: [{ name: 'mưa' }] }), /không có âm thanh "mưa"/);
   assert.match(wrong({ sounds: [{ name: 'đêm' }] }), /đặt bằng plan.set_music/);
   assert.match(wrongOverall({ cuts: [read('b1.1')], marks: [], music: [{ name: 'giấy', from: 'b1.2', until: null, volume: 1 }] }, pack, sounds).join(), /b2 chưa có cut nào,"giấy" là tiếng động ngắn.*,nhạc "giấy": không có cut b1.2/);

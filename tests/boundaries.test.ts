@@ -16,7 +16,7 @@ const allowed: Record<string, RegExp> = {
   'packages/assets': /^(node:|zod$|#core$|#contracts$)/,
   'packages/audio': /^(node:|zod$|#core$|#contracts$)/,
   'packages/knowledge': /^(node:sqlite$|zod$|#core$|#contracts$)/,
-  'packages/engine': /^(node:|@napi-rs\/canvas$|zod$|#core$|#contracts$)/,
+  'packages/engine': /^(node:|@napi-rs\/canvas$|gl$|zod$|#core$|#contracts$)/,
   'packages/models': /^(node:|zod$|#core$|@anthropic-ai\/sdk)/,
   blocks: /^(zod|#core|#contracts)$/,
 };
