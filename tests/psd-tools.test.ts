@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { Files } from '#core';
-import { openLibrary, psdDrawTool, psdReadTool, PsdWorkers, type Drawn, type PsdTree } from '#assets';
+import { openLibrary, psdDrawnTool, psdDrawTool, psdReadTool, PsdWorkers, type Drawn, type PsdTree } from '#assets';
 
 const folder = mkdtempSync(join(tmpdir(), 'reelblocks-psd-'));
 const BUILD = `
-import sys
+import os, sys
 from PIL import Image, ImageDraw
 from psd_tools import PSDImage
 def psd(name, build):
@@ -27,6 +27,18 @@ def person(p):
     p.append(layer(p, face(4), '表情_通用', top=30, left=100))
 psd('nguoi_1761147326701.psd', person)
 psd('canh.psd', lambda p: p.append(layer(p, Image.effect_noise((400, 300), 90).convert('RGB'), '图层 1')))
+def head(p, extra):
+    def pixel(name, draw):
+        im = Image.new('RGBA', (400, 300), (0, 0, 0, 0)); draw(ImageDraw.Draw(im)); p.append(layer(p, im, name))
+    black, skin = (20, 20, 20, 255), (250, 225, 210, 255)
+    def body(d):
+        d.ellipse([120, 60, 280, 260], fill=skin, outline=black, width=4); d.pieslice([115, 50, 285, 200], 180, 360, fill=(90, 50, 30, 255), outline=black, width=4); extra(d, black)
+    pixel('站立', body)
+    pixel('微笑', lambda d: (d.ellipse([160, 145, 175, 170], fill=black), d.ellipse([225, 145, 240, 170], fill=black), d.arc([180, 185, 220, 215], 20, 160, fill=black, width=4)))
+sys.argv[1] = sys.argv[1] + '-dau'; os.mkdir(sys.argv[1])
+psd('tron.psd', lambda p: head(p, lambda d, ink: d.line([170, 60, 165, 135], fill=ink, width=4)))  # a strand of hair
+psd('mat.psd', lambda p: head(p, lambda d, ink: d.ellipse([185, 150, 203, 164], fill=ink)))
+psd('mieng.psd', lambda p: head(p, lambda d, ink: d.line([120, 195, 280, 200], fill=ink, width=6)))  # runs into the outline
 `;
 const workers = new PsdWorkers(1);
 const read = (name: string) => workers.ask<PsdTree>({ do: 'read', id: name, path: join(folder, name) });
@@ -39,6 +51,7 @@ before(() => {
 });
 after(() => {
   workers.close();
+  rmSync(`${folder}-dau`, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
@@ -109,4 +122,11 @@ im = Image.open(sys.argv[1]).convert('RGB'); print(json.dumps([im.size, [im.getp
   for (const [i, want] of [[20, 20, 20], [90, 90, 90], [153, 170, 187], [90, 90, 90], [0, 160, 0]].entries()) {
     assert.ok(near(colours[i], want), `điểm ${spots[i]}: cần ${want}, nhận ${colours[i]}`);
   }
+});
+
+test('a bare head is told from one with an eye or a mouth of its own, and hair does not count', async () => {
+  const library = openLibrary(`${folder}-dau`), ask = (name: string, path: string, shift: [number, number] = [0, 0]) =>
+    psdDrawnTool({ library, workers }).call({ id: library.files.find(f => f.name === name)!.id, body: '0', face: { path, shift, box: [160, 145, 241, 216] } });
+  assert.deepEqual([await ask('tron', '1'), await ask('mat', '1'), await ask('mieng', '1')], [false, true, true]);
+  await assert.rejects(ask('tron', '9'), /Không đo được đầu/);
 });

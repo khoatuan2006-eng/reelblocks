@@ -535,7 +535,7 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
     "scout":     { "block": "asset.scout@2",   "in": { "story": "okStory.item" } },
     "index":     { "block": "asset.index@2",   "each": "scout.fresh", "in": { "file": "$each" } },
     "sheet":     { "block": "asset.sheet@3",   "each": "scout.fresh", "in": { "index": "index[$key].index" } },
-    "describe":  { "block": "asset.describe@3", "each": "scout.fresh", "in": { "index": "index[$key].index", "sheet": "sheet[$key].sheet" } },
+    "describe":  { "block": "asset.describe@4", "each": "scout.fresh", "in": { "index": "index[$key].index", "sheet": "sheet[$key].sheet" } },
     "cast":      { "block": "asset.cast@3",    "each": "okStory.item.needs", "in": { "need": "$each" }, "after": ["describe"] },
     "join":      { "block": "casting.join@2",  "in": { "story": "okStory.item", "choices": "cast[*].choice" } },
     "okCasting": { "block": "gate.approve@3",  "in": { "item": "join.casting" }, "sendBack": { "asset": "cast" } },
@@ -875,6 +875,10 @@ Mỗi câu mới thi một lần nên điểm còn dao động. `asset.cast`, `s
 
 Hỏi khác đi không chữa được lỗi: model tả "mắt đen tròn" ở cái đầu không có mắt, tức là nhìn nhầm sang ô mặt bên cạnh. Tách đầu ra một ảnh riêng thì lời tả đúng với hình. Đổi lại mỗi nhân vật tốn thêm một ảnh, trung bình 0,0026 USD một file (cả lượt thi: 0,1718 USD, 301 giây). Hai lượt trượt thuộc `绿衣服路人` và `桃地再不斩`, mỗi câu 2/3: chỗ mắt để trống mà vẫn bị cho là đã có mắt. Chưa so với model mạnh hơn.
 
+**`asset.describe` bản 4, thêm phép đo đầu trống, 2026-12-25 [đo]:** đo cả 2.408 nhân vật có dáng và có nguồn mặt: 1.728 (72%) chắc chắn trống, 677 phải nhìn, 3 không đo được. Đã nhìn bằng mắt cả 1.728 đầu ở cỡ nhỏ, phóng to những đầu đáng ngờ: không đầu nào có mắt hay miệng vẽ sẵn. Phép đo không trái đáp án nào trong đề, và chữa chắc chắn `绿衣服路人`, một trong hai câu bản 3 còn trượt. Câu kia, `桃地再不斩`, có băng quấn nên vẫn do model nhìn. Đo lúc đầu trên ảnh xem thử, sau đổi sang đọc thẳng PSD: 255 trên 260 đầu cho cùng kết quả, 2 đầu mới được gọi là trống đều trống thật. Đề có thêm ba câu, thành 25. **Bản 4 chưa thi lại với model.**
+
+**Còn hỏng, thấy khi nhìn cả kho:** `家庭煮父` có mặt bị đặt lên ngực, vì chính file để các mặt ở đó. Chưa sửa.
+
 Giá mỗi triệu token vào/ra, tra ngày 2026-12-24: Gemini 3.8 Flash 1,50/7,50 USD (tới hết 2026-12-31 chỉ một nửa; cấu hình ghi sẵn giá mới để trần chi phí không bị vượt), Gemini 3.5 Flash-Lite 0,30/2,50 USD, Gemini 3.1 Flash-Lite 0,25/1,50 USD. Để so: Haiku 5.5 0,10/0,50 USD, Sonnet 5.6 2/10 USD. Một ảnh là 1.120 token với Gemini 3, cỡ nào cũng vậy.
 
 Chọn 3.5 Flash-Lite thay vì 3.1 rẻ hơn vì 3.1 có thể ngừng từ 2027-05-07, còn 3.5 chưa có ngày ngừng. Không dùng tên có đuôi `-latest` hay `-preview`: model phía sau có thể bị đổi hoặc ngừng, chỉ báo trước hai tuần.
@@ -1016,12 +1020,13 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Đề thi chỉ đếm được ô, không biết hình có đúng không.** Đổi cách vẽ thì phải soi lại bằng mắt: `npm run library -- sheet <tên>`. Mắt nằm trên tóc và nhân vật bốn mắt đều chỉ lộ ra khi nhìn.
 - **Từ repo cũ:** `cũ:story_workflow_ui/visual-editor/scripts/extract-one-psd.py`. Phần ghép mặt là viết mới.
 
-### 19.3 `asset.describe` · agent · mốc 1 · đã viết, thi đạt 64/66 lượt
+### 19.3 `asset.describe` · agent · mốc 1 · đã viết, bản 3 thi đạt 64/66 lượt, bản 4 chưa thi lại
 
 - **Nhận:** `AssetIndex` và `AssetSheet` của một PSD.
 - **Trả:** một `AssetCard` cho mỗi nhân vật, hoặc mỗi thứ nếu PSD gộp nhiều món. Thẻ ghi các ô thuộc về nó, vì một thứ có thể được vẽ nhiều lần.
 - **Các bước:** nhìn ảnh → tả ngoại hình, trang phục, thời đại, phong cách vẽ → ghi các tên gọi có thể dùng để tìm, cả tiếng Việt lẫn tiếng Trung.
 - **Model ghi loại** (nhân vật, nền, đạo cụ, hiệu ứng). Với nhân vật, model nhìn ảnh đầu chưa ghép mặt, kể ở chỗ mắt và chỗ miệng có gì, rồi trả lời riêng về mắt: vẽ sẵn, bị che kín, hay để trống. Code suy ra `faceSource` từ mắt, model không tự kết luận.
+- **Đầu chắc chắn trống thì code quyết, không theo model.** Công cụ `psd.drawn` ghép thử một khuôn mặt để biết chỗ của nó, rồi đo trên thân chưa ghép: không có nét nào nằm rời trong vùng mặt, và vùng mũi miệng sạch nét, thì đầu đó trống. "Trống" là chắc chắn. "Có nét" chỉ có nghĩa là phải nhìn, vì râu, nếp nhăn và tóc rủ cũng là nét, và khi đó câu trả lời của model được giữ. Phép đo chỉ bác câu "mắt đã vẽ sẵn", không bác câu "mắt bị che kín", vì khăn trùm cũng trơn như da. Đọc nhầm đầu trống thành mắt vẽ sẵn là lỗi nặng nhất của block này: nhân vật giữ nguyên một nét mặt suốt phim.
 - **Thân là gì cũng hỏi riêng:** người, con vật, sinh vật, người máy, hình nộm, bóng một màu. Không phải người thì code ghi điều đó lên đầu `looks`, để người chọn vai không bỏ sót.
 - **Tên file là manh mối tốt cho file nhiều món.** Nhiều file ghi đủ tên từng món, ví dụ `地球北极，地球南极，地球全貌…`, nhưng thứ tự chưa chắc trùng thứ tự lớp.
 - **Model không được tự khai số liệu.** Số dáng, số mặt, nguồn mặt `own` và `shared` do code chép từ chỉ mục. `knownAs` chỉ ghi khi tên file hoặc hình cho thấy rõ là ai.
@@ -1029,7 +1034,7 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Phong cách vẽ là danh sách đóng** năm mục. Để model tự viết thì mỗi thẻ một kiểu chữ, và `casting.join` báo lệch phong cách ở mọi phim.
 - **Máy và ngân sách:** `network`. 3 lần gọi, 0,02 USD, 10 phút. File 40 món cần khoảng 6.000–8.000 token trả lời **[ước]**.
 - **Lệnh:** `npm run library -- cards --shape=sheet,single --usd=0.5`.
-- **Đề thi:** 22 câu, đáp án soi bằng mắt.
+- **Đề thi:** 25 câu, đáp án soi bằng mắt.
 - **Từ repo cũ:** không có. Đây là phần kho cũ thiếu.
 
 ### 19.4 `story.facts` · agent · mốc 1 · đã viết, chờ chạy với model thật

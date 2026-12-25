@@ -6,6 +6,8 @@ draw: {"do": "draw", "id", "path", "width", "height", "cells": [{"n", "at", "lay
       {"id", "jpeg": base64, "blank": [n, ...]}
 tile: {"do": "tile", "id", "width", "height", "tiles": [{"n", "at", "path", "crop"}]}
       {"id", "jpeg": base64}
+drawn: {"do": "drawn", "id", "path", "body", "face": {"path", "shift", "box"}}
+      {"id", "drawn": bool or null}
 cut:  {"do": "cut", "id", "path", "layers": ["0/1", null, ...], "folder"}
       {"id", "canvas": [w, h], "cuts": [{"file", "box", "ink"} or null, ...]}
 any:  {"id", "error": "..."}
@@ -22,6 +24,7 @@ import os
 import struct
 import sys
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from psd_tools import PSDImage
 
@@ -32,6 +35,9 @@ FAINT_ALPHA = 3      # alpha this low cannot be seen
 INK_ALPHA = 120      # the solid strokes of a face, without its soft shadows
 GUIDE_MAX_PX = 6     # a guide frame is a thin line (3 px on small faces, 4 on large ones) ...
 GUIDE_COVER = 0.9    # ... running along at least 90% of each side
+HEAD = (293, 215)    # a head is measured at this size
+APART = 0.001        # strokes standing apart on a bare head, as a share of the face's place ...
+LOW = 0.02           # ... and any strokes around nose and mouth. Below both, none of 1,728 heads looked at had an eye or a mouth
 BACKDROP = (153, 170, 187)  # neither black outlines nor white clothes vanish on it
 MARGIN = 4
 
@@ -269,6 +275,53 @@ def tile(width, height, tiles):
     return {'jpeg': as_jpeg(sheet)}
 
 
+def drawn(path, body, face):
+    """Whether a body without its face already carries an eye, a mouth, a mask or another stroke where the face goes.
+
+    False is certain, though a plain veil is as bare as skin. True only means that someone has to look: a beard, a wrinkle and long hair count as well.
+    None: the face layer shows nothing there. `box` is where the face lies before its `shift`.
+    """
+    file, (dx, dy) = Layers(path), face['shift']
+    l, t, r, b = face['box']
+    w = (r - l) * 2.6
+    h = w * HEAD[1] / HEAD[0]
+    x, y = (l + r) / 2 + dx - w / 2, (t + b) / 2 + dy - h * 0.55
+    crop = [round(v) for v in (x, y, x + w, y + h)]
+
+    def head(*layers):
+        sheet, im = Image.new('RGB', HEAD, BACKDROP), file.flatten([p for path, shift in layers for p in file.parts(path, *shift)], crop)[0]
+        if im:
+            im, left, top, _ = fitted(im, (0, 0, *HEAD))
+            sheet.paste(im, (left, top), im)
+        return np.asarray(sheet).astype(int)
+
+    bare, worn = head((body, (0, 0))), head((body, (0, 0)), (face['path'], face['shift']))
+    put = np.abs(bare - worn).max(2) > 50
+    ys, xs = np.nonzero(put)
+    if len(ys) < 20:
+        return {'drawn': None}
+    ink = np.abs(bare - np.median(bare[put], axis=0)).max(2) > 45
+    top, bottom, left, right = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    high, wide = bottom - top, right - left
+    # Hair and the outline hang in from the edge of the face. What touches no edge was drawn on it.
+    my, mx = max(4, high // 12), max(4, wide // 12)
+    place = ink[max(0, top - my):bottom + my, max(0, left - mx):right + mx]
+    hung = place.copy()
+    hung[1:-1, 1:-1] = False
+    while (more := spread(hung) & place).sum() > hung.sum():
+        hung = more
+    # Some eyes and mouths run into the outline. Hair rarely reaches the nose and the mouth.
+    low = ink[top + high * 2 // 5:bottom, left + wide * 3 // 20:right - wide * 3 // 20]
+    return {'drawn': bool((place & ~hung).mean() >= APART or low.mean() >= LOW)}
+
+
+def spread(mask):
+    """The mask and every pixel next to it."""
+    wide = np.pad(mask, 1)
+    wide = wide[:-2] | wide[1:-1] | wide[2:]
+    return wide[:, :-2] | wide[:, 1:-1] | wide[:, 2:]
+
+
 def cut(path, layers, folder):
     """Every layer as its own PNG in `folder`, trimmed to what can be seen. `null` is the whole picture."""
     file, cuts = Layers(path), []
@@ -286,7 +339,7 @@ def cut(path, layers, folder):
     return {'canvas': [file.psd.width, file.psd.height], 'cuts': cuts}
 
 
-WORK = {'read': read, 'draw': draw, 'tile': tile, 'cut': cut}
+WORK = {'read': read, 'draw': draw, 'tile': tile, 'drawn': drawn, 'cut': cut}
 
 if __name__ == '__main__':
     sys.stdin.reconfigure(encoding='utf-8')

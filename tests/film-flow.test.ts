@@ -42,6 +42,7 @@ function studio() {
     { name: 'library.file', version: 1, call: async ({ id }) => { const file = [good, broken].find(f => f.id === id); return file ? { file, described: false } : null; } },
     { name: 'psd.read', version: 1, call: async ({ id }) => (id === broken.id ? { error: 'file cụt' } : { canvas: [100, 100], layers: [{ path: '0', name: 'thư', kind: 'pixel', box: [10, 10, 90, 90], visible: true, opacity: 255, blend: 'normal', clipped: false }] }) },
     { name: 'psd.draw', version: 1, call: async () => ({ file: prop.pictures[0]!.picture, blank: [] }) },
+    { name: 'psd.drawn', version: 1, call: async () => null },
     { name: 'pictures.tile', version: 1, call: async () => room.pictures[0]!.picture },
     seeing('assets.search'), seeing('assets.compare'), seeing('assets.view'),
     { name: 'assets.card', version: 1, call: async ({ id }) => cardOf(id).card },

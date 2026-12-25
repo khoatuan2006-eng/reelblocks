@@ -22,8 +22,10 @@ const at = (n: number): [number, number, number, number] => [n, 0, n + 1, 10];
 const item = (n: number, path: string) => ({ n, shows: 'item' as const, name: `元件 ${path}`, at: at(n), layers: [path] });
 const thing = (name: string, cells: number[], more: { kind?: string; [key: string]: unknown } = {}) => ({ cells, kind: 'prop', name, looks: 'Tả.', era: 'cổ', art: 'chibi', knownAs: [], words: ['từ'], ...(more.kind === 'character' ? { body: 'person', head: 'Chỗ mắt có da trơn.', eyes: 'blank' } : { body: null, head: null, eyes: null }), ...more });
 
-function open() {
-  const desk = new WorkDesk('thử'), runner = new Runner({ store: new Store(':memory:'), tools: [], limits: { network: 1 }, thinkerFor: () => desk });
+/** `drawn`: what measuring the bare head says. */
+function open(drawn: boolean | null = null, asked: unknown[] = []) {
+  const measure = { name: 'psd.drawn', version: 1, call: async (job: unknown) => (asked.push(job), drawn) };
+  const desk = new WorkDesk('thử'), runner = new Runner({ store: new Store(':memory:'), tools: [measure], limits: { network: 1 }, thinkerFor: () => desk });
   return { desk, run: (index: AssetIndex, sheet: AssetSheet) => runner.run(describe, { index, sheet }) };
 }
 const seen = (n: number) => ({ picture, n, at: at(n) });
@@ -69,6 +71,20 @@ test('counts come from the index, and the eyes on the bare head decide whether a
     assert.deepEqual([card!.id, card!.faceSource, card!.poses, card!.layers, card!.seen], [id, want, 1, [], [seen(1), seen(2)]]);
     assert.equal(card!.looks, 'Hình nộm, không phải người thường. Tả.');
     assert.ok(!('eyes' in card!) && !('head' in card!) && !('body' in card!));
+  }
+});
+
+test('a head that is surely bare gets a face, even if the thinker saw eyes on it', async () => {
+  const face = { ...layer('1/0'), set: '表情' };
+  const cells = [{ n: 1, shows: 'face' as const, name: '微笑', at: at(1), layers: ['0', '1/0'] }, { n: 2, shows: 'head' as const, name: '', at: at(2), layers: ['0'] }];
+  // A plain veil looks as bare as skin does, so `hidden` is believed.
+  for (const [drawn, eyes, want] of [[false, 'drawn', 'own'], [false, 'hidden', 'baked'], [true, 'drawn', 'baked'], [true, 'blank', 'own'], [null, 'drawn', 'baked']] as const) {
+    const asked: unknown[] = [], { desk, run } = open(drawn, asked);
+    const answer = run(index('character', { faceSource: 'own', poses: [layer('0')], faces: [face], faceSets: [{ name: '表情', shift: [3, 4] }] }), sheet(...cells));
+    await settled();
+    await desk.use(desk.next()!.id, 'submit', { things: [thing('Lan', [], { kind: 'character', eyes })] });
+    assert.equal((await answer).outputs.cards.cards[0]!.faceSource, want, `${drawn} ${eyes}`);
+    assert.deepEqual(asked, [{ id, body: '0', face: { path: '1/0', shift: [3, 4], box: [0, 0, 1, 1] } }]);
   }
 });
 
