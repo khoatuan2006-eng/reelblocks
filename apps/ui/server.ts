@@ -3,11 +3,12 @@ import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname } from 'node:path';
 import { z } from 'zod';
-import type { Files, Runner, Step } from '#core';
+import type { Drawn, Files, Runner, Step, Store, WorkDesk } from '#core';
+import { historyOf, jobOf, logOf, type Past, takenBy } from './past.ts';
 
 export const GATE_PORT = 4311;
-const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
-const PAGE = ['/index.html', '/page.js', '/page.css'];
+const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.flac': 'audio/flac' };
+const PAGE = ['/index.html', '/page.css', '/page.js', '/dom.js', '/beat.js', '/bell.js', '/map.js', '/side.js', '/shows.js', '/gates.js'];
 
 const Said = z.union([
   z.strictObject({ key: z.string(), approve: z.record(z.string(), z.unknown()).nullable() }),
@@ -27,7 +28,16 @@ export interface GateRoom {
   close(): void;
 }
 
-export async function openGateRoom(runner: Pick<Runner, 'decide'>, files: Files, port = GATE_PORT): Promise<GateRoom> {
+export interface RoomOptions {
+  files: Files;
+  store: Store;
+  port?: number;
+  /** A film at work. Without it the room only shows films of before, and nothing can be decided. */
+  now?: { runner: Pick<Runner, 'decide'>; film: string; title: string; drawn: Drawn[]; desk?: Pick<WorkDesk, 'presence'>; called?: boolean };
+  past?: Past;
+}
+
+export async function openGateRoom({ files, store, port = GATE_PORT, now, past }: RoomOptions): Promise<GateRoom> {
   const secret = randomBytes(24).toString('base64url');
   let state: { steps: Step[]; running: boolean } = { steps: [], running: true }, wake = () => {}, asked = 0;
   const isUser = (request: IncomingMessage) => same(/(?:^|; )reelblocks=([^;]+)/.exec(request.headers.cookie ?? '')?.[1] ?? '', secret);
@@ -45,7 +55,18 @@ export async function openGateRoom(runner: Pick<Runner, 'decide'>, files: Files,
     asked = Date.now();
     try {
       if (request.method === 'GET') {
-        if (path === '/state') return send(response, 200, { running: state.running, steps: state.steps.map(({ at, state, error, gate, outputs }) => ({ at, state, error, gate: gate?.key, video: (outputs?.video as { file?: string } | undefined)?.file })) });
+        const key = url.searchParams.get('key') ?? '', after = Number(url.searchParams.get('after') ?? 0);
+        if (path === '/state' && past) return send(response, 200, { past: true, running: false, films: past.films(), ...past.film(url.searchParams.get('film')) });
+        if (path === '/state' && now) {
+          const tries = historyOf(store, now.film);
+          const steps = state.steps.map(({ at, state, error, gate, key, since }) => ({ at, state, error, key, since, gate: gate?.key, ms: takenBy(store, state, key), tries: tries.get(at) ?? [] }));
+          return send(response, 200, { running: state.running, title: now.title, drawn: now.drawn, steps, ide: now.desk && { ...now.desk.presence(), called: now.called } });
+        }
+        if (path === '/job') {
+          const job = jobOf(store, key);
+          return job ? send(response, 200, job) : send(response, 404, { error: 'Sổ không có việc này.' });
+        }
+        if (path === '/log') return send(response, 200, logOf(store, key, after));
         if (path === '/gate') {
           const step = state.steps.find(s => s.gate?.key === url.searchParams.get('key'));
           return step ? send(response, 200, { ...step.gate, at: step.at, state: step.state, type: typeOf(step.gate!.given.item) }) : send(response, 404, { error: 'Cổng này không còn. Nội dung vừa đổi.' });
@@ -54,12 +75,13 @@ export async function openGateRoom(runner: Pick<Runner, 'decide'>, files: Files,
         if (PAGE.includes(path)) return response.writeHead(200, { 'content-type': `${TYPES[extname(path)]}; charset=utf-8`, 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'" }).end(readFileSync(new URL(`.${path}`, import.meta.url)));
       }
       if (request.method === 'POST' && (path === '/decide' || path === '/again')) {
+        if (!now) return send(response, 403, { error: 'Đang xem phim cũ, không quyết định gì ở đây được.' });
         if (!request.headers['content-type']?.startsWith('application/json') || request.headers.origin !== `http://${host}`) return send(response, 403, { error: 'chỉ nhận từ trang duyệt' });
         const chunks: Buffer[] = [];
         for await (const chunk of request) chunks.push(chunk as Buffer);
         if (state.running) throw Error('Đang chạy dở, hãy đợi vài giây rồi bấm lại');
         const said = path === '/decide' ? Said.parse(JSON.parse(Buffer.concat(chunks).toString('utf8'))) : null;
-        if (said) runner.decide(said.key, 'approve' in said ? { approve: said.approve } : { sendBack: said.sendBack, notes: said.notes.map(n => ({ ...n, by: 'user' as const })) });
+        if (said) now.runner.decide(said.key, 'approve' in said ? { approve: said.approve } : { sendBack: said.sendBack, notes: said.notes.map(n => ({ ...n, by: 'user' as const })) });
         state.running = true;
         wake();
         return send(response, 200, { ok: true });
@@ -69,7 +91,7 @@ export async function openGateRoom(runner: Pick<Runner, 'decide'>, files: Files,
       send(response, 400, { error: error instanceof z.ZodError ? 'yêu cầu không đúng dạng' : (error as Error).message });
     }
   });
-  await new Promise<void>((ready, fail) => server.once('error', fail).listen(port, '127.0.0.1', ready));
+  await new Promise<void>((ready, fail) => server.once('error', (error: NodeJS.ErrnoException) => fail(error.code === 'EADDRINUSE' ? Error(`Cổng ${port} đang bận: có một lệnh film hay monitor khác đang chạy. Dừng lệnh đó rồi chạy lại.`) : error)).listen(port, '127.0.0.1', ready));
   return {
     door: `http://127.0.0.1:${(server.address() as { port: number }).port}/enter?key=${secret}`,
     show: (steps, running) => void (state = { steps, running }),

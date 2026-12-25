@@ -23,6 +23,26 @@ export interface JobRecord {
   sentBack?: { to: string; notes: Feedback[] };
 }
 
+export type EventKind = 'film' | 'step' | 'back' | 'started' | 'taken' | 'used' | 'done' | 'reused' | 'failed' | 'asked' | 'waiting' | 'decided' | 'sent back';
+
+/** A line of the log. `block` names a node for `step` and `back`, and a flow for `film`. */
+export interface Event {
+  seq: number;
+  at: string;
+  run: string;
+  kind: EventKind;
+  block: string;
+  data: any;
+}
+
+/** The same `id` is the same film started again. */
+export interface Film {
+  id: string;
+  title: string;
+}
+
+const eventOf = (row: Record<string, unknown>): Event => ({ seq: Number(row.seq), at: String(row.at), run: String(row.run), kind: String(row.kind) as EventKind, block: String(row.block), data: JSON.parse(String(row.data)) });
+
 /**
  * Results and the event log. An artifact is immutable and named by the hash of its type and content;
  * a job says which block turned which artifacts into which. Only the runner writes here.
@@ -43,6 +63,9 @@ export class Store {
       CREATE TABLE IF NOT EXISTS approvals(key TEXT PRIMARY KEY, block TEXT NOT NULL, at TEXT NOT NULL, decision TEXT NOT NULL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, at TEXT NOT NULL, run TEXT NOT NULL,
         kind TEXT NOT NULL, block TEXT NOT NULL, data TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS events_run ON events(run);
+      CREATE INDEX IF NOT EXISTS events_key ON events(json_extract(data, '$.key'));
+      CREATE INDEX IF NOT EXISTS events_film ON events(at) WHERE kind = 'film';
     `);
     const columns = this.#db.prepare('PRAGMA table_info(jobs)').all().map(c => c.name);
     for (const later of ['draft', 'sent_back']) if (!columns.includes(later)) this.#db.exec(`ALTER TABLE jobs ADD COLUMN ${later} TEXT`);
@@ -132,16 +155,25 @@ export class Store {
     return JSON.stringify(this.#db.prepare('SELECT count(*) AS n, max(finished) AS last FROM jobs WHERE block GLOB ?').get(`${block}@*`));
   }
 
-  log(run: string, kind: 'done' | 'reused' | 'failed' | 'asked' | 'waiting' | 'decided' | 'sent back', block: string, data: unknown): void {
+  log(run: string, kind: EventKind, block: string, data: unknown): void {
     this.#db
       .prepare('INSERT INTO events(at, run, kind, block, data) VALUES(?, ?, ?, ?, ?)')
       .run(new Date().toISOString(), run, kind, block, canonical(data));
   }
 
-  events(run: string): { kind: string; block: string; data: any }[] {
-    return this.#db
-      .prepare('SELECT kind, block, data FROM events WHERE run = ? ORDER BY seq')
-      .all(run)
-      .map(e => ({ kind: String(e.kind), block: String(e.block), data: JSON.parse(String(e.data)) }));
+  /** What a run wrote down, all of it or only some kinds. */
+  events(run: string, kinds?: EventKind[]): Event[] {
+    const only = kinds ? JSON.stringify(kinds) : null;
+    return this.#db.prepare('SELECT * FROM events WHERE run = ? AND (? IS NULL OR kind IN (SELECT value FROM json_each(?))) ORDER BY seq').all(run, only, only).map(eventOf);
+  }
+
+  /** What was written down about one job, by whichever run. */
+  eventsOf(key: string, after = 0): Event[] {
+    return this.#db.prepare(`SELECT * FROM events WHERE json_extract(data, '$.key') = ? AND seq > ? ORDER BY seq`).all(key, after).map(eventOf);
+  }
+
+  /** Every start of a film, oldest first. */
+  films(): (Event & { data: Film })[] {
+    return this.#db.prepare(`SELECT * FROM events WHERE kind = 'film' ORDER BY at, seq`).all().map(eventOf);
   }
 }

@@ -5,11 +5,11 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { Files, type Step } from '#core';
+import { Files, Store, type Step } from '#core';
 import { openGateRoom } from '../apps/ui/server.ts';
 
 const files = new Files(mkdtempSync(join(tmpdir(), 'reelblocks-test-'))), said: unknown[] = [];
-const room = await openGateRoom({ decide: (key, what) => void said.push([key, what]) }, files, 0);
+const room = await openGateRoom({ files, store: new Store(':memory:'), port: 0, now: { runner: { decide: (key, what) => void said.push([key, what]) }, film: 'f1', title: 'Thử', drawn: [] } });
 after(() => room.close());
 const { origin, searchParams } = new URL(room.door), port = Number(new URL(origin).port), cookie = `reelblocks=${searchParams.get('key')}`;
 
@@ -20,10 +20,10 @@ function ask(path: string, { method = 'GET', headers = {}, body = '' }: { method
   }).on('error', fail).end(body));
 }
 const click = (body: object, headers: Record<string, string> = {}, path = '/decide') => ask(path, { method: 'POST', body: JSON.stringify(body), headers: { cookie, origin, 'content-type': 'application/json', ...headers } });
-const waiting: Step = { at: 'okStory', state: 'waiting', gate: { key: 'k1', block: 'gate.approve@1', given: { item: { needs: [], scenes: [] } }, directions: ['author'] } };
+const waiting: Step = { at: 'okStory', state: 'waiting', since: 5, gate: { key: 'k1', inputs: {}, block: 'gate.approve@1', given: { item: { needs: [], scenes: [] } }, directions: ['author'] } };
 
 test('only the browser that was let in sees anything', async () => {
-  for (const path of ['/', '/state', '/gate?key=k1', '/page.js', '/file/x']) assert.equal((await ask(path)).status, 403, path);
+  for (const path of ['/', '/state', '/gate?key=k1', '/job?key=v1', '/log?key=v1', '/page.js', '/file/x']) assert.equal((await ask(path)).status, 403, path);
   assert.equal((await ask('/enter?key=sai')).status, 403);
   assert.equal((await ask('/', { headers: { cookie: 'reelblocks=sai' } })).status, 403);
   const inside = await ask(`/enter?key=${searchParams.get('key')}`);
@@ -31,6 +31,12 @@ test('only the browser that was let in sees anything', async () => {
   assert.match(String(inside.headers['set-cookie']), /HttpOnly; SameSite=Strict/);
   const page = await ask('/', { headers: { cookie } });
   assert.deepEqual([page.status, /frame-ancestors 'none'/.test(page.headers['content-security-policy'])], [200, true]);
+  // Every file one part of the page asks for is handed out.
+  for (const file of ['page', 'dom', 'map', 'side', 'shows', 'gates', 'bell']) {
+    const { status, text } = await ask(`/${file}.js`, { headers: { cookie } });
+    assert.equal(status, 200, file);
+    for (const [, other] of text.matchAll(/(?:from |Worker\()'\.?(\/[a-z]+\.js)'/g)) assert.equal((await ask(other!, { headers: { cookie } })).status, 200, other);
+  }
   assert.equal((await ask('/state', { headers: { cookie, host: `evil.test:${port}` } })).status, 403, 'tên miền lạ trỏ về máy này');
 });
 
@@ -49,7 +55,7 @@ test('a decision comes only from the page itself, once the work has stopped, and
   await woken;
   assert.deepEqual(said, [['k1', { sendBack: 'author', notes: [{ by: 'user', about: 'b1', text: 'Dài quá.' }] }]]);
   assert.match((await click({ key: 'k1', approve: null })).text, /Đang chạy dở/, 'bấm hai lần thì lần sau không tính');
-  room.show([{ at: 'cast', state: 'failed', error: 'mất mạng' }], false);
+  room.show([{ at: 'cast', state: 'failed', error: 'mất mạng', since: 5 }], false);
   const again = room.decided();
   assert.equal((await click({}, {}, '/again')).status, 200);
   await again;
@@ -71,9 +77,9 @@ test('knows when the user closed the page, and not before', async () => {
 
 test('shows what a gate was given, and plays a film from any place', async () => {
   const film = files.put(Buffer.from('0123456789'), 'mp4');
-  room.show([waiting, { at: 'video', state: 'done', outputs: { video: { file: film } } }], false);
+  room.show([waiting, { at: 'video', state: 'done', since: 6, key: 'v1', outputs: { video: { file: film } } }], false);
   const state = JSON.parse((await ask('/state', { headers: { cookie } })).text);
-  assert.deepEqual(state.steps, [{ at: 'okStory', state: 'waiting', gate: 'k1' }, { at: 'video', state: 'done', video: film }]);
+  assert.deepEqual(state.steps, [{ at: 'okStory', state: 'waiting', gate: 'k1', since: 5, tries: [] }, { at: 'video', state: 'done', key: 'v1', since: 6, tries: [] }]);
   assert.equal(JSON.parse((await ask('/gate?key=k1', { headers: { cookie } })).text).type, 'story');
   assert.equal((await ask('/gate?key=cũ'.replace('ũ', 'u'), { headers: { cookie } })).status, 404);
   const part = async (range: string) => { const got = await ask(`/file/${film}`, { headers: { cookie, range } }); return [got.status, got.text, got.headers['content-range']]; };

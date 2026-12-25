@@ -31,11 +31,25 @@ export type BlockShelf = Record<string, Block<any, any> | ((wires: Ports) => Blo
 export interface Step {
   /** The node, with the item it ran for: `cast/lan`, `scene/S01/direct`. */
   at: string;
-  state: 'done' | 'waiting' | 'failed' | 'blocked';
+  state: 'running' | 'done' | 'waiting' | 'failed' | 'blocked';
+  /** Of the job it is about, if it came that far. */
+  key?: string;
+  /** When it came to this state, in ms. */
+  since: number;
   outputs?: Record<string, unknown>;
   error?: string;
   /** For a gate the work came to, decided or not, with the directions it may send back to. */
   gate?: Pending & { directions: string[] };
+}
+
+/** A node as it is drawn: which nodes something comes from, those it only waits for included. In a group the names read `scene.direct`. */
+export interface Drawn {
+  name: string;
+  block: string;
+  kind: Block['kind'];
+  /** Runs once for every item of a list. */
+  many: boolean;
+  from: string[];
 }
 
 /** What a wire carries. Only a whole port has a `type`; a part of one is known by its schema. */
@@ -99,7 +113,17 @@ export class Flow {
     this.#aside = asideIn(nodes);
   }
 
-  /** Goes as far as it can. `onStep` hears of every node as it ends, again when it was done over. */
+  /** The nodes and wires, for a picture of them. */
+  get drawn(): Drawn[] {
+    const one = (name: string, node: Node, many: boolean, group?: string): Drawn => {
+      const inside = group ? (this.#nodes[group] as Group) : undefined, wires = [...Object.values(node.in), ...(node.each ? [node.each] : [])].map(parse);
+      const from = wires.filter(w => !w.head.startsWith('$')).map(({ head, path }) => (inside && head in inside.nodes ? `${group}.${head}` : isGroup(this.#nodes[head]!) ? `${head}.${path[0]}` : head));
+      return { name, block: node.block.split('@')[0]!, kind: this.#blocks.get(name)!.kind, many, from: [...new Set([...from, ...(node.after ?? [])])] };
+    };
+    return Object.entries(this.#nodes).flatMap(([name, node]) => (isGroup(node) ? Object.entries(node.nodes).map(([inner, n]) => one(`${name}.${inner}`, n, true, name)) : [one(name, node, node.each !== undefined)]));
+  }
+
+  /** Goes as far as it can. `onStep` hears of every node as its work starts and as it ends, again when it was done over. */
   async run(runner: Runner, given: Record<string, unknown>, onStep: (step: Step) => void = () => {}): Promise<{ done: boolean; steps: Step[] }> {
     for (const [name, { type, schema }] of this.#wanted) if (!schema.safeParse(given[name]).success) throw Error(`Flow "${this.id}" cần "${name}" kiểu ${type}`);
     const redo = new Map<string, Redo>(), rounds = new Map<string, number>(), tries = new Map<string, Try[]>();
@@ -353,9 +377,11 @@ class Pass {
     const inGroup = name in place.nodes && place !== this.#top, at = inGroup ? `${place.prefix}/${name}` : place.item ? place.prefix : name;
     return remember(this.#jobs, at, async () => {
       const node = (inGroup ? place.nodes[name] : this.#top.nodes[name]) as Node, block = this.#blocks.get(inGroup ? `${place.prefix.split('/')[0]}.${name}` : name)!;
-      const tell = (step: Omit<Step, 'at' | 'gate'>, pending?: Pending) => {
-        const all: Step = { at, ...step, ...(pending && { gate: { ...pending, directions: Object.keys(node.sendBack ?? {}) } }) };
-        this.steps.push(all);
+      let key: string | undefined;
+      const tell = (step: Omit<Step, 'at' | 'gate' | 'since'>, pending?: Pending) => {
+        const all: Step = { at, key: pending?.key ?? key, since: Date.now(), ...step, ...(pending && { gate: { ...pending, directions: Object.keys(node.sendBack ?? {}) } }) };
+        if (all.state !== 'running') this.steps.push(all);
+        this.#runner.note('step', at, { state: all.state, key: all.key, error: all.error, inputs: pending?.inputs });
         this.#onStep(all);
       };
       try {
@@ -363,7 +389,8 @@ class Pass {
         await Promise.allSettled((node.after ?? []).map(first => this.#all(first)));
         const input = Object.fromEntries(await Promise.all(Object.entries(node.in).map(async ([port, wire]) => [port, await this.#value(wire, place)] as const)));
         this.#inputs.set(at, hashOf(input));
-        const result = await this.#runner.run(block, input, this.#redo.get(at));
+        const result = await this.#runner.run(block, input, this.#redo.get(at), started => ((key = started), tell({ state: 'running' })));
+        key = result.key;
         // What this flow has nobody for goes on to the user, who reads it in the outputs.
         const back = block.kind === 'agent' && node.sendBack ? (block.sendBack?.(input, result.outputs) ?? []).filter(b => node.sendBack![b.to] !== undefined) : [];
         // Nobody may argue for ever: after `max` rounds the best try goes on as it is, and the user sees what is wrong with it.
@@ -425,6 +452,7 @@ class Pass {
     for (const [target, notes] of targets) {
       const job = await this.#jobs.get(target);
       if (!job) throw Error(`góp ý phải ghi rõ là cho phần nào của "${name}"; không có "${notes[0]!.about}"`);
+      this.#runner.note('back', target, { from, key: job.key, notes });
       const waiting = this.returns.find(r => r.target === target), note: Redo = { notes: [...(waiting?.note.notes ?? []), ...notes], draft: job.draft }, last = this.#redo.get(target);
       if (last && canonical(last) === canonical(note)) throw Error(`${target} đã làm lại theo góp ý mà kết quả vẫn y như cũ. Hãy góp ý cách khác`);
       if (waiting) waiting.note = note;

@@ -29,7 +29,7 @@ export class CalledIde implements Thinker {
     this.#say = say;
   }
 
-  think(job: AgentJob, { hold }: Pick<Parameters<Thinker['think']>[1], 'hold'>): Promise<void> {
+  think(job: AgentJob, { hold, log }: Parameters<Thinker['think']>[1]): Promise<void> {
     return hold('agy', async () => {
       const { id, done } = this.#desk.put(job), over = new AbortController(), started = Date.now(), { minutes } = job.block.budget;
       // Both calls together, so that one that hangs does not hold up the film.
@@ -37,7 +37,10 @@ export class CalledIde implements Thinker {
       this.#say(`Antigravity nhận ${job.block.id}…`);
       try {
         let said = '';
-        for (let call = 0; call < CALLS && !job.done && !stop.aborted; call++) said = await Promise.race([done.then(() => ''), this.#call(id, stop)]);
+        for (let call = 0; call < CALLS && !job.done && !stop.aborted; call++) {
+          said = await Promise.race([done.then(() => ''), this.#call(id, stop)]);
+          if (!job.done && said) log({ by: this.id, kind: 'stopped', text: said });
+        }
         if (!job.done) {
           const why = late.signal.aborted ? `Antigravity chưa nộp bài sau ${minutes} phút` : `Antigravity dừng ${CALLS} lần mà chưa nộp bài. Lời cuối: ${said || '(không nói gì)'}`;
           // Work cut short by the user is not finished work.

@@ -85,13 +85,13 @@ test('the thinker uses tools, is told its mistakes, hands in again, and finished
   const { model, asked } = scripted([call('submit', { with: 'bay' }), call('words.look_up', { ending: 'ây' }), call('submit', { with: 'mây' })]);
   const { runner, store, purse } = setup(model);
   const first = await runner.run(rhyme, input);
-  assert.deepEqual(first, { outputs: { rhyme: { word: 'bay', with: 'mây', looked: 1 } }, reused: false, draft: { with: 'mây' } });
+  assert.deepEqual(first, { key: first.key, outputs: { rhyme: { word: 'bay', with: 'mây', looked: 1 } }, reused: false, draft: { with: 'mây' } });
   assert.deepEqual(asked.map(a => a.turns.length), [1, 3, 5]);
   const [, , refused] = asked[1]!.turns;
   assert.ok(refused?.from === 'tools' && refused.replies[0]!.failed);
   assert.match(JSON.stringify(refused), /trùng từ đã cho.*chưa tra từ nào.*Còn 3 lượt/s);
   assert.equal(purse.spent.toFixed(2), '0.03');
-  assert.deepEqual(store.events(runner.runId).map(e => e.kind), ['asked', 'asked', 'asked', 'done']);
+  assert.deepEqual(store.events(runner.runId).map(e => e.kind), ['started', 'asked', 'used', 'asked', 'used', 'asked', 'used', 'done']);
 
   assert.deepEqual(await runner.run(rhyme, input), { ...first, reused: true });
   assert.equal(asked.length, 3);
@@ -152,7 +152,7 @@ test('a spoilt answer is asked once more; a broken call is written down at its h
   const { runner, purse, store } = setup(scripted([Error('đứt mạng')]).model);
   await assert.rejects(runner.run(rhyme, input), /đứt mạng/);
   assert.equal(purse.spent, 0.01);
-  assert.deepEqual(store.events(runner.runId).map(e => [e.kind, e.data.usd]), [['asked', 0.01], ['failed', undefined]]);
+  assert.deepEqual(store.events(runner.runId).map(e => [e.kind, e.data.usd]), [['started', undefined], ['asked', 0.01], ['failed', undefined]]);
 });
 
 const Line = contract('Line', 1, z.object({ words: z.array(z.string()).min(1) }));

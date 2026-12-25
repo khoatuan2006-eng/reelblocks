@@ -1,228 +1,150 @@
-// The user's side of a gate. Everything shown comes from the server, and is put in as text, never as markup.
+// Asks the command how the film stands, and keeps the map, the panel and the gates in step with it.
+import { ring, bell } from './bell.js';
+import { $, ask, clock, GONE, h, NAMES, notice } from './dom.js';
+import { enterGate, refreshGate } from './gates.js';
+import { drawMap, fly, follow, forget, listen, reveal } from './map.js';
+import { drawSide } from './side.js';
 
-/** @param {string} tag */
-function h(tag, given = {}, ...inside) {
-  const it = document.createElement(tag);
-  for (const [name, value] of Object.entries(given)) {
-    if (value === undefined || value === null || value === false) continue;
-    if (name.startsWith('on')) it.addEventListener(name.slice(2), value);
-    else if (name === 'class') it.className = value;
-    else if (name === 'style') Object.assign(it.style, value);
-    else if (name in it && name !== 'list') it[name] = value;
-    else it.setAttribute(name, value);
+const model = {
+  drawn: [], steps: [], title: '', running: true, past: false, gone: false, ready: false, open: null, pick: { tab: 'out' }, unfolded: new Set(),
+  /** Jobs that ended never change, so each is asked for once. */
+  jobs: new Map(),
+  logs: new Map(),
+  story() {
+    const of = at => this.steps.find(s => s.at === at && s.state === 'done')?.key;
+    return this.jobs.get(of('okStory'))?.outputs.item?.data ?? this.jobs.get(of('facts'))?.outputs.story?.data;
+  },
+  /** The newest picture of every cut a director has put down so far. */
+  partial(steps) {
+    const cuts = new Map();
+    for (const step of steps) for (const e of this.logs.get(step.key) ?? []) if (e.kind === 'used' && e.tool === 'plan.put_cut' && !e.failed) { const shots = e.parts.filter(p => p.picture); if (shots.length) cuts.set(e.input.id, shots[Math.floor((shots.length - 1) / 2)].picture); }
+    return [...cuts].sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true })).map(([, p]) => p).slice(0, 12);
+  },
+};
+let chosen = null, wanted = {}, asking = false;
+
+const DOING = { facts: 'Đang đọc truyện', scout: 'Đang dò kho', index: 'Đang đọc file', sheet: 'Đang vẽ xem thử', describe: 'Đang lập thẻ', cast: 'Đang chọn tài nguyên', join: 'Đang gom tài nguyên', timing: 'Đang đọc lời', pack: 'Đang gom gói', direct: 'Đang dựng', review: 'Đang soát', render: 'Đang xuất', video: 'Đang ghép phim' };
+const label = n => n.label ?? NAMES[n.name];
+const IDE = { nobody: ['so', 'Chưa có IDE nào vào. Mở IDE ở thư mục ide-workspace.'], free: ['', 'IDE đang chờ việc'], busy: ['good', 'IDE đang làm'], silent: ['bad', 'IDE im lặng'] };
+
+function news(nodes) {
+  const of = state => nodes.filter(n => n.state === state), chips = [], failed = of('failed'), waiting = of('waiting'), busy = of('running'), go = n => () => (fly(n.id), open(n));
+  if (model.gone) chips.push(h('p', { class: 'broke' }, GONE));
+  for (const n of failed.slice(0, 3)) chips.push(h('button', { class: 'broke', onclick: go(n) }, `Hỏng: ${label(n).toLowerCase()}`));
+  for (const n of waiting) chips.push(model.past ? h('p', {}, `Dừng ở: ${label(n).toLowerCase()}`) : h('button', { class: 'call', onclick: () => open(n) }, `Chờ bạn: ${label(n).toLowerCase()}`));
+  for (const n of busy.slice(0, 2)) chips.push(h('button', { onclick: go(n) }, h('i', { class: 'spin' }), `${DOING[n.name]}${n.nth ? ` cảnh ${n.nth}` : ''}${n.many ? ` ${n.done}/${n.steps.length}` : ''}`, h('span', { class: 'tick', 'data-since': String(n.since) }, clock(Date.now() - n.since))));
+  if (busy.length > 2) chips.push(h('p', {}, `và ${busy.length - 2} việc nữa`));
+  if (!chips.length) chips.push(h('p', {}, model.past && !nodes.some(n => n.name === 'video' && n.state === 'done') ? 'Phim này chưa làm xong' : model.running ? 'Đang chạy…' : 'Đã xong'));
+  const sign = chips.map(c => c.className + c.textContent.replace(/\d+:\d\d$/, '')).join('|');
+  if ($('news').dataset.sign !== sign) ($('news').dataset.sign = sign), $('news').replaceChildren(...chips);
+  $('title').textContent = model.title;
+  way(nodes);
+  bell(!model.past && !model.gone);
+  if (!model.past && model.ready) ring({ title: model.title, gone: model.gone, wants: model.running ? [] : [...waiting, ...failed].map(n => ({ id: n.steps.find(s => s.gate)?.gate ?? `${n.id} ${n.steps.find(s => s.error)?.error}`, text: n.state === 'waiting' ? `Chờ bạn: ${label(n).toLowerCase()}` : `Hỏng: ${label(n).toLowerCase()}`, go: go(n) })), done: !model.running && nodes.some(n => n.name === 'video' && n.state === 'done') });
+  const calls = model.past ? 0 : failed.length + waiting.length;
+  document.title = `${calls ? `(${calls}) ` : ''}${model.title || 'reelblocks'}`;
+  $('follow').hidden = model.past || !busy.length;
+  $('ide').hidden = !model.ide;
+  if (model.ide) {
+    const { state, heard, called } = model.ide, [look, words] = called && state === 'nobody' ? ['', 'Antigravity sẽ được gọi khi có việc'] : called && state === 'free' ? ['', 'Antigravity đang rảnh'] : IDE[state];
+    $('ide').className = look;
+    $('ide').textContent = (called ? words.replace('IDE', 'Antigravity') : words) + (heard && state !== 'busy' ? `, lần cuối cách đây ${clock(Date.now() - heard)}` : '');
   }
-  it.append(...inside.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false));
-  return it;
-}
-const $ = id => document.getElementById(id);
-const file = name => `/file/${name}`;
-const GONE = 'Lệnh đã dừng. Muốn làm tiếp thì chạy lại lệnh, trang mới sẽ tự mở.';
-async function ask(path, body) {
-  const answer = await fetch(path, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {
-    throw Error(GONE);
-  });
-  const data = await answer.json();
-  if (!answer.ok) throw Error(data.error);
-  return data;
 }
 
-const STATES = { done: ['✓', 'xong'], waiting: ['●', 'chờ bạn'], failed: ['✕', 'hỏng'], blocked: ['·', 'chưa tới lượt'] };
-const NAMES = { facts: 'Đọc truyện', okStory: 'Duyệt truyện', scout: 'Dò kho', index: 'Đọc file', sheet: 'Vẽ xem thử', describe: 'Lập thẻ', cast: 'Chọn tài nguyên', join: 'Gom tài nguyên', okCasting: 'Duyệt tài nguyên', timing: 'Đọc lời', scene: 'Cảnh', pack: 'Gom gói', direct: 'Dựng', review: 'Soát', okScene: 'Duyệt cảnh', render: 'Xuất cảnh', video: 'Ghép phim' };
-const WAYS = { author: 'Viết lại phần truyện', asset: 'Chọn lại tài nguyên', scene: 'Dựng lại cảnh' };
-const nameOf = at => at.split('/').map(p => NAMES[p] ?? p).join(' · ');
+/** How far the film is, by what the user has signed. */
+function way(nodes) {
+  const box = $('way'), scenes = model.story()?.scenes ?? [], done = at => model.steps.some(s => s.at === at && s.state === 'done');
+  box.hidden = !nodes.some(n => n.name === 'facts');
+  if (box.hidden) return;
+  const signed = scenes.filter(s => done(`scene/${s.id}/okScene`)).length;
+  const all = [['Truyện', done('okStory')], ['Tài nguyên', done('okCasting')], [scenes.length ? `Đã duyệt ${signed} trên ${scenes.length} cảnh` : 'Các cảnh', scenes.length > 0 && signed === scenes.length], ['Phim', done('video')]], now = all.findIndex(([, ok]) => !ok);
+  const sign = JSON.stringify(all);
+  if (box.dataset.sign === sign) return;
+  box.dataset.sign = sign;
+  box.replaceChildren(...all.map(([name, ok], i) => h('li', { class: ok ? 'done' : i === now ? 'now' : '', 'aria-current': i === now && 'step' }, `${ok ? '✓ ' : ''}${name}`, i === 2 && scenes.length > 1 && !ok && h('progress', { max: scenes.length, value: signed, 'aria-hidden': 'true' }))));
+}
 
-let open = null, seen = '';
+const on = {
+  click: node => open(node),
+  again: () => ask('/again', {}).then(look, error => notice(error.message)),
+  fold: lane => { model.unfolded.delete(lane); on.shut(); },
+  shut: () => { model.open = null; draw(); },
+  pick: change => { model.pick = { ...model.pick, ...change }; draw(); feed(); },
+  want: (key, log) => { wanted = { key, log }; },
+};
+function open(node) {
+  if (node.name === 'all') return model.unfolded.add(node.lane), draw();
+  const gate = node.steps[0]?.gate;
+  if (gate && !model.past) return enterGate(gate, label(node), model).catch(error => notice(error.message));
+  model.open = node.id;
+  model.pick = { tab: node.state === 'running' && node.kind === 'agent' ? 'how' : 'out' };
+  draw();
+  reveal(node.id);
+  feed();
+}
+
+function draw() {
+  const nodes = drawMap(model, on);
+  drawSide(model, nodes, on);
+  news(nodes);
+  refreshGate(model);
+}
+
+/** Fetches what is shown and not here yet. */
+async function feed() {
+  const need = new Set(model.steps.filter(s => s.key && s.state === 'done').map(s => s.key));
+  if (wanted.key) need.add(wanted.key);
+  // The job of a step at work has no results yet, so it is asked for again later.
+  const ended = key => !model.steps.some(s => s.key === key && s.state !== 'done');
+  const news = [...need].filter(key => !model.jobs.has(key) || (model.jobs.get(key).early && ended(key)));
+  let changed = false;
+  for (let i = 0; i < news.length; i += 8)
+    await Promise.all(news.slice(i, i + 8).map(async key => {
+      const job = await ask(`/job?key=${encodeURIComponent(key)}`).catch(() => null);
+      if (job) (model.jobs.set(key, { ...job, early: !ended(key) }), (changed = true));
+    }));
+  const heard = new Set(model.steps.filter(s => s.state === 'running' && s.at.endsWith('direct')).map(s => s.key));
+  if (wanted.key && wanted.log) heard.add(wanted.key);
+  for (const key of heard) {
+    const log = model.logs.get(key) ?? [], more = await ask(`/log?key=${encodeURIComponent(key)}&after=${log.at(-1)?.seq ?? 0}`).catch(() => []);
+    if (more.length || !model.logs.has(key)) (model.logs.set(key, [...log, ...more]), (changed = true));
+  }
+  const first = !model.ready;
+  model.ready = true;
+  if (changed || first) draw();
+}
 
 async function look() {
-  let gone = false;
+  if (asking) return;
+  asking = true;
   try {
-    const { steps, running } = await ask('/state'), now = JSON.stringify([steps, running]);
-    const waiting = steps.filter(s => s.state === 'waiting');
-    $('now').textContent = running ? 'Đang chạy…' : waiting.length ? `${waiting.length} việc chờ bạn` : steps.some(s => s.state === 'failed') ? 'Có việc hỏng' : 'Đã xong';
-    document.title = waiting.length && !running ? `(${waiting.length}) reelblocks` : 'reelblocks';
-    if (now !== seen) {
-      seen = now;
-      $('steps').replaceChildren(...steps.map(s => {
-        const [sign, words] = STATES[s.state], inside = [h('i', { title: words }, sign), h('div', {}, nameOf(s.at), s.error && h('div', { class: 'bad' }, s.error))];
-        return h('li', { class: s.state }, s.gate ? h('button', { onclick: () => enter(s.gate), 'aria-current': s.gate === open && 'true' }, inside) : h('span', {}, inside));
-      }));
-      if (!steps.some(s => s.gate === open)) {
-        open = null;
-        if (waiting[0] && !running) await enter(waiting[0].gate);
-        else rest(steps, running);
-      }
-    }
+    const state = await ask(`/state${chosen ? `?film=${encodeURIComponent(chosen)}` : ''}`);
+    Object.assign(model, { ide: undefined, past: false }, state, { gone: false });
+    if (state.films) films(state);
+    draw();
+    await feed();
   } catch (error) {
-    $('now').textContent = error.message;
-    gone = error.message === GONE;
+    model.gone = error.message === GONE;
+    if (!model.gone) model.title = error.message;
+    // What is here stays to be looked at, and what was typed stays too.
+    draw();
+  } finally {
+    asking = false;
   }
-  // Nobody hears a click any more. What was typed stays, in case the command comes back.
-  for (const button of document.querySelectorAll('button.big:not([value=no])')) button.disabled = gone;
-  setTimeout(look, 1500);
 }
 
-function rest(steps, running) {
-  const failed = steps.filter(s => s.state === 'failed'), video = steps.findLast(s => s.video), busy = running || !steps.length;
-  $('main').replaceChildren(
-    h('h2', {}, busy ? 'Đang làm việc' : failed.length ? 'Có việc hỏng' : 'Đã xong'),
-    h('p', { class: 'sub' }, busy ? 'Có việc cần bạn duyệt thì sẽ hiện ở đây.' : 'Muốn đổi ý thì bấm vào mục đã duyệt ở bên trái.'),
-    h('div', {}, !busy && failed.map(s => h('div', { class: 'card' }, h('h3', {}, nameOf(s.at)), h('p', { class: 'bad', style: { margin: 0 } }, s.error))),
-      !busy && failed.length > 0 && h('button', { class: 'big', onclick: () => ask('/again', {}).catch(error => alert(error.message)) }, 'Chạy lại'),
-      !busy && video && h('video', { src: file(video.video), controls: true })),
-  );
+function films({ films, film }) {
+  const pick = $('films'), sign = JSON.stringify(films);
+  pick.hidden = films.length < 2;
+  if (pick.dataset.sign === sign) return;
+  pick.dataset.sign = sign;
+  pick.replaceChildren(...films.map(f => h('option', { value: f.id, selected: f.id === film }, `${f.title}, ${new Date(f.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}`)));
+  pick.onchange = () => { chosen = pick.value; model.open = null; model.unfolded.clear(); model.ready = false; forget(); look(); };
 }
 
-async function enter(key) {
-  let gate;
-  try {
-    gate = await ask(`/gate?key=${encodeURIComponent(key)}`);
-  } catch (error) {
-    return $('main').replaceChildren(h('p', { class: 'bad' }, error.message));
-  }
-  open = key;
-  seen = '';
-  const { given, directions, type } = gate, view = VIEWS[type](given), problem = h('p', { role: 'alert' });
-  const tell = async said => {
-    try {
-      await ask('/decide', { key, ...said });
-      open = null;
-      problem.textContent = 'Đã ghi. Đang chạy tiếp…';
-    } catch (error) {
-      problem.textContent = error.message;
-    }
-  };
-  const approve = () => {
-    const doubt = view.doubt?.();
-    if (!doubt || confirm(`${doubt}\n\nVẫn duyệt?`)) tell({ approve: view.edited?.() ?? null });
-  };
-  $('main').replaceChildren(
-    h('h2', {}, nameOf(gate.at)),
-    h('p', { class: 'sub' }, gate.state === 'done' ? 'Bạn đã duyệt mục này. Bấm nút bên dưới nếu muốn đổi ý.' : view.about),
-    h('div', {}, view.show),
-    h('div', { class: 'bar' }, h('button', { class: 'big go', onclick: approve }, 'Duyệt'), directions.map(to => h('button', { class: 'big', onclick: () => remarks(to, view.parts(to), notes => tell({ sendBack: to, notes })) }, `${WAYS[to] ?? to}…`)), problem),
-  );
-  $('main').focus({ preventScroll: true });
-  scrollTo(0, 0);
-}
-
-/** Asks what is wrong, and with what. */
-function remarks(to, parts, done) {
-  const about = h('select', {}, parts.map(([id, name]) => h('option', { value: id ?? '' }, name))), text = h('textarea', { rows: 5, required: true });
-  const box = h('dialog', { onclose: () => box.remove() }, h('form', {
-    method: 'dialog',
-    onsubmit: event => {
-      if (event.submitter?.value !== 'go') return;
-      done([{ about: about.value || null, text: text.value.trim() }]);
-    },
-  }, h('h3', {}, WAYS[to] ?? to), h('label', {}, 'Góp ý cho', about), h('label', {}, 'Bạn muốn sửa gì? Lời này được đưa nguyên văn tới người làm.', text),
-    h('p', {}, h('button', { class: 'big go', value: 'go' }, 'Trả lại'), ' ', h('button', { class: 'big', value: 'no', formNoValidate: true }, 'Thôi'))));
-  document.body.append(box);
-  box.showModal();
-  text.focus();
-}
-
-function zoom(name) {
-  const box = h('dialog', { onclick: () => box.close(), onclose: () => box.remove() }, h('img', { src: file(name), alt: '' }));
-  document.body.append(box);
-  box.showModal();
-}
-
-const field = (label, value, set, long) => h('label', {}, label, h(long ? 'textarea' : 'input', { value, oninput: e => set(e.target.value) }));
-const KINDS = { role: 'vai', place: 'nơi chốn', prop: 'đồ vật' };
-
-const VIEWS = {
-  story({ item }) {
-    const story = structuredClone(item), roles = story.needs.filter(n => n.kind === 'role');
-    const sights = beat => {
-      const box = h('div');
-      const draw = () => box.replaceChildren(...beat.mustSee.map(m => h('div', { class: 'see' },
-        h('textarea', { value: m.what, 'aria-label': 'Điều phải thấy', oninput: e => (m.what = e.target.value) }),
-        h('select', { 'aria-label': 'Mức', onchange: e => (m.level = e.target.value) }, [['must', 'phải thấy'], ['nice', 'nên thấy']].map(([v, t]) => h('option', { value: v, selected: v === m.level }, t))),
-        beat.mustSee.length > 1 && h('button', { class: 'small', title: 'Bỏ điều này', 'aria-label': 'Bỏ điều này', onclick: () => (beat.mustSee.splice(beat.mustSee.indexOf(m), 1), draw()) }, '✕'))));
-      draw();
-      return box;
-    };
-    const here = scene => h('div', { class: 'card' }, h('span', {}, 'Ai có mặt trong cảnh: '), roles.map(r => h('label', { class: 'pick' },
-      h('input', { type: 'checkbox', checked: scene.present.includes(r.id), onchange: e => (scene.present = roles.filter(o => (o === r ? e.target.checked : scene.present.includes(o.id))).map(o => o.id)) }), r.name)));
-    const around = ({ context }) => h('div', { class: 'card' }, field('Chuyện tới lúc này', context.story, v => (context.story = v), true), field('Không khí', context.mood, v => (context.mood = v)),
-      context.people.map(p => field(`${roles.find(r => r.id === p.who)?.name ?? p.who}: là ai với người kia, muốn gì, cảm thấy gì`, p.inside, v => (p.inside = v), true)));
-    return {
-      about: 'Sửa được mọi thứ, trừ lời truyện. Đạo diễn chỉ biết về truyện qua phần bối cảnh của từng cảnh.',
-      show: [
-        h('h3', {}, 'Cần có hình của'),
-        h('div', { class: 'grid' }, story.needs.map(n => h('div', { class: 'card' }, h('span', { class: 'tag' }, KINDS[n.kind]), field('Tên', n.name, v => (n.name = v)), field('Trông thế nào', n.looks, v => (n.looks = v), true)))),
-        story.scenes.map(s => [h('h2', { style: { marginTop: '28px' } }, `${s.id}. ${s.title}`), around(s), here(s), s.beats.map(b => h('div', { class: 'card' }, h('p', { class: 'quote' }, b.quote.trim()),
-          h('label', {}, 'Người nói', h('select', { onchange: e => (b.speaker = e.target.value || null) }, [[null, 'người dẫn đọc'], ...roles.map(r => [r.id, r.name])].map(([id, name]) => h('option', { value: id ?? '', selected: id === b.speaker }, name)))),
-          h('label', {}, 'Người xem phải thấy'), sights(b)))]),
-      ],
-      // Each need is searched for and paid for, so one that nothing asks for any more goes too.
-      edited: () => {
-        const used = new Set(story.scenes.flatMap(s => [...s.present, ...s.beats.flatMap(b => [b.speaker, ...b.mustSee.flatMap(m => m.uses)])]));
-        return { item: { ...story, needs: story.needs.filter(n => used.has(n.id)) } };
-      },
-      parts: () => [[null, 'cả truyện'], ...story.scenes.flatMap(s => [[s.id, `${s.id}. ${s.title}`], ...s.beats.map(b => [b.id, `${b.id}: ${b.quote.trim().slice(0, 60)}`])])],
-    };
-  },
-
-  casting({ item }) {
-    const casting = structuredClone(item), name = id => casting.choices.find(c => c.need.id === id)?.need.name ?? id;
-    const open = () => casting.gaps.flatMap(g => g.lost).filter(l => l.answer === null || l.answer.instead === '').length;
-    const answer = lost => {
-      const group = `${lost.mustSee}-${lost.scene}`, other = h('input', { value: lost.answer?.instead ?? '', placeholder: 'Ví dụ: Lan khoanh tay che ngực áo', 'aria-label': 'Thấy thứ khác', oninput: () => ((lost.answer = { instead: other.value.trim() }), (radio.checked = true)) });
-      const radio = h('input', { type: 'radio', name: group, checked: Boolean(lost.answer?.instead), onchange: () => ((lost.answer = { instead: other.value.trim() }), other.focus()) });
-      return h('div', { class: 'card' }, h('p', {}, h('strong', {}, `${lost.scene}: `), lost.what), h('label', {}, h('input', { type: 'radio', name: group, checked: lost.answer?.level === 'nice', onchange: () => (lost.answer = { level: 'nice' }) }), 'Không có cũng được'), h('label', {}, radio, 'Cho thấy thứ khác'), other);
-    };
-    return {
-      about: casting.gaps.length ? 'Kho còn thiếu vài thứ. Hãy trả lời từng chỗ.' : 'Đủ tài nguyên cho mọi cảnh.',
-      show: [
-        casting.nowhere.length > 0 && h('div', { class: 'card' }, h('h3', { class: 'bad' }, `Chưa duyệt được: ${casting.nowhere.join(', ')} chưa có nơi chốn nào có hình`), h('p', { style: { margin: 0 } }, 'Hãy trả lại phần chọn tài nguyên cho nơi đó và ghi nơi nào thay được, hoặc thêm file vào kho.')),
-        casting.gaps.map(g => [h('h3', { class: 'so' }, `Không có hình của: ${name(g.need)}`), g.lost.map(answer)]),
-        casting.remarks.length > 0 && h('div', { class: 'card' }, h('h3', {}, 'Để bạn cân nhắc'), h('ul', {}, casting.remarks.map(r => h('li', {}, r)))),
-        h('div', { class: 'grid' }, casting.choices.map(({ need, asset, why, passed }) => h('div', { class: 'card' }, asset ? figure(asset) : h('div', { class: 'figure' }), h('span', { class: 'tag' }, KINDS[need.kind]), h('h3', { style: { marginTop: '6px' } }, need.name), h('p', { class: 'sub', style: { margin: '0 0 8px' } }, need.looks), h('p', { style: { margin: 0 } }, asset ? `Chọn "${asset.card.name}". ${why}` : `Không chọn. ${why}`),
-          passed.length > 0 && h('details', {}, h('summary', {}, `Đã loại ${passed.length}`), h('ul', {}, passed.map(p => h('li', {}, `${p.name}: ${p.why}`))))))),
-      ],
-      doubt: () => (open() ? `Còn ${open()} chỗ thiếu chưa trả lời. Cảnh cần tới nó sẽ dừng lại.` : null),
-      edited: () => ({ item: { ...casting, gaps: casting.gaps.map(g => ({ ...g, lost: g.lost.map(l => ({ ...l, answer: l.answer?.instead === '' ? null : l.answer })) })) } }),
-      parts: () => casting.choices.map(c => [c.need.id, c.need.name]),
-    };
-  },
-
-  scene({ item, plan, frames, brief, report }) {
-    const asked = new Map(brief.scene.beats.flatMap(b => b.mustSee.map(m => [m.id, m]))), quote = new Map(brief.scene.beats.map(b => [b.id, b.quote.trim()]));
-    const says = { seen: ['good', 'thấy'], 'not seen': ['bad', 'không thấy'], unsure: ['so', 'không chắc'] };
-    const film = h('video', { src: file(item.file), controls: true, preload: 'metadata' });
-    const playFrom = at => () => ((film.currentTime = at), film.play(), film.scrollIntoView({ block: 'center' }));
-    let last = null, at = 0;
-    return {
-      about: `${brief.scene.title}. ${plan.cuts.length} cut, ${frames.cuts.reduce((sum, c) => sum + c.seconds, 0).toFixed(1)} giây.`,
-      show: [
-        film,
-        h('div', { class: 'card' }, h('h3', {}, 'Người soát: ', h('span', { class: `tag ${report.passed ? 'good' : 'bad'}` }, report.passed ? 'đạt' : 'chưa đạt')),
-          h('ul', {}, report.answers.map(a => h('li', {}, h('span', { class: says[a.verdict][0] }, says[a.verdict][1]), `: ${asked.get(a.mustSee)?.what ?? a.mustSee}. ${a.cut ? `[${a.cut}] ` : ''}${a.sees}`))),
-          report.faults.length > 0 && [h('h3', { style: { marginTop: '14px' } }, 'Lỗi khác'), h('ul', {}, report.faults.map(f => h('li', { class: f.weight === 'wrong' ? 'bad' : '' }, `${f.cut ? `[${f.cut}] ` : ''}${f.what}`)))]),
-        frames.cuts.map(c => {
-          const head = c.beat !== last && h('p', { class: 'quote' }, quote.get(c.beat)), start = at;
-          last = c.beat;
-          at += c.seconds;
-          return h('div', { class: 'card' }, head, h('p', { class: 'sub', style: { margin: '0 0 8px' } }, `${c.cut} · ${c.seconds.toFixed(1)} giây `, h('button', { class: 'small', style: { padding: '2px 10px', marginLeft: '6px' }, onclick: playFrom(start) }, 'Xem từ đây')), h('div', { class: 'frames' }, c.shots.map(({ moment, picture }) => [`giây ${(moment * c.seconds).toFixed(1)}`, picture]).map(([when, picture]) => h('img', { src: file(picture), alt: `${c.cut}, ${when}`, loading: 'lazy', onclick: () => zoom(picture) }))));
-        }),
-      ],
-      parts: to => (to === 'asset' ? brief.who.names.map(n => [n.need, n.name]) : [[null, 'cả cảnh'], ...frames.cuts.map(c => [c.cut, `cut ${c.cut}`])]),
-    };
-  },
-
-  other: given => ({ about: '', show: [h('div', { class: 'card' }, h('pre', {}, JSON.stringify(given, null, 2)))], parts: () => [[null, 'tất cả']] }),
-};
-
-/** An asset the way it usually looks: its first picture, its first face over it, and what it wears. */
-function figure({ pictures, faces, worn }) {
-  const [calm] = faces, [body] = pictures, [x0, y0, x1, y1] = body.box;
-  const inner = h('div', { style: { position: 'absolute', inset: 0, margin: 'auto', aspectRatio: `${x1 - x0} / ${y1 - y0}`, maxWidth: '100%', maxHeight: '100%', ...((x1 - x0) / (y1 - y0) > 1.4 ? { width: '100%' } : { height: '100%' }) } });
-  for (const { picture, box } of [body, ...(calm ? [calm] : []), ...worn]) {
-    const part = (v, from, to) => `${((v - from) / (to - from)) * 100}%`;
-    inner.append(h('img', { src: file(picture), alt: '', style: { left: part(box[0], x0, x1), top: part(box[1], y0, y1), width: part(box[2] - box[0], 0, x1 - x0), height: part(box[3] - box[1], 0, y1 - y0) } }));
-  }
-  return h('div', { class: 'figure' }, inner);
-}
-
+listen();
+addEventListener('keydown', e => { if (e.key === 'Escape' && model.open && !document.querySelector('dialog[open]')) on.shut(); });
+setInterval(() => { for (const t of document.querySelectorAll('.tick')) t.textContent = clock(Date.now() - Number(t.dataset.since)); }, 1000);
+new Worker('/beat.js').onmessage = look;
 look();

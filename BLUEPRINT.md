@@ -100,7 +100,7 @@ reelblocks/
     scene.flow.json         một cảnh, để thử
   apps/
     cli/                    các lệnh, và shelf.ts: danh sách block mà flow được gọi tên
-    ui/                     trang duyệt trên 127.0.0.1
+    ui/                     màn theo dõi và duyệt trên 127.0.0.1
     mcp/                    bốn công cụ cho IDE
   examples/                 cảnh mẫu tự đặt, dùng cho đề thi và lệnh thử
   ide-workspace/            nơi mở IDE, chỉ có cấu hình MCP, khóa và lời dặn
@@ -124,7 +124,7 @@ reelblocks/
 | Ngôn ngữ | TypeScript chạy thẳng trên Node 22 | Node 22.19 trên máy chạy được `.ts` không cần build **[đo]** |
 | Kiểu dữ liệu | zod 4 | Một khai báo dùng cho cả kiểm tra lẫn mô tả công cụ cho model |
 | Lưu trữ | SQLite + thư mục file theo mã băm | Đã quen ở repo cũ, không cần cài máy chủ |
-| UI | Một trang HTML và JS thường, không có bước build | Ba khung xem và hai nút là đủ để duyệt. Tới lúc cần sơ đồ hay kéo thả (mốc 5) thì mới xét React |
+| UI | Một trang HTML và JS thường, không có bước build | Sơ đồ phim, bảng chi tiết và các màn duyệt vẫn làm gọn được bằng HTML thường. Tới lúc cần kéo thả (mốc 5) thì mới xét React |
 | Hình | `@napi-rs/canvas` | Vẽ cả ở luồng phụ, không cần trình duyệt |
 | Tìm theo nghĩa | `multilingual-e5-small` qua `onnxruntime` trong một tiến trình Python | Hiểu Việt và Trung, chạy tại máy, 118 MB (mục 11) |
 | Tiếng, video | `ffmpeg` và `ffprobe` trong PATH | Đọc file tiếng, nén video. Phần trộn tiếng viết bằng TypeScript để đo và thử được |
@@ -310,6 +310,10 @@ Ba lớp chống đi tắt:
 1. **Không có công cụ nào khác.** MCP không cho ghi thẳng kế hoạch, ảnh hay trạng thái.
 2. **Lời khai không có giá trị.** "Đã xem, đạt" không làm việc chuyển trạng thái. Reviewer là một lượt gọi riêng, không thấy lời giải thích của đạo diễn.
 3. **Duyệt chỉ đến từ UI.** Mỗi lần chạy, lệnh `film` tạo một mã ngẫu nhiên và tự mở trình duyệt với mã đó. Mã không in ra màn hình, không ghi sổ, không đưa cho MCP hay block. Trang duyệt từ chối mọi yêu cầu không có mã, đến từ tên miền khác, hoặc không gửi từ chính trang đó.
+
+**Nhìn được người làm đang làm gì.** `AgentJob` là chỗ duy nhất mọi thao tác đi qua, nên sổ ghi giống nhau dù việc do API hay IDE làm: bắt đầu, nhận việc, từng công cụ đã dùng kèm thứ gửi vào và thứ trả về, bị trả lại vì sao, xong. Flow ghi thêm mỗi bước đang ở đâu. Ghi sổ hỏng thì chỉ cảnh báo, việc vẫn chạy. Mã việc không đổi vì sổ, nên việc cũ vẫn dùng lại được. Việc làm trước khi có sổ này thì không có từng thao tác.
+
+`WorkDesk.presence` cho biết IDE đang ở đâu, chỉ theo điều biết chắc: chưa có IDE nào vào, đang chờ việc, đang làm, hoặc im lặng khi giữ việc mà quá 3 phút không có thao tác nào. Im lặng chỉ để báo, việc vẫn dừng theo hạn giờ của block.
 
 Mở IDE tại `ide-workspace/`, không mở tại gốc repo.
 
@@ -951,7 +955,8 @@ Mỗi mốc có điều kiện xong. **"Đã viết" nghĩa là code, test và �
 - **Xong khi:** xuất được một tập ngắn từ 3 cảnh trở lên, bối cảnh giữ nhất quán.
 
 **Mốc 5: mở rộng**
-- [ ] Block mới ở mục 8.3, worker riêng, Docker, sơ đồ flow trên UI, kéo thả.
+- [x] Sơ đồ flow trên UI, làm sớm vì cần để theo dõi (mục 19.5).
+- [ ] Block mới ở mục 8.3, worker riêng, Docker, kéo thả.
 - Chỉ đóng gói Docker khi render thành chỗ chậm nhất, cần xuất nhiều tập cùng lúc, hoặc có người khác cần chạy. Block đầu tiên nên đóng gói là `scene.render`. Font đã nằm trong repo.
 
 ---
@@ -1092,7 +1097,11 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Chặn khi:** lệnh duyệt không đến từ phiên UI.
 - **Máy:** `human`. Không tốn tiền.
 - **Mỗi loại dữ liệu có một khung xem riêng:** truyện, casting, cảnh. Loại chưa có khung thì hiện JSON.
-- **Trang duyệt ở `apps/ui/`,** do lệnh `npm run film` tự mở. Việc đã duyệt vẫn bấm vào lại được để đổi ý. Phim xong thì trang vẫn mở để xem video và đổi ý, đóng trang thì khoảng 10 giây sau lệnh tự dừng. Còn chỗ thiếu chưa trả lời mà bấm duyệt thì trang hỏi lại.
+- **Trang ở `apps/ui/`,** do lệnh `npm run film` tự mở. Việc đã duyệt vẫn bấm vào lại được để đổi ý. Phim xong thì trang vẫn mở để xem video và đổi ý, đóng trang thì khoảng 10 giây sau lệnh tự dừng. Còn chỗ thiếu chưa trả lời mà bấm duyệt thì trang hỏi lại.
+- **Trang cũng là màn theo dõi.** Phim hiện thành sơ đồ, mỗi node cho thấy sản phẩm của nó. Bấm một node để xem thứ nó nhận vào, thứ nó trả ra, từng thao tác của AI (mục 6), các lần làm lại kèm góp ý, và dữ liệu gốc. Dây nối vẽ từ flow. Chỗ đứng của node nằm ở bảng `PLACES` trong `apps/ui/map.js`; node mới mà chưa có chỗ thì `tests/monitor.test.ts` báo. Cảnh đã duyệt và cảnh chưa tới lượt thu thành một hàng.
+- **Gọi bạn khi cần.** Bật "Báo khi cần tôi" thì trình duyệt hiện thông báo lúc phim chờ duyệt, hỏng hoặc xong mà bạn đang ở cửa sổ khác. Nhịp hỏi của trang chạy trong `beat.js`, vì trình duyệt làm chậm đồng hồ của tab bị che, và khi đó lệnh sẽ tưởng trang đã đóng.
+- **Nói bằng lời, không bằng mã.** Trang đổi mã nội bộ thành lời (`tidy` trong `apps/ui/dom.js`): `S02` là cảnh 2, `b3` là đoạn 3, `b3.1` là cut 3.1, tức cut đầu của đoạn 3. Mã chỉ còn ở mục Dữ liệu gốc. Bấm vào cut trong góp ý của người soát thì video nhảy tới chỗ đó.
+- **`npm run monitor` xem lại phim cũ,** dựng từ sổ (`apps/ui/past.ts`), không chạy và không sửa gì. Việc đang làm lúc lệnh dừng thì hiện là "dừng giữa chừng", không nói là đang làm. Phim làm trước khi có sổ này không có trong danh sách.
 
 ### 19.6 `asset.cast` · agent · mốc 1 · đã viết, chưa chạy với model thật
 

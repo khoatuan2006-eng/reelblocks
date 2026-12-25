@@ -46,6 +46,7 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 | `npm run exam -- <block>` | Đề thi của một block, ví dụ `asset.index`. Cần kho PSD, riêng `audio.timing` cần mạng. Block agent cần thêm `--usd` hoặc `--ide` |
 | `npm run film -- --example` | Dựng cảnh mẫu từ gói cảnh tới video, dừng ở trang duyệt. Cần `--usd` hoặc `--ide` |
 | `npm run film -- <truyện.txt> --voice=edge.vi-VN-HoaiMyNeural [--speed=1]` | Làm cả phim từ file truyện UTF-8, dừng ở từng cổng duyệt. Cần `--usd` hoặc `--ide` |
+| `npm run monitor` | Xem lại các phim đã làm: từng block nhận gì, trả gì, AI đã làm gì. Chỉ xem, không chạy gì |
 | `npm run library -- index` | Lập chỉ mục kho. File đã đọc thì bỏ qua |
 | `npm run library -- broken` | Liệt kê file PSD hỏng và lý do |
 | `npm run library -- model` | Tải model tìm theo nghĩa vào `data/models`, 135 MB, một lần |

@@ -7,12 +7,16 @@
 <link rel="stylesheet" href="/page.css">
 </head>
 <body>
-<aside>
-  <h1>reelblocks</h1>
-  <p id="now"></p>
-  <ol id="steps"></ol>
-</aside>
-<main id="main" tabindex="-1"></main>
+<header id="head">
+  <h1 id="title"></h1>
+  <ol id="way" aria-label="Tiến độ phim" hidden></ol>
+  <div id="news" class="chips" role="status"></div>
+  <div class="chips right"><select id="films" aria-label="Chọn phim" hidden></select><p id="ide" hidden></p><button id="bell" aria-pressed="false" hidden>Báo khi cần tôi</button><button id="follow" aria-pressed="true" hidden>Đi theo việc đang chạy</button></div>
+</header>
+<main id="board" aria-label="Sơ đồ phim"><div id="world"><svg id="wires" aria-hidden="true"></svg><div id="nodes"></div></div></main>
+<div id="zoom" role="group" aria-label="Phóng to, thu nhỏ"><button id="less" aria-label="Thu nhỏ">−</button><span id="pct"></span><button id="more" aria-label="Phóng to">+</button><button id="fit">Vừa màn hình</button></div>
+<aside id="side" aria-label="Chi tiết" hidden></aside>
+<dialog id="gate" aria-labelledby="gate-title"></dialog>
 <script type="module" src="/page.js"></script>
 </body>
 </html>

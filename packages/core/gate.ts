@@ -11,6 +11,8 @@ export interface Pending {
   key: string;
   block: string;
   given: Record<string, unknown>;
+  /** Artifact ids of the same. */
+  inputs: Record<string, string>;
 }
 
 /** Not a failure: the work stops here until the user decides. */
