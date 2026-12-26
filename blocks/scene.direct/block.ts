@@ -9,7 +9,7 @@ import { inOrder, standing, wrongOverall } from './rules.ts';
 /** BLUEPRINT 19.10. Stages one scene by looking at what it stages. */
 export default defineBlock({
   id: 'scene.direct',
-  version: 7,
+  version: 8,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { pack: ScenePack, before: maybe(SceneState) },
@@ -17,7 +17,7 @@ export default defineBlock({
   tools: ['frames.draw', 'frames.seen', 'cast.sheet', 'cast.spots', 'sounds.list', 'sounds.take'],
   budget: { calls: 40, usd: 1.2, minutes: 20 },
   role,
-  draft: z.object({ cuts: z.array(CutDraft).min(1, 'chưa có cut nào'), marks: z.array(Mark), music: MusicDraft }),
+  draft: z.object({ cuts: z.array(CutDraft).min(1, 'chưa có cut nào'), marks: z.array(Mark).default([]), music: MusicDraft, cast: z.record(z.string(), z.string()).default({}) }),
   bench: openBench,
 
   brief: ({ pack, before }) => [...story(pack), ...cast(pack), ...past(pack, before)],

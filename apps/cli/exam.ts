@@ -46,6 +46,8 @@ try {
       async faces(id, set) {
         return (await services.runner.run(faceSheet, { index: await index(id), of: { id, set } })).outputs.sheet;
       },
+      cut: card => services.runner.tool('assets.cut', { card, faces: null }),
+      colours: pictures => services.runner.tool('pictures.colours', { pictures }),
       example: name => openExample(services, name),
       astray: (video, approved) => astray(services.files, video, approved),
     })

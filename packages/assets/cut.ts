@@ -26,7 +26,7 @@ const first = <T>(one: T, all: T[]): T[] => [one, ...all.filter(x => x !== one)]
 /** Tool `assets.cut`: takes one asset out of the library as separate pictures. Answers with `Taken`. */
 export const assetsCutTool = (options: AssetTools): Tool => ({
   name: 'assets.cut',
-  version: 5,
+  version: 6,
   needs: 'psd',
   async call(job: CutJob): Promise<Taken> {
     const { shelf } = options, card = shelf.card(job.card), index = card && shelf.index(card.file);
@@ -50,7 +50,7 @@ export const assetsCutTool = (options: AssetTools): Tool => ({
     const faces = own.length
       ? pick(own).map(c => {
           const set = own.find(f => f.path === c.path)!.set;
-          return { ...plain(c), set, box: move(c.box, shifts.get(set) ?? [0, 0]) };
+          return { ...plain(c), set, from: { file: card.file, path: c.path! }, box: move(c.box, shifts.get(set) ?? [0, 0]) };
         })
       : card.faceSource === 'shared' && job.faces && index.sampleFace
         ? await borrow(job.faces, index.sampleFace.box)
@@ -66,7 +66,7 @@ export const assetsCutTool = (options: AssetTools): Tool => ({
       const calm = calmest(cuts).ink;
       const scale = (head[2] - head[0]) / (calm[2] - calm[0]);
       const at = (v: number, axis: 0 | 1) => Math.round((head[axis] + head[axis + 2]!) / 2 + (v - (calm[axis] + calm[axis + 2]!) / 2) * scale);
-      return cuts.map(c => ({ ...plain(c), set, box: [at(c.box[0], 0), at(c.box[1], 1), at(c.box[2], 0), at(c.box[3], 1)] as Box }));
+      return cuts.map(c => ({ ...plain(c), set, from: { file: from!.file, path: c.path! }, box: [at(c.box[0], 0), at(c.box[1], 1), at(c.box[2], 0), at(c.box[3], 1)] as Box }));
     }
   },
 });

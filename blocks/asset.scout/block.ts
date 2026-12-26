@@ -32,7 +32,7 @@ Sau bạn, từng file được mở ra, một người xem hình và tả lại
 # Chọn file nào
 - Tên file có dấu phẩy là một file gồm nhiều món: "戒指，手表，U盘" có cả chiếc đồng hồ. File như vậy cũng đáng mở.
 - Vai có tên tuổi thì tìm đúng nhân vật ấy. Vai do truyện đặt ra thì tìm người hợp giới tính, tuổi, thời đại, thân phận.
-- Nơi chốn thì để ý thời đại và giờ trong ngày.
+- Nơi chốn thì để ý thời đại và giờ trong ngày. Thời tiết thì không cần có trong tên: mưa, tuyết, sương được vẽ thêm bằng hiệu ứng, nên tìm đúng nơi trước, nơi đó khô ráo cũng lấy.
 - Đồ vật ở trạng thái đặc biệt, như tờ thư đã mở hay cốc vỡ, thì tìm đúng trạng thái đó trước, rồi tới vật cùng tên.
 - Kết quả luôn có đủ số dòng, kể cả khi kho không có. Tên không dính dáng gì thì đừng lấy.`;
 
@@ -42,7 +42,7 @@ Sau bạn, từng file được mở ra, một người xem hình và tả lại
  */
 export default defineBlock({
   id: 'asset.scout',
-  version: 2,
+  version: 3,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { story: StoryFacts },

@@ -65,6 +65,9 @@ export default async function exam({ example }: ExamGiven): Promise<Asked[]> {
   const still = gate.cuts.map(c => (c.id.startsWith('b2.') ? { ...c, things: c.things.map(t => (t.what === 'minh' ? { ...t, picture: '站姿', steps: t.steps.map(({ picture: _, ...s }) => s) } : t)) } : c));
   const others = ({ cuts }: ScenePlan) => hashOf(cuts.filter(c => c.beat !== 'b2'));
 
+  /** Every camera, and all of the cuts she is not in. */
+  const looksAside = ({ cuts }: ScenePlan) => hashOf(cuts.map(c => (shows(c, 'lan') ? { id: c.id, camera: c.camera } : c)));
+
   return [
     { about: 'tiệm sách, chưa có cảnh trước', input: { pack: shop.pack, before: null }, mistakes: ({ plan }) => inShop(plan) },
     { about: 'tiệm sách, Lan đang đứng sau quầy trái', input: { pack: shop.pack, before }, mistakes: ({ plan }) => [...inShop(plan), ...(Math.abs((first(plan)?.x ?? 999) - 90) < 150 ? [] : [`Lan phải bắt đầu sau quầy trái, nhận x ${first(plan)?.x}`])] },
@@ -74,6 +77,13 @@ export default async function exam({ example }: ExamGiven): Promise<Asked[]> {
       input: { pack: gate.pack, before: null },
       redo: { notes: [{ by: 'reviewer', about: 'b2.1', text: 'Phải thấy "Minh vẫy tay gọi lớn" (b2.m1) nhưng không thấy. Trên hình là: Minh đứng buông hai tay, chỉ có bong bóng ghi lời gọi' }], draft: { cuts: still, music: gate.music } },
       mistakes: ({ plan }) => [...atGate(plan), ...(others(plan) === others(gate.plan) ? [] : ['cut của beat không bị góp ý cũng bị đổi'])],
+    },
+    {
+      // On 2026-12-26 a role was played by somebody else, and all nine cuts of a scene that was nearly right were staged anew.
+      about: 'cổng trường, vai Lan vừa đổi người đóng',
+      input: { pack: gate.pack, before: null },
+      redo: { notes: [], draft: { cuts: gate.cuts, music: gate.music, cast: { lan: `psd_${'0'.repeat(20)}` } } },
+      mistakes: ({ plan }) => [...atGate(plan), ...(looksAside(plan) === looksAside(gate.plan) ? [] : ['máy quay hoặc cut không có Lan cũng bị đổi'])],
     },
   ];
 }

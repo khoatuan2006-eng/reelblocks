@@ -13,7 +13,7 @@ export const Feedback = z.object({
 });
 export type Feedback = z.infer<typeof Feedback>;
 
-/** Work sent back: the remarks, and the earlier draft to go on from. */
+/** Work sent back: the remarks, and the earlier draft to go on from. No remarks: what it is made of was changed. For a judge the draft is what it `keeps`. */
 export interface Redo {
   notes: Feedback[];
   draft: unknown;
@@ -59,9 +59,10 @@ export class AgentJob<I extends Ports = Ports, O extends Ports = Ports, D = any>
     this.#tell = tell;
     this.block = block;
     this.#input = input;
-    this.#desk = { tool: context.tool, calls: this.#calls };
-    this.#bench = block.bench?.(input, this.#desk, redo && block.draft.parse(redo.draft));
-    this.opening = redo ? [...block.brief(input), recall(redo, !this.#bench?.draft)] : block.brief(input);
+    const before = block.keeps && redo?.draft, again = block.keeps ? undefined : redo;
+    this.#desk = { tool: context.tool, calls: this.#calls, notes: again?.notes ?? [], before };
+    this.#bench = block.bench?.(input, this.#desk, again && block.draft.parse(again.draft));
+    this.opening = [...block.brief(input, before), ...(again ? [recall(again, !this.#bench?.draft)] : []), ...(this.#bench?.says ? [{ text: this.#bench.says }] : [])];
     this.offers = [
       ...[...(this.#bench?.tools ?? []), ...tools].flatMap(t => (t.offer ? [{ name: t.name, ...t.offer }] : [])),
       this.#bench?.draft
@@ -148,8 +149,9 @@ const refuse = (text: string): Reply => ({ parts: [{ text }], failed: true });
 
 const recall = ({ notes, draft }: Redo, retyped: boolean): Part => ({
   text: [
-    'Bài này đã được làm một lần và bị trả lại. Sửa tiếp trên bài cũ theo đúng góp ý, giữ nguyên phần không bị góp ý.',
-    `Góp ý:\n${notes.map(n => `- ${n.about ? `[${n.about}] ` : ''}${n.text}`).join('\n')}`,
+    ...(notes.length
+      ? ['Bài này đã được làm một lần và bị trả lại. Sửa tiếp trên bài cũ theo đúng góp ý, giữ nguyên phần không bị góp ý.', `Góp ý:\n${notes.map(n => `- ${n.about ? `[${n.about}] ` : ''}${n.text}`).join('\n')}`]
+      : ['Bài này đã được làm một lần, rồi một thứ dùng trong bài bị đổi. Sửa tiếp trên bài cũ cho hợp với thứ mới, giữ nguyên phần còn lại.']),
     retyped ? `Bài đã nộp lần trước:\n${JSON.stringify(draft)}` : 'Bài đã nộp lần trước đang nằm sẵn trên bàn.',
   ].join('\n\n'),
 });

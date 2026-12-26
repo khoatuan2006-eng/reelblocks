@@ -241,3 +241,23 @@ test('a list with nothing in it holds nobody up', async () => {
   assert.deepEqual(await made([]), [true, ['list', 'poem']]);
   assert.deepEqual(await made([], ['up']), [true, ['list', 'poem']], 'cũng không giữ chân node chạy sau nó');
 });
+
+test('a judge hears what it found the time before, and a replaced thing keeps the work made around it', async () => {
+  const drawn = z.object({ text: z.string() }), told: unknown[] = [], made: string[] = [];
+  const pick = defineBlock({ ...agent, id: 'word.pick', input: { word: Word }, output: { word: Word }, draft: drawn, brief: () => [], check: () => [], finish: ({ word }, { text }) => ({ word: { ...word, text } }) });
+  const keeping = defineBlock({ ...judge, brief: (_, before) => (told.push(before), []), keeps: ({ verdict }: { verdict: { good: boolean } }) => verdict });
+  const f = lined();
+  f.nodes.pick = { block: 'word.pick@1', each: 'list.words.words', in: { word: '$each' } };
+  f.nodes.verse.nodes.write.in.word = 'pick[$key].word';
+  f.nodes.verse.nodes.ok.sendBack = { line: 'write', word: 'pick' };
+  const { thinker } = player((name, n, said) => (name === 'line.write' ? (made.push(said), { text: `bản ${n}` }) : name === 'word.pick' ? { text: `từ ${n}` } : { good: n > 1 }));
+  const flow = new Flow(f, { ...all, 'line.judge': keeping, 'word.pick': pick }), store = new Store(':memory:'), one = { words: { words: [words.words[0]!] } }, open = () => new Runner({ store, tools: [], limits: {}, thinkerFor: () => thinker });
+  let runner = open(), end = await flow.run(runner, one);
+  assert.deepEqual([told, made.length, at(end.steps, 'waiting')], [[undefined, { good: false }], 2, ['verse/w1/ok']]);
+  runner.decide(runner.waiting[0]!.key, { sendBack: 'word', notes: [{ by: 'user', about: 'w1', text: 'từ khác' }] });
+  end = await flow.run((runner = open()), one);
+  assert.deepEqual([made.length, at(end.steps, 'waiting')], [3, ['verse/w1/ok']]);
+  assert.match(made[2]!, /một thứ dùng trong bài bị đổi[^]*bản 2/);
+  assert.doesNotMatch(made[2]!, /Góp ý/);
+  assert.deepEqual(told.at(-1), { good: true });
+});

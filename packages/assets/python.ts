@@ -12,7 +12,7 @@ export class PsdWorkers {
     this.#idle = [...this.#all];
   }
 
-  async ask<T>(job: { do: 'read' | 'draw' | 'tile' | 'drawn' | 'cut'; id: string; [more: string]: unknown }): Promise<T | { error: string }> {
+  async ask<T>(job: { do: 'read' | 'draw' | 'tile' | 'drawn' | 'cut' | 'edit' | 'colours'; id: string; [more: string]: unknown }): Promise<T | { error: string }> {
     const worker = this.#idle.pop();
     if (!worker) throw Error('Hết tiến trình đọc PSD: "psd" trong limits.json phải bằng số tiến trình');
     try {

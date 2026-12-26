@@ -82,9 +82,14 @@ test('a passing trouble is waited out longer and longer; a lasting one is told, 
   await tool.call(say);
   assert.deepEqual([passing.asked.length, passing.slept], [3, [2000, 4000]]);
 
-  const down = service(Array.from({ length: 20 }, () => Error('quá tải')));
-  await assert.rejects(down.open().call(say), /thu\.Lan không đọc được «Trời mưa to»: quá tải \(đã thử 8 lần\)/);
-  assert.ok(down.asked.length === 8 && down.asked.every(a => a.startsWith('Lan: ')));
+  // Measured: Edge hangs up on two of three calls for hours. A film has dozens of lines, so one of them meets a long run of it.
+  const evening = service(Array.from({ length: 12 }, () => Error('mạng đứt')));
+  await evening.open().call(say);
+  assert.deepEqual([evening.asked.length, Math.max(...evening.slept)], [13, 10_000]);
+
+  const down = service(Array.from({ length: 40 }, () => Error('quá tải')));
+  await assert.rejects(down.open().call(say), /thu\.Lan không đọc được «Trời mưa to»: quá tải \(đã thử 20 lần\)/);
+  assert.ok(down.asked.length === 20 && down.asked.every(a => a.startsWith('Lan: ')));
 
   const never = service([new Unspeakable('không có giọng này')]);
   await assert.rejects(never.open().call(say), /không có giọng này$/);

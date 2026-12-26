@@ -6,6 +6,8 @@ export interface Draft {
   /** The spots by which things are held, on every picture they were marked on. */
   marks: Mark[];
   music: MusicDraft;
+  /** The card that played each need when this was staged. */
+  cast: Record<string, string>;
 }
 export type TimedCut = Omit<Cut, 'sounds'> & Pick<CutDraft, 'sounds'>;
 type Place = SceneState['places'][number]['things'];
@@ -252,7 +254,7 @@ export function unheard(name: string, inCut: boolean, sounds: readonly SoundInfo
 }
 
 /** Objective problems of the scene as a whole. */
-export function wrongOverall({ cuts, marks, music }: Draft, pack: ScenePack, sounds: readonly SoundInfo[]): string[] {
+export function wrongOverall({ cuts, marks, music }: Omit<Draft, 'cast'>, pack: ScenePack, sounds: readonly SoundInfo[]): string[] {
   const ids = new Set(cuts.map(c => c.id));
   return [
     ...pack.scene.beats.filter(b => !cuts.some(c => beatOf(c.id) === b.id)).map(b => `${b.id} chưa có cut nào`),

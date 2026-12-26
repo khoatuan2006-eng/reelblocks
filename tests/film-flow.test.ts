@@ -47,6 +47,8 @@ function studio() {
     seeing('assets.search'), seeing('assets.compare'), seeing('assets.view'),
     { name: 'assets.card', version: 1, call: async ({ id }) => cardOf(id).card },
     { name: 'assets.cut', version: 1, call: async ({ card }) => cardOf(card) },
+    { name: 'pictures.colours', version: 1, call: async () => assert.fail() }, { name: 'pictures.edit', version: 1, call: async () => assert.fail() },
+    { name: 'faces.wanting', version: 1, call: async () => [] }, { name: 'faces.words', version: 1, call: async () => ({}) },
     framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), filmSceneTool(files), filmJoinTool(files), voices,
   ];
   const thinker: Thinker = {
@@ -71,7 +73,7 @@ function studio() {
       if (job.block.id === 'asset.cast') {
         const { id } = library[draft.needs.find(n => said.includes(`: ${n.name}\n`))!.id]!.card;
         await use('assets.view', { ids: [id] });
-        return use('submit', { card: id, faces: null, why: 'hợp', passed: [] });
+        return use('submit', { card: id, faces: null, mend: null, why: 'hợp', passed: [] });
       }
       if (job.block.id === 'scene.direct') {
         const cuts = /\bb3\b/.test(said) ? [cut('b3.1', { caption: false })] : [cut('b1.1', { caption: false, things: [lan, letter] }), cut('b2.1', { caption: false })];
@@ -107,7 +109,7 @@ test('a story in plain text becomes a film once the user has signed the story, t
   }
   assert.deepEqual([end.done, signed], [true, ['okStory', 'okCasting', 'scene/S01/okScene', 'scene/S02/okScene']]);
   assert.deepEqual(end.steps.map(s => s.at), [
-    'facts', 'okStory', 'scout', ...['index', 'sheet', 'describe'].flatMap(n => [`${n}/${good.id}`, `${n}/${broken.id}`]), 'cast/lan', 'cast/phong', 'cast/thu', 'join', 'okCasting', 'timing/S01', 'timing/S02',
+    'facts', 'okStory', 'scout', ...['index', 'sheet', 'describe'].flatMap(n => [`${n}/${good.id}`, `${n}/${broken.id}`]), 'asks', 'cast/lan', 'cast/phong', 'cast/thu', 'edit/lan', 'edit/phong', 'edit/thu', 'join', 'okCasting', 'faceList', 'faces', 'timing/S01', 'timing/S02',
     ...['S01', 'S02'].flatMap(id => ['pack', 'direct', 'review', 'render', 'okScene'].map(n => `scene/${id}/${n}`)), 'video',
   ]);
   // Nothing done once is done or paid for again.

@@ -1,6 +1,6 @@
 // Where the user decides: nearly the whole window for the story, the cast or a scene.
-import { $, ask, enlarge, figure, file, first, h, hush, KINDS, picture, tidy, WAYS } from './dom.js';
-import { verdict } from './shows.js';
+import { $, ask, changed, enlarge, figure, file, first, h, hush, KINDS, picture, tidy, WAYS } from './dom.js';
+import { turnedDown, verdict } from './shows.js';
 
 const field = (label, value, set, tall) => h('label', {}, label, h(tall ? 'textarea' : 'input', { value, oninput: e => set(e.target.value) }));
 /** Answers to what is missing, by what they are about. They outlive a cast that is sent back. */
@@ -110,19 +110,21 @@ const VIEWS = {
       return h('div', { class: 'lack' }, h('b', {}, `Kho không có: ${name(need)}`), h('p', { class: 'dim' }, casting.choices.find(c => c.need.id === need)?.why), h('p', {}, h('b', {}, `${first(tidy(lost.scene))} cần: `), lost.what),
         h('label', { class: 'tick-one' }, h('input', { type: 'radio', name: key, checked: lost.answer?.level === 'nice', onchange: () => set({ level: 'nice' }) }), 'Không có cũng được'), h('label', { class: 'tick-one' }, radio, 'Cho thấy thứ khác'), other);
     };
-    const pick = ({ need, asset, why, passed }) => {
+    const pick = ({ need, asset, before, why, passed }) => {
+      const label = asset ? 'Trả món này' : 'Tìm lại món này';
       const text = h('textarea', { hidden: true, placeholder: 'Vì sao chưa ưng? Ví dụ: tóc phải ngắn hơn', 'aria-label': `Góp ý cho ${need.name}`, oninput: () => { back.set(need.id, text.value); redraw(); } });
-      const button = h('button', { class: 'soft', onclick: () => {
-        const on = !back.has(need.id);
+      const button = h('button', { class: 'soft', onclick: () => mark(!back.has(need.id)) }, label);
+      const mark = on => {
         on ? back.set(need.id, text.value) : back.delete(need.id);
         text.hidden = !on;
         card.classList.toggle('no', on);
-        button.textContent = on ? 'Giữ như cũ' : asset ? 'Trả món này' : 'Tìm lại món này';
+        button.textContent = on ? 'Giữ như cũ' : label;
         if (on) text.focus();
         redraw();
-      } }, asset ? 'Trả món này' : 'Tìm lại món này');
-      const card = h('div', { class: 'pick' }, asset ? figure(asset) : h('div', { class: 'figure none' }, 'Kho không có'), h('div', {}, h('b', {}, need.name), h('p', { class: 'dim' }, `${KINDS[need.kind]}. ${need.looks}`), h('p', {}, asset ? `Chọn "${asset.card.name}". ${why}` : why),
-        passed.length > 0 && h('details', {}, h('summary', {}, `Đã loại ${passed.length} món khác`), passed.map(p => h('p', {}, h('b', {}, `${p.name}: `), p.why))), text, button));
+      };
+      const take = (p, more = '') => { text.value = `Lấy "${p.name}" (${p.card ?? p.id}).${more}`; mark(true); };
+      const card = h('div', { class: 'pick' }, before ? changed({ before, asset }) : asset ? figure(asset) : h('div', { class: 'figure none' }, 'Kho không có'), h('div', {}, h('b', {}, need.name), h('p', { class: 'dim' }, `${KINDS[need.kind]}. ${need.looks}`), h('p', {}, asset ? `${before ? 'Đã sửa thành' : 'Chọn'} "${asset.card.name}". ${why}` : why),
+        turnedDown({ asset, passed }, take), before && h('button', { class: 'soft', onclick: () => take(before.card, ' Giữ nguyên hình trong kho, đừng sửa.') }, 'Lấy hình chưa sửa'), text, button));
       return card;
     };
     const usedIn = ({ need }) => (story?.scenes ?? []).filter(s => s.present.includes(need.id) || s.beats.some(b => b.speaker === need.id || b.mustSee.some(m => m.uses.includes(need.id)))).map(s => s.id);
@@ -133,7 +135,7 @@ const VIEWS = {
       own: true,
       about: `${got} món chọn được${got < casting.choices.length ? `, ${casting.choices.length - got} món kho không có` : ''}. Duyệt một lần cho cả phim.`,
       show: [
-        casting.nowhere.length > 0 && h('div', { class: 'back' }, h('b', { class: 'bad' }, `Chưa duyệt được: ${casting.nowhere.map(tidy).join(', ')} chưa có nơi chốn nào có hình`), h('p', {}, 'Hãy bấm "Tìm lại món này" ở nơi đó và ghi nơi nào thay được, hoặc thêm file vào kho.')),
+        casting.nowhere.length > 0 && h('div', { class: 'back' }, h('b', { class: 'bad' }, `Chưa duyệt được: ${casting.nowhere.map(tidy).join(', ')} chưa có nơi chốn nào có hình`), h('p', {}, 'Ở nơi đó, hãy bấm "Lấy món này" nếu một nơi gần giống dùng được, hoặc "Tìm lại món này" rồi ghi nơi nào thay được, hoặc thêm file vào kho.')),
         losses.length > 0 && [h('h3', {}, 'Cần bạn quyết trước'), gaps],
         casting.remarks.length > 0 && [h('h3', {}, 'Để bạn cân nhắc'), h('ul', {}, casting.remarks.map(r => h('li', {}, tidy(r))))],
         group('nhiều', 'Dùng chung nhiều cảnh', 'nên xem kỹ nhất'), (story?.scenes ?? []).map((s, i) => group(s.id, `Chỉ dùng ở cảnh ${i + 1}`, titleOf(s.id))), group('khác', story ? 'Khác' : 'Tài nguyên', ''),

@@ -4,7 +4,7 @@ import { CastingLock, Scene, SceneBrief, ScenePack, TimingLock, type MustSee } f
 /** BLUEPRINT 19.9. Gathers what one scene needs, and parts what the reviewer may see from what the director gets. */
 export default defineBlock({
   id: 'scene.pack',
-  version: 3,
+  version: 4,
   kind: 'code',
   input: { scene: Scene, casting: CastingLock, timing: TimingLock },
   output: { pack: ScenePack, brief: SceneBrief },
@@ -33,7 +33,9 @@ export default defineBlock({
       }
       // Something named to be seen instead has to be seen, also when another thing the sight lacks was let go.
       if (instead.size) return { ...sight, uses, what: [...instead].join('; ') };
-      return { ...sight, uses, level: lost.length ? 'nice' : sight.level };
+      // The user signed a face that cannot change (casting.join says so at the gate): nobody is sent round in circles for it.
+      const stiff = sight.kind === 'expression' && uses.some(id => cast.some(c => c.need.id === id && c.need.kind === 'role' && !c.asset.faces.length));
+      return { ...sight, uses, level: lost.length || stiff ? 'nice' : sight.level };
     };
     const settled: Scene = { ...scene, present: scene.present.filter(id => cast.some(c => c.need.id === id)), beats: scene.beats.map(b => ({ ...b, mustSee: b.mustSee.map(settle) })) };
     if (open.length) throw Error(`${scene.id} còn chỗ thiếu chưa được quyết: ${open.join(', ')}`);

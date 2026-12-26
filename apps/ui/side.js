@@ -5,10 +5,12 @@ import { ports } from './shows.js';
 let nameOf = id => id;
 const need = input => (input?.need ? ` của ${nameOf(input.need)}` : '');
 /** What a use of a tool means, in the words of the user. A tool that is not here is told by its name. */
-const DOINGS = {
-  'plan.put_cut': i => tidy(`Đặt cut ${i.id}`), 'plan.drop_cut': i => tidy(`Bỏ cut ${i.id}`), 'plan.set_music': () => 'Đặt nhạc và tiếng nền', 'plan.view': i => tidy(`Xem kỹ cut ${i.id ?? i.cut ?? ''}`), 'plan.overview': () => 'Xem lại cả cảnh',
-  'cast.look': i => `Xem các ${i.show === 'faces' ? 'mặt' : 'dáng'}${need(i)}`, 'cast.refuse': i => `Trả lại tài nguyên${need(i)}`, 'sounds.look': () => 'Xem danh sách nhạc', 'frames.closer': () => 'Phóng to để soát lại',
+export const DOINGS = {
+  'plan.put_cut': i => tidy(`Đặt cut ${i.id}`), 'plan.drop_cut': i => tidy(`Bỏ cut ${i.id}`), 'plan.open': i => tidy(`Mở khóa cut ${i.id}: ${i.why}`), 'plan.set_music': () => 'Đặt nhạc và tiếng nền', 'plan.view': i => tidy(`Xem kỹ cut ${i.id ?? i.cut ?? ''}`), 'plan.overview': () => 'Xem lại cả cảnh',
+  'cast.look': i => `Xem các ${i.show === 'faces' ? 'mặt' : 'dáng'}${need(i)}`, 'cast.mark': i => `${i.spots?.length ? 'Đánh dấu chỗ gắn trên' : 'Xem kỹ'} hình ${i.picture}${need(i)}`, 'cast.refuse': i => `Trả lại tài nguyên${need(i)}`, 'sounds.look': () => 'Xem danh sách nhạc', 'frames.closer': () => 'Phóng to để soát lại',
   'story.put_needs': i => `Ghi ${i.needs.length} thứ cần có hình`, 'story.put_scene': i => `Ghi cảnh "${i.title}"`, 'story.show': () => 'Xem lại bài đang làm',
+  'board.set_idea': () => 'Ghi ý của cảnh', 'board.put_place': () => 'Bố trí một nơi', 'board.put_cut': i => tidy(`Phác cut ${i.id}`), 'board.drop_cut': i => tidy(`Bỏ cut ${i.id}`), 'board.show': () => 'Đọc lại phân cảnh', 'board.sketch': () => 'Xem ảnh phác cả cảnh',
+  'edit.look': i => (i.picture ? `Xem kỹ hình ${i.picture}` : 'Xem hình gốc và bảng màu'), 'edit.try': i => `Thử sửa: ${i.steps.map(s => ({ recolour: 'đổi màu', erase: 'bỏ chi tiết', add: 'ghép thêm', shatter: 'đập vỡ' })[s.do]).join(', ')}`,
   'library.search': () => 'Tìm file theo tên', 'assets.search': () => 'Tìm trong kho thẻ', 'assets.compare': () => 'So các ứng viên', 'assets.view': () => 'Xem kỹ ứng viên', submit: () => 'Nộp bài',
 };
 const doing = (tool, input) => { try { return DOINGS[tool](input); } catch { return tool; } };
@@ -43,7 +45,7 @@ function doings(log, step) {
 
 const itemName = (step, model) => {
   const job = model.jobs.get(step.key), id = step.at.split('/').at(-1), data = job?.inputs;
-  return data?.need?.data.name ?? data?.file?.data.name ?? data?.index?.data.name ?? data?.scene?.data.title ?? model.story()?.needs.find(n => n.id === id)?.name ?? id;
+  return data?.need?.data.name ?? data?.choice?.data.need.name ?? data?.file?.data.name ?? data?.index?.data.name ?? data?.scene?.data.title ?? model.story()?.needs.find(n => n.id === id)?.name ?? id;
 };
 const MARK = { done: '', failed: ' (hỏng)', running: ' (đang làm)', blocked: ' (chưa tới lượt)', stopped: ' (dừng giữa chừng)', waiting: '' };
 

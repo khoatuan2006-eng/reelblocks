@@ -4,7 +4,7 @@ import type { Contract, Question } from '#core';
 const need = (id: string, kind: AssetNeed['kind'], usedBy: string | null = null): AssetNeed => ({ id, kind, name: id, looks: id, usedBy, neededFor: [], quotes: [] });
 const sight = (id: string, what: string, uses: string[], level: 'must' | 'nice' = 'must') => ({ id, kind: 'action' as const, what, uses, level });
 const place = (id: string): AssetNeed => need(id, 'place');
-const missing = (n: AssetNeed): CastChoice => ({ need: n, asset: null, why: 'kho không có', passed: [] });
+const missing = (n: AssetNeed): CastChoice => ({ need: n, asset: null, why: 'kho không có', mend: null, before: null, passed: [] });
 
 /** The casting of an old episode went on without the sword that two of its scenes are about (BLUEPRINT 13.1). */
 const context = { story: 'Kisame chặn đường.', mood: 'căng thẳng', people: [] };
@@ -21,7 +21,10 @@ export default async function exam({ example }: ExamGiven): Promise<Question<{ s
   const { choices } = (await example()).casting, lent = (kind: AssetNeed['kind']) => choices.find(c => c.need.kind === kind)!.asset;
   const having = (...ids: string[]) => story.needs.map(n => (ids.includes(n.id) ? { ...missing(n), asset: lent(n.kind) } : missing(n)));
   const same = (what: string, got: unknown, want: unknown): string[] => (JSON.stringify(got) === JSON.stringify(want) ? [] : [`${what}: cần ${JSON.stringify(want)}, nhận ${JSON.stringify(got)}`]);
+  const acts: StoryFacts = { ...story, scenes: story.scenes.map(s => ({ ...s, beats: s.beats.map(b => ({ ...b, mustSee: [...b.mustSee, { ...sight(`${b.id}.m9`, 'Kisame sững sờ', ['kisame']), kind: 'expression' as const }] })) })) };
+  const stiff = having('kisame', 'rung', 'cau').map(c => (c.asset ? { ...c, asset: { ...c.asset, faces: [] } } : c));
   return [
+    { about: 'vai phải diễn mà mặt vẽ liền', input: { story: acts, choices: stiff }, mistakes: ({ casting }) => (casting.remarks.some(r => /^kisame chỉ có nét mặt vẽ sẵn.*sững sờ/.test(r)) ? [] : [`không báo trước: ${casting.remarks.join(' | ')}`]) },
     { about: 'cảnh không có nơi chốn nào có hình', input: { story, choices: having('kisame', 'naruto', 'rung') }, mistakes: ({ casting }) => same('không dựng được', casting.nowhere, ['S04']) },
     { about: 'người chỉ có mặt mà không có hình', input: { story, choices: having('kisame', 'naruto', 'rung', 'cau') }, mistakes: ({ casting }) => [...same('không dựng được', casting.nowhere, []), ...(casting.remarks.some(r => /^sakura có mặt ở S04 /.test(r)) ? [] : [`không báo sakura thiếu hình: ${casting.remarks.join(' | ')}`])] },
     {

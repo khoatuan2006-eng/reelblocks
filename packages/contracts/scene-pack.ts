@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { contract, FileName, type Of } from '#core';
+import { contract, hashOf, FileName, type Of } from '#core';
 import { Taken } from './casting.ts';
-import { CutId } from './scene-plan.ts';
+import { CutId, type FrameSet } from './scene-plan.ts';
 import { AssetNeed, MustSeeId, NeedId, Scene, SceneId } from './story-facts.ts';
 import { TimingLock } from './timing-lock.ts';
 
@@ -10,7 +10,7 @@ const Text = z.string().trim().min(1);
 /** All a director needs for one scene. What must be seen is already changed by the user's answers to the gaps. */
 export const ScenePack = contract(
   'ScenePack',
-  2,
+  3,
   z.object({
     scene: Scene.schema,
     timing: TimingLock.schema,
@@ -53,5 +53,14 @@ const Fault = z.object({
 /** What a reviewer writes. */
 export const ReviewDraft = z.object({ answers: z.array(Answer).min(1), faults: z.array(Fault) });
 /** `passed` is worked out by code from what was written. */
-export const ReviewReport = contract('ReviewReport', 1, ReviewDraft.extend({ scene: SceneId, passed: z.boolean() }));
+export const ReviewReport = contract('ReviewReport', 2, ReviewDraft.extend({
+  scene: SceneId,
+  passed: z.boolean(),
+  /** Every cut it is about, with a sign of what was seen and asked there. The same sign again: nothing to judge anew. */
+  looked: z.array(z.object({ cut: CutId, sign: z.string() })),
+}));
 export type ReviewReport = Of<typeof ReviewReport>;
+
+/** Of every cut: the same sign means the same pictures over the same words, asked about the same sights. */
+export const signsOf = ({ scene }: SceneBrief, { cuts }: FrameSet): ReviewReport['looked'] =>
+  cuts.map(({ faces: _, ...seen }) => ({ cut: seen.cut, sign: hashOf({ seen, asked: scene.beats.find(b => b.id === seen.beat)?.mustSee ?? [] }) }));

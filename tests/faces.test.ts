@@ -7,7 +7,10 @@ import { test } from 'node:test';
 import { Files, Runner, Store, WorkDesk, type Tool } from '#core';
 import type { DrawJob } from '#assets';
 import type { AssetIndex, FaceSheet } from '#contracts';
-import { FaceBook } from '#knowledge';
+import type { AssetCard, CastingLock, Taken } from '#contracts';
+import { FaceBook, facesWantingTool, facesWordsTool } from '#knowledge';
+import faceList from '../blocks/face.list/block.ts';
+import faceTell from '../blocks/face.tell/block.ts';
 import faceDescribe from '../blocks/face.describe/block.ts';
 import faceSheet from '../blocks/face.sheet/block.ts';
 
@@ -69,4 +72,22 @@ test('what was said of one set is read for its copies, but never for a face that
   assert.equal(book.read(stranger, '表情').size, 0);
   assert.deepEqual(repainted.faces.filter(f => !book.read(repainted, '表情').has(f.path)).map(f => f.name).filter(n => !n.startsWith('thêm')), ['生气']);
   assert.deepEqual(book.unknown([copy, seen, stranger]).map(k => k.of.id), [stranger.id]);
+});
+
+test('the faces of the cast are described once, and each then says what it shows', async () => {
+  const mine = file(1, { 表情: SIZES }), picture = `${'a'.repeat(64)}.png`;
+  let results: unknown[] = [];
+  const book = new FaceBook({ stateOf: () => String(results.length), results: () => results } as unknown as Store, id => (id === mine.id ? mine : undefined));
+  const card: AssetCard = { id: mine.id, file: mine.id, fileName: 'x', kind: 'character', name: 'x', looks: 'x', era: 'x', art: 'x', knownAs: [], words: [], layers: [], seen: [{ picture, n: 1, at: [0, 0, 1, 1] }], poses: 1, faces: 7, faceSets: ['表情'], faceSource: 'own' };
+  const worn: Taken = { card, canvas: [900, 1200], pictures: [{ name: 'đứng', picture, box: [0, 0, 9, 9] }], faces: mine.faces.map((f, i) => ({ name: `${f.name} ${i}`, picture, box: f.box, set: f.set, from: { file: mine.id, path: f.path } })), worn: [] };
+  const choice = (id: string) => ({ need: { id, kind: 'role' as const, name: id, looks: id, usedBy: null, neededFor: [], quotes: [] }, asset: worn, why: 'x', mend: null, before: null, passed: [] });
+  const casting: CastingLock = { choices: [choice('lan'), choice('mai')], gaps: [], nowhere: [], remarks: [] };
+  const store = new Store(':memory:'), run = () => new Runner({ store, tools: [facesWantingTool(book), facesWordsTool(book)], limits: {} });
+
+  assert.deepEqual((await run().run(faceList, { casting })).outputs.tasks.map(t => [t.id, t.of.set]), [[mine.id, '表情']], 'hai vai chung một bộ thì tả một lần');
+  assert.ok((await run().run(faceTell, { casting })).outputs.casting.choices[0]!.asset!.faces.every(f => f.word === undefined));
+  results = [{ id: mine.id, set: '表情', faces: mine.faces.map(f => ({ path: f.path, name: f.name, moods: ['vui'], shows: `lời ${f.path}` })) }];
+  assert.deepEqual(book.wanting([{ id: mine.id, set: '表情' }]), []);
+  const told = (await run().run(faceTell, { casting })).outputs.casting.choices[1]!.asset!.faces;
+  assert.deepEqual(told.map(f => f.word?.shows), mine.faces.map(f => `lời ${f.path}`), 'có lời mới thì không dùng lại kết quả cũ');
 });

@@ -1,5 +1,6 @@
 import { defineBlock, type Part } from '#core';
-import { FrameSet, ReviewDraft, ReviewReport, SceneBrief, type Scene } from '#contracts';
+import { FrameSet, ReviewDraft, ReviewReport, SceneBrief, signsOf, type Scene } from '#contracts';
+import { leftToJudge } from './again.ts';
 import { openBench } from './closer.ts';
 
 const role = `Bạn là người xem khó tính, soát một cảnh phim hoạt hình dựng từ truyện chữ trước khi nó tới tay khán giả. Bạn nhận lời đọc của cảnh, danh sách những điều người xem phải thấy, một ảnh cho biết ai là ai, rồi các khung hình của từng cut theo thứ tự: đầu, giữa, cuối, và thêm những lúc có thứ chỉ hiện thoáng qua. Mỗi khung ghi giây của nó, tính từ đầu cut. Bạn cũng được cho biết bối cảnh của truyện, để xét người trong hình có cảm thấy đúng điều truyện muốn không. Bạn không dựng cảnh này và không biết người dựng định làm gì. Chỉ tin vào hình.
@@ -24,6 +25,8 @@ Phần 2, "faults": những lỗi khác một người xem sẽ nhận ra. Khôn
 - mend: scene khi dựng lại là sửa được. asset khi chính tranh của một thứ không dùng được, và ghi mã của nó vào "need". user khi chỉ người dùng quyết được.
 - "what": nói rõ sai ở đâu trên hình để người khác sửa được mà không phải hỏi lại.
 
+Khi cảnh được dựng lại, cut nào không đổi thì đã được soát ở lần trước và không gửi lại hình. Đừng chấm lại chúng. Với các cut được gửi, hãy soát như mới xem lần đầu, và xem chỗ nối với cut bên cạnh.
+
 Đừng kết luận cảnh đạt hay không: người khác sẽ tính từ câu trả lời của bạn.
 
 # Cách làm
@@ -37,7 +40,7 @@ const mustsOf = (scene: Scene): string[] => scene.beats.flatMap(b => b.mustSee.f
 /** BLUEPRINT 19.11. Looks at the frames of a scene with fresh eyes. It never sees the plan or the director's reasons. */
 export default defineBlock({
   id: 'scene.review',
-  version: 5,
+  version: 6,
   kind: 'agent',
   executors: ['api', 'ide'],
   input: { brief: SceneBrief, frames: FrameSet },
@@ -46,16 +49,18 @@ export default defineBlock({
   budget: { calls: 5, usd: 0.5, minutes: 10 },
   role,
   draft: ReviewDraft,
-  bench: ({ frames }, desk) => openBench(frames, desk),
+  bench: ({ brief, frames }, desk) => openBench(frames, desk, leftToJudge(brief, frames, desk.before as ReviewReport | undefined).open),
 
-  brief({ brief: { scene, who }, frames }): Part[] {
+  brief({ brief, frames }, before): Part[] {
+    const { scene, who } = brief, { open, asked } = leftToJudge(brief, frames, before as ReviewReport | undefined);
     const nameOf = (id: string) => who.names.find(n => n.need === id)?.name ?? id;
-    const beats = scene.beats.map(b => `${b.id} · ${b.speaker ? `${nameOf(b.speaker)} nói` : 'người dẫn đọc'}: "${b.quote.trim()}"\n${b.mustSee.map(m => `- ${m.id}${m.level === 'nice' ? ' (nên có)' : ''}: ${m.what}`).join('\n')}`);
+    const beats = scene.beats.map(b => `${b.id} · ${b.speaker ? `${nameOf(b.speaker)} nói` : 'người dẫn đọc'}: "${b.quote.trim()}"\n${b.mustSee.filter(m => asked.includes(m.id)).map(m => `- ${m.id}${m.level === 'nice' ? ' (nên có)' : ''}: ${m.what}`).join('\n') || '(đã trả lời ở lần soát trước)'}`);
     return [
       { text: `Ai là ai, theo số trên ảnh:\n${who.names.map((n, i) => `${i + 1}. ${n.name} [${n.need}]: ${n.looks}`).join('\n')}` },
       { picture: who.picture },
       { text: [`Cảnh ${scene.id}: ${scene.title}`, `Bối cảnh, không phải điều phải thấy: ${scene.context.story} Không khí: ${scene.context.mood}.\n${scene.context.people.map(p => `- ${nameOf(p.who)}: ${p.inside}`).join('\n')}`, `Có mặt: ${scene.present.map(nameOf).join(', ') || 'không có ai'}`, ...beats].join('\n\n') },
       ...frames.cuts.flatMap((c): Part[] => {
+        if (!open.has(c.cut)) return [{ text: `Cut ${c.cut}: đã soát ở lần trước và không đổi.` }];
         const pictures = [...Map.groupBy(c.shots, s => s.picture)], at = pictures.map(([, same]) => same.map(s => (s.moment * c.seconds).toFixed(1)).join(' và '));
         return [
           { text: `Cut ${c.cut}, dài ${c.seconds.toFixed(1)} giây, ${c.heard ? `nghe đọc: "${c.heard}"` : 'không có lời đọc'}. ${pictures.length > 1 ? `Các khung ở giây ${at.join('; ')}:` : 'Hình đứng yên suốt cut:'}` },
@@ -65,14 +70,15 @@ export default defineBlock({
     ];
   },
 
-  check({ brief, frames }, { answers, faults }) {
-    const asked = brief.scene.beats.flatMap(b => b.mustSee.map(m => m.id)), cuts = new Set(frames.cuts.map(c => c.cut)), needs = brief.who.names.map(n => n.need);
+  check({ brief, frames }, { answers, faults }, { before }) {
+    const { asked, open } = leftToJudge(brief, frames, before as ReviewReport | undefined), cuts = new Set(frames.cuts.map(c => c.cut)), needs = brief.who.names.map(n => n.need);
     const count = (id: string) => answers.filter(a => a.mustSee === id).length;
     return [
       ...asked.filter(id => count(id) !== 1).map(id => (count(id) ? `${id} được trả lời ${count(id)} lần` : `chưa trả lời ${id}`)),
       ...answers.filter(a => !asked.includes(a.mustSee)).map(a => `không ai hỏi ${a.mustSee}`),
       ...answers.filter(a => a.verdict === 'seen' && a.cut === null).map(a => `${a.mustSee}: đã thấy thì phải ghi thấy ở cut nào`),
       ...[...answers, ...faults].filter(x => x.cut !== null && !cuts.has(x.cut)).map(x => `không có cut ${x.cut}`),
+      ...faults.filter(f => f.cut !== null && cuts.has(f.cut) && !open.has(f.cut)).map(f => `${f.cut} đã soát ở lần trước và không đổi, đừng chấm lại`),
       ...faults.filter(f => f.mend === 'asset' && !needs.includes(f.need ?? '')).map(f => `lỗi "${f.what}" thuộc về tranh thì "need" phải là một trong: ${needs.join(', ')}`),
     ];
   },
@@ -83,10 +89,14 @@ export default defineBlock({
     return doubt && !calls.length ? ['Bạn chưa xem lại. Gọi frames.closer một lần, so câu trả lời với các khuôn mặt và những chỗ được phóng to, rồi nộp.'] : [];
   },
 
-  finish({ brief: { scene } }, { answers, faults }) {
+  finish({ brief, frames }, draft, { before }) {
+    const { scene } = brief, left = leftToJudge(brief, frames, before as ReviewReport | undefined), order = scene.beats.flatMap(b => b.mustSee.map(m => m.id));
+    const answers = [...left.answers, ...draft.answers].sort((a, b) => order.indexOf(a.mustSee) - order.indexOf(b.mustSee)), faults = [...left.faults, ...draft.faults];
     const passed = answers.every(a => a.verdict === 'seen' || !mustsOf(scene).includes(a.mustSee)) && !faults.some(f => f.weight === 'wrong');
-    return { report: { scene: scene.id, answers, faults, passed } };
+    return { report: { scene: scene.id, answers, faults, passed, looked: signsOf(brief, frames) } };
   },
+
+  keeps: ({ report }) => report,
 
   faults({ brief: { scene } }, { report: { answers, faults } }) {
     const wrong = faults.filter(f => f.weight === 'wrong').length + answers.filter(a => a.verdict !== 'seen' && mustsOf(scene).includes(a.mustSee)).length;

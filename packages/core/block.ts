@@ -36,7 +36,10 @@ export interface AgentBlock<I extends Ports = Ports, O extends Ports = Ports, D 
   /** Standing instructions, the same words for every job. */
   readonly role: string;
   readonly draft: z.ZodType<D>;
-  brief(input: Values<I>): Part[];
+  /** The answer when there is nothing to think about. Then nobody is asked. */
+  skip?(input: Values<I>): Values<O> | undefined;
+  /** `before`: what it kept of the last time it judged this work, for a block that `keeps`. */
+  brief(input: Values<I>, before?: unknown): Part[];
   /**
    * For work too long to retype at every change. The draft lies on a bench, the bench's tools change it piece by piece,
    * and `submit` hands in whatever lies there. Work sent back starts from the earlier draft.
@@ -49,6 +52,11 @@ export interface AgentBlock<I extends Ports = Ports, O extends Ports = Ports, D 
   finish(input: Values<I>, draft: D, desk: Desk): Values<O> | Promise<Values<O>>;
   /** Earlier work that has to be done over, judging by this result. Directions are names; the flow knows which node each one is. */
   sendBack?(input: Values<I>, output: Values<O>): { to: string; notes: Feedback[] }[];
+  /**
+   * For a judge: what it wants to know again when the work it judged comes back mended. The flow hands it on, as `before`
+   * to `brief` and on the desk, so that what was found good and did not change need not be judged twice.
+   */
+  keeps?(output: Values<O>): unknown;
   /** How much is wrong with the work it judged; less is better. Once nothing may be sent back any more, the flow goes on with the best try, not the last. */
   faults?(input: Values<I>, output: Values<O>): number;
 }
@@ -65,6 +73,8 @@ export interface HumanBlock<I extends Ports = Ports, O extends Ports = Ports> ex
 
 export interface Bench<D = unknown> {
   readonly tools: readonly Tool[];
+  /** What a thinker has to know of a bench that has earlier work on it. */
+  readonly says?: string;
   /** What lies there. Without it the bench only has tools, and the draft comes whole with `submit`. */
   draft?(): D;
 }
@@ -77,6 +87,10 @@ export type Part = { text: string } | { picture: string };
 /** What happened so far in one agent job, for its `check` and `finish`. */
 export interface Desk extends BlockContext {
   readonly calls: readonly { readonly tool: string; readonly input: any }[];
+  /** Why earlier work came back. Empty for new work, and when only something it is made of was changed. */
+  readonly notes: readonly Feedback[];
+  /** See `keeps`. */
+  readonly before?: unknown;
 }
 
 export function defineBlock<I extends Ports, O extends Ports>(block: CodeBlock<I, O>): CodeBlock<I, O>;

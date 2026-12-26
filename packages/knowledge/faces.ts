@@ -1,5 +1,5 @@
-import type { Store } from '#core';
-import type { AssetIndex, FaceSet, FaceWord, FaceWords } from '#contracts';
+import type { Store, Tool } from '#core';
+import type { AssetIndex, FaceSet, FaceTasks, FaceWord, FaceWords } from '#contracts';
 
 type Index = Extract<AssetIndex, { status: 'ok' }>;
 type Size = [width: number, height: number];
@@ -52,6 +52,24 @@ export class FaceBook {
     return kinds.sort((a, b) => b.sets - a.sets).map(({ of, index, sets }) => ({ of, index, sets }));
   }
 
+  /** The words for one set, or undefined when nobody has opened its file. */
+  wordsOf({ id, set }: FaceSet): Map<string, FaceWord> | undefined {
+    const index = this.#index(id);
+    return index && this.read(index, set);
+  }
+
+  /** Which of these sets have to be looked at: those with words for less than half of their faces. */
+  wanting(sets: FaceSet[]): FaceTasks {
+    return sets.flatMap(of => {
+      const index = this.#index(of.id), all = index?.faces.filter(f => f.set === of.set).length ?? 0;
+      return index && all && this.read(index, of.set).size * 2 < all ? [{ id: of.id, index, of }] : [];
+    });
+  }
+
+  get state(): string {
+    return this.#store.stateOf('face.describe');
+  }
+
   #fresh() {
     const state = this.#store.stateOf('face.describe');
     if (state !== this.#state) {
@@ -87,3 +105,16 @@ function match(mine: Sizes, theirs: Sizes): { same: string[]; stray: number } {
   const same = both.filter(key => sides(key).every(([a, b]) => Math.abs(a - b * scale) <= Math.max(PIXELS * Math.max(1, scale), OFF * a)));
   return { same, stray: 1 - same.length / both.length };
 }
+
+/** Tool `faces.wanting`: the sets nobody has described, of those given. */
+export const facesWantingTool = (book: FaceBook): Tool => ({ name: 'faces.wanting', version: 1, call: async ({ sets }: { sets: FaceSet[] }) => book.wanting(sets) });
+
+/** Tool `faces.words`: what the faces of a set show, by the path of the layer. */
+export const facesWordsTool = (book: FaceBook): Tool => ({
+  name: 'faces.words',
+  // Whoever asked before the faces were described has to ask again.
+  get version() {
+    return `1-${book.state}`;
+  },
+  call: async (of: FaceSet) => Object.fromEntries(book.wordsOf(of) ?? []),
+});

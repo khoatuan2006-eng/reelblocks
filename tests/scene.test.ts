@@ -8,6 +8,7 @@ import type { SoundInfo } from '#assets';
 import direct from '../blocks/scene.direct/block.ts';
 import { framesOf } from '../blocks/scene.direct/bench.ts';
 import { cutNumbered, named } from '../blocks/scene.direct/numbers.ts';
+import { cardsOf, meantBy } from '../blocks/scene.direct/locks.ts';
 import { framed, heardIn, notesOn, timed, wrongIn, wrongOverall } from '../blocks/scene.direct/rules.ts';
 import packBlock from '../blocks/scene.pack/block.ts';
 import review from '../blocks/scene.review/block.ts';
@@ -202,7 +203,7 @@ test('the director looks and mends three times, and then hands in what lies ther
 });
 
 const casting = (answer: CastingLock['gaps'][number]['lost'][number]['answer'], more: Partial<CastingLock> = {}): CastingLock => ({
-  choices: [...pack.cast.map(c => ({ need: c.need, asset: c.need.id === 'thu' ? null : c.asset, why: 'x', passed: [] }))],
+  choices: [...pack.cast.map(c => ({ need: c.need, asset: c.need.id === 'thu' ? null : c.asset, why: 'x', mend: null, before: null, passed: [] }))],
   gaps: [{ need: 'thu', lost: [{ mustSee: 'b1.m1', scene: 'S01', what: 'phong thư', answer }] }], nowhere: [], remarks: [], ...more,
 });
 
@@ -319,4 +320,73 @@ test('the director marks a spot once, and whatever is held there is in the hand 
   assert.match(wordsOf(next.work.parts), /Chỗ gắn đã đánh dấu từ cảnh trước[^]*- lan hình số 1: tay\n- lan hình số 2: tay/);
   assert.equal((await next.use('plan.put_cut', cut('b1.1', { things: [lan, thu] }))).failed, false);
   next.running.catch(() => {});
+});
+
+test('a remark opens the cuts it is about and no others', () => {
+  const cuts = [read('b1.1'), read('b1.2', { things: [] }), read('b2.1', { things: [] })], ids = (about: string | null, text: string) => [...meantBy([{ by: 'user', about, text }], cuts)].join();
+  assert.deepEqual([
+    ids('b1.2', 'Phải thấy "x" (b2.m1)'), ids('b1.m1', 'Trên hình là: tay không ở b2.1'), ids('b2', 'xấu'), ids(null, 'ở cut 1.2 bị tối'), ids(null, 'b1.10 tối'), ids(null, 'b2 tối'), ids('lan', 'thiếu tay'), ids(null, 'tối quá'),
+  ], ['b1.2', 'b1.1,b1.2,b2.1', 'b2.1', 'b1.2', 'b1.1,b1.2', 'b2.1', 'b1.1', 'b1.1,b1.2,b2.1']);
+});
+
+test('only what was remarked on may be changed; another cut takes a reason', async () => {
+  const { runner, open } = studio(), draft = { cuts: [read('b1.1'), read('b2.1')], marks: [], music: [], cast: cardsOf(pack.cast) };
+  const { work, use, running } = await open(runner.run(direct, { pack, before: null }, { notes: [{ by: 'reviewer', about: 'b2.1', text: 'tối' }], draft }));
+  assert.match(wordsOf(work.parts), /Cut đang mở: b2\.1\. Đang khóa: b1\.1\./);
+  for (const [tool, input] of [['plan.put_cut', cut('b1.1', { caption: false })], ['plan.drop_cut', { id: 'b1.1' }], ['plan.put_cut', cut('b1.2')]] as const) assert.match((await use(tool, input)).text, /đang khóa/);
+  assert.equal((await use('plan.put_cut', cut('b2.1', { caption: false }))).failed, false);
+  await use('plan.open', { id: 'b1.1', why: 'để khớp chỗ đứng' });
+  assert.equal((await use('plan.put_cut', cut('b1.1', { caption: false }))).failed, false);
+  running.catch(() => {});
+});
+
+test('when a role is played by another, the staging stays and only its looks are chosen again', async () => {
+  const { runner, open } = studio(), old = read('b1.1', { camera: { from: { x: 700, y: 300, zoom: 1.5 } }, things: [{ ...lan, picture: 'dáng cũ', face: 'mặt cũ', steps: [{ at: 0.5, until: 0.7, x: 500, picture: 'dáng khác' }] }] }), other = read('b2.1', { things: [] });
+  const draft = { cuts: [old, other], marks: [{ what: 'lan', picture: 'dáng cũ', spot: 'tay', x: 1, y: 1, tilt: 0 }], music: [], cast: { ...cardsOf(pack.cast), lan: `psd_${'9'.repeat(20)}` } };
+  const { work, use, running } = await open(runner.run(direct, { pack, before: null }, { notes: [], draft }));
+  assert.match(wordsOf(work.parts), /Đã thay tranh: lan\.[^]*Cut đang mở: b1\.1\. Đang khóa: b2\.1\./);
+  const seen = await use('plan.view', { cut: 'b1.1', moment: 0.5 });
+  assert.match(seen.text, /"zoom":1\.5[^]*Số 0 là hình hay mặt của tranh cũ/);
+  assert.match((await use('submit')).text, /b1\.1/);
+  assert.match((await use('plan.overview')).text, /b1\.1 còn dùng hình của tranh cũ/);
+  assert.equal((await use('plan.put_cut', { ...old, things: [{ ...old.things[0]!, picture: 'đứng', face: 'cười', steps: [{ ...old.things[0]!.steps[0]!, picture: 'giơ tay' }] }] })).failed, false);
+  await use('plan.overview');
+  await use('submit');
+  const { plan } = (await running).outputs, [first] = plan.cuts;
+  assert.deepEqual([first!.camera.from.zoom, first!.things[0]!.steps[0]!.x, first!.things[0]!.picture, plan.marks.length], [1.5, 500, 'đứng', 0]);
+});
+
+test('a director reads what faces show, by their numbers', async () => {
+  const word = { moods: ['vui' as const], shows: 'mắt cong, cười hở răng' }, known = { ...pack, cast: pack.cast.map(c => (c.need.id === 'lan' ? { ...c, asset: { ...c.asset, faces: c.asset.faces.map(f => ({ ...f, word })) } } : c)) };
+  const { runner, open } = studio(), { use, running } = await open(runner.run(direct, { pack: known, before: null }));
+  assert.match((await use('cast.look', { need: 'lan', show: 'faces' })).text, /1\. vui \(mắt cong, cười hở răng\)/);
+  assert.match((await use('plan.put_cut', cut('b1.1'))).text, /"lan" mặt số 1: vui/);
+  running.catch(() => {});
+});
+
+test('a scene that comes back is judged where it changed and at the joins there; the rest still holds', async () => {
+  const [a, b] = [role.pictures[0]!.picture, room.pictures[0]!.picture], beats = [1, 2, 3, 4].map(n => ({ ...scene.beats[0]!, id: `b${n}`, mustSee: [{ ...scene.beats[0]!.mustSee[0]!, id: `b${n}.m1` }] }));
+  const brief: SceneBrief = { scene: { ...scene, beats }, who: { picture: a, names: [{ need: 'lan', name: 'Lan', looks: 'cô gái' }] } };
+  const framesWith = (last: string): FrameSet => ({ scene: 'S01', cuts: beats.map(({ id }, i) => ({ cut: `${id}.1`, beat: id, seconds: 2, heard: '', shots: [{ moment: 0, picture: i === 3 ? last : a }], faces: [] })) });
+  const desk = new WorkDesk('thử'), runner = new Runner({ store: new Store(':memory:'), tools: [{ name: 'pictures.tile', version: 1, call: async () => a }], limits: {}, thinkerFor: () => desk });
+  const seen = (n: number) => ({ mustSee: `b${n}.m1`, verdict: 'seen', cut: `b${n}.1`, sees: `lần này ${n}` }), dim = (n: number, what = 'tối') => ({ cut: `b${n}.1`, weight: 'better', mend: 'scene', need: null, what });
+  const judge = async (last: string, before: unknown, answers: object[], faults: object[] = []) => {
+    const running = runner.run(review, { brief, frames: framesWith(last) }, before === undefined ? undefined : { notes: [], draft: before });
+    running.catch(() => {});
+    await new Promise(r => setImmediate(r));
+    const work = desk.next()!;
+    await desk.use(work.id, 'frames.closer', {});
+    const reply = await desk.use(work.id, 'submit', { answers, faults });
+    return { said: wordsOf(work.parts), refused: reply.failed ? wordsOf(reply.parts) : '', id: work.id, report: reply.failed ? undefined : (await running).outputs.report };
+  };
+  const first = (await judge(a, undefined, [1, 2, 3, 4].map(seen), [dim(1), dim(4)])).report!;
+  const second = await judge(b, first, [seen(3), seen(4)]);
+  assert.match(second.said, /Cut b1\.1: đã soát[^]*Cut b2\.1: đã soát[^]*Cut b3\.1, dài/);
+  assert.deepEqual([second.report!.answers.map(x => x.mustSee), second.report!.faults.map(f => f.cut)], [['b1.m1', 'b2.m1', 'b3.m1', 'b4.m1'], ['b1.1']], 'lỗi ở cut đã sửa thì hết, lỗi ở cut chưa sửa thì còn');
+  // A fault in a cut that stayed may be mended in the one it speaks of.
+  const joined = await judge(b, { ...first, faults: [dim(1, 'khác với b4.1')] }, [seen(1), seen(3), seen(4)]);
+  assert.equal(joined.refused, '');
+  const stray = await judge(b, { ...first, faults: [] }, [seen(3), seen(4)], [dim(2)]);
+  assert.match(stray.refused, /b2\.1 đã soát ở lần trước/);
+  desk.giveUp(stray.id, 'thôi');
 });

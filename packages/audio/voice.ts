@@ -27,9 +27,12 @@ export interface Spoken {
 
 /** Bump when the same words would come out as another sound. */
 const VERSION = 2;
-const TRIES = 8;
-/** Edge drops about half of all calls on a bad day (measured). One call waits up to about a minute in all. */
-const pauseAfter = (attempt: number): number => 2000 * attempt;
+/**
+ * On a bad day Edge hangs up on two of three calls, for hours (measured), whether it is asked one line at a time or three.
+ * Eight tries then lose about one line in thirty, and a film has dozens. Twenty lose about one in five thousand, and take up to some seven minutes.
+ */
+const TRIES = 20;
+const pauseAfter = (attempt: number): number => Math.min(10_000, 2000 * attempt);
 /**
  * Services pad what they say: Edge adds 0.2 s before and 0.8 to 1.5 s after (measured), which would stop the film after
  * every beat. The quiet between beats belongs to audio.timing. A little stays, so no last sound is clipped.

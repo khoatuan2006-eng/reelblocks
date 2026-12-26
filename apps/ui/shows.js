@@ -1,5 +1,5 @@
 // How each kind of result is drawn: in full for the panel (SHOWS), and small for the face of a node (FACES).
-import { figure, film, first, h, KINDS, line, opens, picture, tidy } from './dom.js';
+import { cell, changed, figure, film, first, h, KINDS, line, opens, picture, tidy } from './dom.js';
 
 const list = rows => h('ul', {}, rows.map(r => h('li', {}, r)));
 const said = { seen: ['good', 'Thấy'], 'not seen': ['bad', 'Không thấy'], unsure: ['so', 'Không chắc'] };
@@ -10,8 +10,11 @@ const scene = s => [
   s.beats.map(b => h('div', { class: 'beat' }, h('p', { class: 'quote' }, b.quote.trim()), list(b.mustSee.map(m => `${m.level === 'must' ? 'Phải thấy' : 'Nên thấy'}: ${m.what}`)))),
 ];
 const need = n => h('div', { class: 'item' }, h('div', {}, h('b', {}, n.name), ` (${KINDS[n.kind]})`, h('p', { class: 'dim' }, n.looks)));
-const choice = c => h('div', { class: 'item two' }, c.asset ? figure(c.asset) : h('div', { class: 'figure none' }, 'Kho không có'), h('div', {}, h('b', {}, c.need.name), c.asset && h('p', {}, `"${c.asset.card.name}"`), h('p', { class: 'dim' }, c.why),
-  c.passed.length > 0 && h('details', {}, h('summary', {}, `Đã loại ${c.passed.length} món khác`), c.passed.map(p => h('p', {}, h('b', {}, `${p.name}: `), p.why)))));
+/** What was looked at and turned down. With nothing chosen the nearest are what the user decides by, so they are open. `take` is what a click on one does. */
+export const turnedDown = ({ asset, passed }, take) => passed.length > 0 && h('details', { open: !asset }, h('summary', {}, asset ? `Đã loại ${passed.length} món khác` : `${passed.length} món gần nhất trong kho`),
+  passed.map(p => h('div', { class: 'near' }, p.seen && cell(p.seen), h('div', {}, h('b', {}, p.name), h('p', {}, p.why), take && h('button', { class: 'soft', onclick: () => take(p) }, 'Lấy món này')))));
+const choice = c => h('div', { class: 'item two' }, c.before ? changed(c) : c.asset ? figure(c.asset) : h('div', { class: 'figure none' }, 'Kho không có'), h('div', {}, h('b', {}, c.need.name), c.asset && h('p', {}, `"${c.asset.card.name}"`), h('p', { class: 'dim' }, c.why), c.mend && !c.before && c.asset && h('p', {}, `Cần sửa: ${c.mend}`),
+  turnedDown(c)));
 const megabytes = n => `${(n / 1e6).toFixed(1)} MB`;
 
 /** By the type of the result. What is not here is shown as it is stored. */
@@ -60,6 +63,12 @@ const grid = (columns, cells, ratio = '16 / 9') => h('div', { class: 'grid', sty
 /** The picture in the middle of a cut. */
 const middle = c => c.shots.reduce((a, b) => (Math.abs(b.moment - 0.5) < Math.abs(a.moment - 0.5) ? b : a)).picture;
 
+/** What the reviewer did not surely see, in the words of the scene. */
+export function missedIn(report, brief) {
+  const asked = new Map((brief?.scene.beats ?? []).flatMap(b => b.mustSee.map(m => [m.id, m.what])));
+  return report.answers.filter(a => a.verdict !== 'seen').map(a => `${said[a.verdict][1]}: ${asked.get(a.mustSee) ?? tidy(a.mustSee)}`);
+}
+
 /** By the node: `full` is its face (`bare` when it needs no margins), `brief` the one thing left of it when it is seen from afar */
 const FACES = {
   source: { full: ([j]) => { const s = j.inputs.source.data; return h('p', { class: 'clip', style: { webkitLineClamp: 7 } }, s.text.trim()); }, brief: ([j]) => j.inputs.source.data.title },
@@ -71,9 +80,22 @@ const FACES = {
     const all = out(jobs, 'choice'), places = all.filter(c => c.need.kind === 'place' && c.asset), rest = all.filter(c => !places.includes(c)), cut = rest.slice(0, 12);
     return h('div', { class: 'grid' }, places.length > 0 && grid(places.length === 1 ? 1 : 2, places.slice(0, 4).map(c => ({ show: picture(c.asset.pictures[0].picture), name: c.need.name }))), cut.length > 0 && grid(4, cut.map(c => ({ show: c.asset ? figure(c.asset) : h('div', { class: 'none' }, 'Kho không có'), name: c.need.name, fit: true, ratio: '3 / 5' }))));
   } },
+  edit: { full: jobs => {
+    const done = out(jobs, 'choice').filter(c => c.before);
+    return done.length ? grid(2, done.slice(0, 6).map(c => ({ show: figure(c.asset), name: c.need.name, fit: true, ratio: '1' }))) : h('p', { class: 'dim' }, 'Không món nào phải sửa');
+  }, brief: jobs => `${out(jobs, 'choice').filter(c => c.before).length} món đã sửa` },
+  faceSheet: { bare: true, full: jobs => grid(3, out(jobs, 'sheet').slice(0, 6).map(s => ({ show: picture(s.pages[0].picture) }))) },
+  faceWords: { full: jobs => h('p', { class: 'clip', style: { webkitLineClamp: 4 } }, out(jobs, 'words').flatMap(w => w.faces.map(f => f.moods.join(', '))).join('; ')), brief: jobs => `${out(jobs, 'words').flatMap(w => w.faces).length} mặt` },
   timing: { bare: true, full: (jobs, all) => h('div', { class: 'lines' }, jobs.slice(0, 4).map(j => { const b = j.outputs.timing?.data.beats[0]; return b && line(j.inputs.scene.data.beats[0].quote.trim(), b.file); }), jobs.length > 4 && h('p', { class: 'dim more' }, `và ${all - 4} cảnh nữa`)), brief: jobs => `${jobs.length} cảnh có lời` },
   direct: { bare: true, full: jobs => out(jobs, 'frames').map(f => grid(3, f.cuts.slice(0, 12).map(c => ({ show: picture(middle(c), tidy(c.cut)), name: f.cuts.length > 12 ? '' : undefined })))) },
-  review: { full: jobs => out(jobs, 'report').map(r => { const ok = r.answers.filter(a => a.verdict === 'seen').length; return [h('p', {}, h('b', { class: ok === r.answers.length ? 'good' : 'so' }, `Thấy rõ ${ok} trên ${r.answers.length} điều. `), r.faults.length ? `${r.faults.length} góp ý:` : 'Không có góp ý.'), r.faults[0] && h('p', { class: 'dim clip', style: { webkitLineClamp: 3 } }, tidy(r.faults[0].what))]; }), brief: jobs => out(jobs, 'report').map(r => `Thấy ${r.answers.filter(a => a.verdict === 'seen').length}/${r.answers.length}`)[0] },
+  review: { full: jobs => jobs.filter(j => j.outputs.report).map(j => {
+    const r = j.outputs.report.data, missed = missedIn(r, j.inputs.brief?.data), ok = r.answers.length - missed.length;
+    return [
+      h('p', {}, h('b', { class: missed.length ? 'so' : 'good' }, `Thấy rõ ${ok} trên ${r.answers.length} điều. `), !r.faults.length && 'Không có góp ý.'),
+      missed.length > 0 && h('p', { class: 'clip' }, missed.join('\n')),
+      r.faults.length > 0 && [h('p', {}, `${r.faults.length} góp ý:`), h('p', { class: 'dim clip', style: { webkitLineClamp: 3 } }, tidy(r.faults[0].what))],
+    ];
+  }), brief: jobs => out(jobs, 'report').map(r => `Thấy ${r.answers.filter(a => a.verdict === 'seen').length}/${r.answers.length}`)[0] },
   render: { bare: true, full: jobs => out(jobs, 'video').map(v => film(v.file)) },
   video: { bare: true, full: jobs => out(jobs, 'video').map(v => film(v.file)) },
   // A scene that is signed, in one row.

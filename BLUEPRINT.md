@@ -151,6 +151,7 @@ export default defineBlock({
   budget: { calls: 12, usd: 0.30, minutes: 5 },
   role: '…',                           // lời dặn cố định, giống nhau cho mọi việc
   draft: z.object({ … }),              // hình dạng bài phải nộp
+  skip: input => undefined,            // tùy chọn: trả lời luôn khi không có gì phải nghĩ, không gọi ai
   brief: input => [{ text }, { picture }],
   check: (input, draft, desk) => [],   // lỗi khách quan, trả lại cho người làm để sửa
   finish: (input, draft, desk) => …,   // tạo đầu ra từ bài đã đạt
@@ -165,7 +166,7 @@ Một công cụ có mục `offer` thì người làm gọi được. Không có
 
 `finish` tạo những đầu ra mà agent **không được tự khai**: khung hình đã render, nguyên văn lời kể, bố trí cuối cảnh. Nhờ vậy API và IDE nộp bài giống hệt nhau.
 
-Chỉ đưa vào `input` đúng phần block cần. `asset.cast` nhận một nhu cầu chứ không nhận cả truyện, nên sửa một beat không làm mọi vai phải chọn lại.
+Chỉ đưa vào `input` đúng phần block cần. `asset.cast` nhận một nhu cầu và những nét mặt vai đó phải diễn, chứ không nhận cả truyện, nên sửa một beat không làm mọi vai phải chọn lại.
 
 ### 4.2 Năm quy tắc bắt buộc
 
@@ -275,6 +276,12 @@ Flow không vẽ vòng lặp. Khi reviewer hoặc bạn thấy chưa đạt, vi�
 2. Flow cho biết mỗi hướng ứng với node nào (mục 8.4). Reviewer trả về hướng mà flow không ghi thì việc đi tiếp tới bạn, kèm báo cáo.
 3. Node đó chạy lại với ghi chú **kèm bài lần trước**, nên nó sửa tiếp trên bản cũ chứ không làm lại từ đầu.
 
+**Chỉ sửa và chỉ chấm chỗ cần thiết (từ 2026-12-26).** Cảnh đầu của phim "Con mèo đêm giao thừa" bị dựng 8 lần: mỗi lần sửa một lỗi thì gần nửa số cut đổi theo, đổi một vai thì cả 9 cut đổi, và reviewer chấm lại từ đầu nên lần nào cũng tìm ra điều mới. Giờ thì:
+
+- **Cut không ai góp ý bị khóa** trên bàn dựng (mục 9.2).
+- **Đổi một thứ dùng trong cảnh thì bản dựng cũ được giữ.** Khi cổng cảnh trả tài nguyên về `asset.cast`, flow giữ bài của đạo diễn cảnh đó, không kèm góp ý nào. Lần sau đạo diễn mở bản cũ ra và chỉ chọn lại hình, mặt, chỗ gắn của thứ vừa đổi.
+- **Người chấm nhớ lần chấm trước.** Block chấm khai hàm `keeps`: lần sau nó muốn biết lại điều gì. Flow đưa điều đó cho nó khi bài quay lại (mục 9.3).
+
 **Bộ chạy flow không nhớ gì giữa các lượt.** Lượt nào cũng đi từ đầu và lấy lại kết quả đã có trong kho. Dừng ở cổng nghĩa là lượt chạy kết thúc; bạn duyệt xong thì chạy lại. Việc trả lại cũng được dựng lại theo đúng thứ tự cũ từ kho, nên tắt máy giữa chừng không mất gì.
 
 Quy tắc:
@@ -283,6 +290,7 @@ Quy tắc:
 - Reviewer chỉ được trả lại `max` lần cho mỗi cảnh. Hết lượt thì cảnh vẫn tới tay bạn, kèm báo cáo chưa đạt.
 - **Hết lượt thì bạn nhận bản ít lỗi nhất, không phải bản cuối.** Block chấm khai hàm `faults`, trả về một con số, càng nhỏ càng tốt. Flow nhớ số đó của từng lần dựng và, khi không còn được trả lại, quay về lần tốt nhất: kết quả lấy từ kho nên không tốn lượt gọi nào. Bằng điểm thì lấy bản sau. Chỉ so các lần dựng từ cùng đầu vào, và chỉ khi người chấm có đúng một node cạnh nó làm việc đó. Sau góp ý của bạn thì các bản trước góp ý không còn được tính.
 - Bạn góp ý thì reviewer được đếm lại từ đầu.
+- **Reviewer không trả lại được món bạn đã duyệt.** Trong flow phim nó chỉ nối về `direct`; lỗi về tranh nằm trong báo cáo để bạn đọc ở cổng cảnh, và chỉ bạn bấm trả tài nguyên. Trước 2026-12-25 thì được: bạn chọn mèo trắng thay mèo đen, reviewer trả lại ba lần vì sai màu, bộ chọn bỏ mất món bạn chọn. Đạo diễn thì vẫn trả được, vì nó thấy điều bạn không thấy ở cổng, như một nhân vật không đổi được nét mặt.
 - Trả lại cùng một lời mà bài vẫn y như cũ thì dừng và báo, không quay vòng mãi.
 - Bạn được trả lại không giới hạn số lần. Giới hạn duy nhất là ngân sách của cảnh.
 - `Feedback` là kiểu dữ liệu duy nhất do `core` giữ, vì bộ chạy phải hiểu nó. Mọi block `agent` đều có sẵn đầu vào `notes`.
@@ -345,8 +353,8 @@ IDE khác phải tự khóa bằng cấu hình của nó.
 | `AssetIndex@2` | Một PSD qua các lớp của nó: dạng file, dáng, mặt, độ dời từng bộ mặt, từng món, nguồn mặt. Hoặc lý do file hỏng | `psd-archive.sqlite` |
 | `AssetSheet@2` | Ảnh xem thử của một PSD và chú thích ô nào là gì | Mới |
 | `AssetCards@1` | Các thẻ của một PSD. Mỗi thẻ: mô tả từ ảnh, loại (nhân vật, nền, đạo cụ, hiệu ứng), dáng, mặt, nguồn mặt, phong cách | Mới |
-| `CastChoice@1` | Kết quả cho một `AssetNeed`: tài nguyên đã trích thành từng ảnh, hoặc không có gì; lý do; ứng viên bị loại | Mới |
-| `CastingLock@2` | Toàn bộ vai, nơi chốn, đạo cụ, và danh sách chỗ còn thiếu | `casting-lock.json` |
+| `CastChoice@3` | Kết quả cho một `AssetNeed`: tài nguyên đã trích thành từng ảnh, hoặc không có gì; lý do; cần sửa gì trên hình và hình trước khi sửa; ứng viên bị loại | Mới |
+| `CastingLock@4` | Toàn bộ vai, nơi chốn, đạo cụ, và danh sách chỗ còn thiếu | `casting-lock.json` |
 | `TimingLock@2` | Giọng, file âm thanh, độ dài từng beat của một cảnh | `timing-lock.json` |
 | `ScenePack@2` | Mọi thứ đạo diễn cần cho **một** cảnh: beat, tài nguyên, thời lượng | Mới |
 | `SceneBrief@2` | Phần reviewer được thấy: bối cảnh truyện, lời đọc, điều phải thấy, ảnh nhận dạng từng vai và đạo cụ | Mới |
@@ -471,6 +479,7 @@ Quyết định của bạn được ghi trong `CastingLock`, và `scene.pack` �
 
 - **Mẫu nhận ra bằng tỉ lệ kích thước,** không cần mở hình: hai bộ cùng mẫu thì mọi mặt cùng tên to nhỏ theo cùng một hệ số. Đã soi bằng mắt 9 cảm xúc của 30 nhân vật thuộc 10 mẫu đầu: cùng mẫu cùng tên thì cùng nét vẽ.
 - **Mặt nào lệch tỉ lệ thì không được mượn lời,** dù cả bộ cùng mẫu: họa sĩ có thể đã vẽ lại riêng mặt đó.
+- **Đạo diễn đọc được lời tả.** Trước khi dựng, bộ mặt chính của mỗi vai được tả nếu chưa có. `cast.look` in lời tả theo số, và ghi một cut thì bàn dựng nhắc lại từng mặt đang dùng nói lên điều gì.
 - `FaceBook` trong `packages/knowledge` giữ việc này, dựng lại từ kết quả của `face.describe`.
 - **Một bộ có thể lẫn nhiều người:** bộ 122 mặt có cả mặt ria mép, mắt đỏ, mắt tím. Lời tả phải nói ra, để không ai mọc ria giữa phim.
 
@@ -481,7 +490,8 @@ flowchart LR
   S["StorySource"] --> F["story.facts"]
   F --> G1{{"⏸ duyệt truyện"}}
   G1 --> C["asset.cast<br/>mỗi vai, nơi chốn, đạo cụ một việc"]
-  C --> J["casting.join"]
+  C --> E["asset.edit<br/>chỉ món cần sửa hình"]
+  E --> J["casting.join"]
   J --> G2{{"⏸ duyệt casting<br/>và chỗ còn thiếu"}}
   G1 --> T["audio.timing<br/>mỗi cảnh một việc"]
   subgraph CANH["Lặp cho từng cảnh, theo thứ tự"]
@@ -494,9 +504,10 @@ flowchart LR
     R -.->|"trả lại: lỗi dựng"| D
     G3 -.->|"trả lại: góp ý"| D
   end
-  G2 --> P
+  G2 --> FL["face.list → face.sheet → face.describe<br/>chỉ bộ mặt chưa ai tả"]
+  FL --> FT["face.tell"]
+  FT --> P
   T --> P
-  R -.->|"trả lại: lỗi tài nguyên"| C
   G3 --> V["video.render"]
 ```
 
@@ -511,8 +522,12 @@ Cách làm việc, điều kiện chặn và ngân sách của từng block nằ
 | `story.facts` | agent | `StorySource` → `StoryFacts` | series |
 | `gate.approve` | human | bất kỳ → bản đã duyệt | – |
 | `asset.scout` | agent | `StoryFacts` đã duyệt → các `LibraryFile` đáng mở ra xem | library |
-| `asset.cast` | agent | một `AssetNeed` → `CastChoice` | assets, series |
+| `casting.asks` | code | `StoryFacts` → mỗi `AssetNeed` một câu hỏi, kèm nét mặt phải diễn | – |
+| `asset.cast` | agent | một `AssetNeed`, nét mặt phải diễn → `CastChoice` | assets, series |
+| `asset.edit` | agent | `CastChoice` → `CastChoice` với hình đã sửa | – |
 | `casting.join` | code | `StoryFacts`, mọi `CastChoice` → `CastingLock` | – |
+| `face.list` | code | `CastingLock` → các bộ mặt của vai mà chưa ai tả | assets |
+| `face.tell` | code | `CastingLock` → `CastingLock`, mỗi mặt có lời tả | assets |
 | `audio.timing` | code | một cảnh, giọng → `TimingLock` | – |
 | `scene.pack` | code | một cảnh, `CastingLock`, `TimingLock` → `ScenePack`, `SceneBrief` | – |
 | `scene.direct` | agent | `ScenePack`, `SceneState` của cảnh trước → `ScenePlan`, `FrameSet`, `SceneState` | series, craft |
@@ -533,9 +548,9 @@ Ba block này chạy được cho cả kho bằng `npm run library`. Chúng cũn
 | `face.sheet` | code | `AssetIndex`, `FaceSet` → `FaceSheet`, mọi mặt của một bộ |
 | `face.describe` | agent | `FaceSheet` → `FaceWords` |
 
-Hai block mặt chỉ chạy bằng `npm run library -- faces`, một lần cho mỗi mẫu mặt (mục 7.4). **Chưa nối vào phim:** đạo diễn chưa đọc từ điển này.
+Hai block mặt chạy được bằng `npm run library -- faces`, và chạy trong phim cho những bộ mặt của vai vừa duyệt mà chưa ai tả: `face.list` tìm ra chúng, `face.tell` ghi lời tả vào từng mặt.
 
-Tổng cộng 16 block: 11 ở mục 8.1 và 5 ở đây. Hai block `scene.board` và `scene.watch` (mục 19.17, 19.18) đã viết nhưng **chưa nối vào phim**.
+Tổng cộng 20 block: 15 ở mục 8.1 và 5 ở đây. Hai block `scene.board` và `scene.watch` (mục 19.17, 19.18) đã viết nhưng **chưa nối vào phim**.
 
 ### 8.3 Block mở rộng về sau
 
@@ -544,11 +559,19 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
 | Ý tưởng | Cắm vào đâu |
 |---|---|
 | `sound.design`: tiếng động, nhạc nền | Nhận `ScenePlan`, trả `ScenePlan` có thêm âm thanh. Bản đầu đạo diễn tự chọn từ danh sách có sẵn |
-| `asset.generate`: vẽ tài nguyên còn thiếu bằng model ảnh | Nhận `AssetNeed` đang thiếu, trả `CastChoice` cho `casting.join` |
+| `asset.generate`: vẽ tài nguyên còn thiếu bằng model tự dạy từ các file FLA có sẵn | Nhận `AssetNeed` đang thiếu mà `asset.edit` không sửa ra được, trả `CastChoice` cho `casting.join`. Xem ngay dưới bảng |
 | Khớp miệng: miệng lấy từ các mặt cùng cảm xúc | Trong engine, cạnh chớp mắt (mục 19.12): `TimingLock` đã có giây đọc tới từng từ. Cần từ điển khuôn mặt (mục 7.4), để mặt buồn không nói bằng miệng cười. 35 bộ mặt vẽ sẵn mỗi biểu cảm hai bản, tên có `开口` (há) và `闭口` (ngậm) |
 | `thumbnail.make` | Sau `video.render` |
 | `translate.story` | Trước `story.facts` |
 | `export.studio`: đẩy cảnh sang Studio cũ để chỉnh tay | Sau cổng duyệt cảnh, gọi API HTTP của Studio cũ |
+
+**`asset.generate` sẽ học từ kho FLA.** Người dùng chọn hướng này ngày 2026-12-26, làm sau, chưa có mốc.
+
+- **Vì sao cần:** `asset.edit` sửa bằng code nên chỉ đổi được thứ đã có. Dáng mới, khuôn mặt mới, phần bị che khuất thì phải vẽ. Ví dụ thật: phim "Con mèo đêm giao thừa" không có đĩa cá, vì phần đĩa nằm dưới miếng dưa hấu chưa từng được vẽ.
+- **Vì sao là FLA:** model học đúng nét vẽ của kho thì hình mới đứng cạnh hình cũ không lạc. FLA giữ từng bộ phận rời (cánh tay, bàn tay, đầu, tóc), nên model có thể học vẽ từng phần chứ không chỉ cả hình.
+- **Kho có gì:** 6.627 file FLA. 1.232 file có cả bộ mặt, mỗi bộ 92 tới 97 mặt. Xem thử 60 file đó thì 9 file vẽ nét hoàn toàn, 51 file khoảng một nửa là ảnh điểm **[đo 2026-12-25]**. Chỉ 6 file có chuyển động sẵn, đều là hiệu ứng, nên kho này dạy được cách vẽ, không dạy được cách cử động.
+- **Thứ tự dùng:** đúng sẵn trong kho → sửa bằng `asset.edit` → mới tới vẽ. Hình vẽ ra cũng qua cổng duyệt tài nguyên như mọi món khác.
+- **Phải biết trước khi bắt đầu:** có được phép dùng kho để huấn luyện không; cần máy cỡ nào; dạy thêm trên một model có sẵn hay dạy từ đầu; model ra nét vẽ hay ra ảnh điểm.
 
 ### 8.4 Flow là dữ liệu
 
@@ -563,16 +586,22 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
     "index":     { "block": "asset.index@2",   "each": "scout.fresh", "in": { "file": "$each" } },
     "sheet":     { "block": "asset.sheet@3",   "each": "scout.fresh", "in": { "index": "index[$key].index" } },
     "describe":  { "block": "asset.describe@5", "each": "scout.fresh", "in": { "index": "index[$key].index", "sheet": "sheet[$key].sheet" } },
-    "cast":      { "block": "asset.cast@3",    "each": "okStory.item.needs", "in": { "need": "$each" }, "after": ["describe"] },
-    "join":      { "block": "casting.join@2",  "in": { "story": "okStory.item", "choices": "cast[*].choice" } },
+    "asks":      { "block": "casting.asks@1",  "in": { "story": "okStory.item" } },
+    "cast":      { "block": "asset.cast@6",    "each": "asks.asks", "in": { "need": "$each.need", "acts": "$each.acts" }, "after": ["describe"] },
+    "edit":      { "block": "asset.edit@1",    "each": "okStory.item.needs", "in": { "choice": "cast[$key].choice" } },
+    "join":      { "block": "casting.join@5",  "in": { "story": "okStory.item", "choices": "edit[*].choice" } },
     "okCasting": { "block": "gate.approve@3",  "in": { "item": "join.casting" }, "sendBack": { "asset": "cast" } },
+    "faceList":  { "block": "face.list@1",     "in": { "casting": "okCasting.item" } },
+    "faceSheet": { "block": "face.sheet@1",    "each": "faceList.tasks", "in": { "index": "$each.index", "of": "$each.of" } },
+    "faceWords": { "block": "face.describe@1", "each": "faceList.tasks", "in": { "sheet": "faceSheet[$key].sheet" } },
+    "faces":     { "block": "face.tell@1",     "in": { "casting": "okCasting.item" }, "after": ["faceWords"] },
     "timing":    { "block": "audio.timing@2",  "each": "okStory.item.scenes", "in": { "scene": "$each", "voice": "$run.voice" } },
     "scene": {
       "each": "okStory.item.scenes",
       "nodes": {
-        "pack":    { "block": "scene.pack@3",   "in": { "scene": "$each", "casting": "okCasting.item", "timing": "timing[$key].timing" } },
-        "direct":  { "block": "scene.direct@7", "in": { "pack": "pack.pack", "before": "$prev.direct.state" }, "sendBack": { "asset": "cast" }, "max": 2 },
-        "review":  { "block": "scene.review@5", "in": { "brief": "pack.brief", "frames": "direct.frames" }, "sendBack": { "scene": "direct", "asset": "cast" }, "max": 2 },
+        "pack":    { "block": "scene.pack@4",   "in": { "scene": "$each", "casting": "faces.casting", "timing": "timing[$key].timing" } },
+        "direct":  { "block": "scene.direct@8", "in": { "pack": "pack.pack", "before": "$prev.direct.state" }, "sendBack": { "asset": "cast" }, "max": 2 },
+        "review":  { "block": "scene.review@6", "in": { "brief": "pack.brief", "frames": "direct.frames" }, "sendBack": { "scene": "direct" }, "max": 2 },
         "render":  { "block": "scene.render@1", "in": { "pack": "pack.pack", "plan": "direct.plan" } },
         "okScene": { "block": "gate.approve@3", "in": { "item": "render.video", "plan": "direct.plan", "frames": "direct.frames", "brief": "pack.brief", "report": "review.report" }, "sendBack": { "scene": "direct", "asset": "cast" } }
       }
@@ -636,7 +665,7 @@ Kiểm tra chặn: xem phiếu 19.6.
 
 Vòng lặp trong một cảnh:
 
-1. Đọc `ScenePack` và bố trí cuối của cảnh trước. Nếu có góp ý thì đọc thêm bản dựng lần trước.
+1. Đọc `ScenePack` và bố trí cuối của cảnh trước. Nếu có góp ý thì đọc thêm bản dựng lần trước. **Trước cut đầu tiên, so mọi điều phải thấy với hình và mặt đang có.** Thứ không cách dựng nào cứu nổi thì trả lại ngay, không đợi dựng xong.
 2. Phác toàn cảnh, render mỗi cut một khung cỡ nhỏ.
 3. Nhìn cả bảng cảnh, ghi điều chưa đạt.
 4. Sửa đúng các cut đó, render lại, so với bản trước.
@@ -652,10 +681,13 @@ Vòng lặp trong một cảnh:
 | `cast.look` | Xem mọi dáng hoặc mọi mặt của một thứ, mỗi ô có số |
 | `cast.mark` | Xem lớn một hình kèm thước, đánh dấu chỗ gắn trên đó: bàn tay của một dáng, cán của thanh kiếm |
 | `cast.refuse` | Báo tài nguyên đã chọn không dùng được. Việc đi về `asset.cast`, đạo diễn không tự thay vai |
+| `plan.open` | Lúc sửa bài cũ: mở khóa một cut không ai góp ý, phải kèm lý do |
 | `sounds.look` | Danh sách nhạc nền, tiếng nền và tiếng động có trong máy |
 
 - Model không phải viết lại cả cục JSON, nên một trường sai không làm hỏng cả cảnh. Lỗi trả lại ngay trong vòng lặp.
 - **Đạo diễn chọn dáng và mặt theo số trên tranh, không bao giờ thấy tên.** Tên trong kho có thể nói khác tranh: mặt tên `惊讶` (ngạc nhiên) của một nhân vật được vẽ với lông mày chụm lại, nhìn ra là đang giận. Có tên thì model chọn theo tên dù đã mở tranh. `blocks/scene.direct/numbers.ts` đổi số thành tên khi ghi cut và đổi ngược lại khi cho xem bố trí cũ. `ScenePlan` và bộ dựng hình vẫn dùng tên, nên thêm mặt vào kho không làm hỏng kế hoạch cũ.
+- **Lúc sửa bài cũ, chỉ cut bị góp ý là mở** (`blocks/scene.direct/locks.ts`). Góp ý ghim vào cut nào thì mở cut đó, ghim vào beat hay điều phải thấy thì mở mọi cut của beat, trong lời có nhắc cut khác thì mở thêm. Không chỉ vào đâu thì mở hết. Cut khóa mà có lỗi khách quan thì vẫn sửa được.
+- **Đổi người đóng thì giữ khung cảnh.** Bài nộp ghi thẻ nào đóng thứ nào (`cast`). Mở lại mà thẻ đã khác thì hình, mặt và chỗ gắn của thứ đó bị gỡ ra, hiện là số 0, còn máy quay, vị trí, thời điểm, hiệu ứng giữ nguyên. Chưa chọn hình mới thì chưa xem cả cảnh hay nộp được.
 - **Vật cha, vật con.** Vật cầm tay hay đeo trên người là con của người đó, theo mọi chuyển động của họ.
   - **Chỗ gắn có tên** (`tay`, `lung`) được đánh dấu một lần trên mỗi dáng, bằng điểm ảnh của tài nguyên và hướng chĩa. Người đổi dáng thì vật sang đúng chỗ đó ở dáng mới. Dáng chưa đánh dấu thì cut không được ghi. Chỗ đã đánh dấu đi theo `SceneState` sang cảnh sau.
   - **Điểm cầm** (`grip`) là chỗ đánh dấu trên chính vật, đặt đúng vào chỗ gắn. Không ghi thì là giữa vật.
@@ -680,6 +712,7 @@ Vòng lặp trong một cảnh:
 - Mục `must` bị `không chắc` thì cảnh cũng chưa đạt.
 - Gửi **mọi** khung hình của từng cut, ghi rõ ở giây nào, ở cỡ 1280px. Repo cũ gửi 640px ở đường mặc định, chi tiết nhỏ dễ mất.
 - **Tự xem lại đúng một lần trước khi nộp,** bằng `frames.closer`: mọi khuôn mặt trong cảnh được cắt ra và phóng to, thêm những chỗ reviewer chỉ ra vì định chê hoặc còn chưa chắc, và khung giữa của mọi cut xếp cạnh nhau theo thứ tự. Xem từng cut riêng lẻ thì khó nhận ra ai vừa biến mất. Reviewer so câu trả lời với các ảnh đó, giữ hoặc sửa, rồi nộp. Chưa xem lại thì chưa nộp được, trừ khi cảnh không có mặt người và không có gì phải nghi. Gọi lần hai thì bị từ chối: xem mãi chỉ làm lung lay điều đã đúng.
+- **Soát lại thì chỉ chấm phần đã đổi** (`blocks/scene.review/again.ts`). Báo cáo ghi dấu của từng cut (`looked`). Lần sau, cut cùng dấu thì giữ câu trả lời và lỗi cũ, không gửi lại hình. Cut đã đổi, cut đứng cạnh nó, và cut có lỗi nhắc tới nó thì chấm lại. Vì vậy lỗi reviewer bỏ sót ở một cut không đổi sẽ không được nó tìm ra nữa: bạn là người bắt ở cổng cảnh.
 - Chỗ của khuôn mặt do bộ dựng hình tính lúc vẽ, ghi trong `FrameSet`: mỗi khuôn mặt của mỗi cut một lần, ở khung mà nó to nhất. Reviewer chỉ nhận ảnh, không nhận tên mặt.
 
 ### 9.4 Duyệt và góp ý
@@ -1104,28 +1137,32 @@ Khi viết một block, chép phiếu của nó thành phần mở đầu của 
 - **Bạn sửa được ngay tại cổng** hai loại: truyện (mọi thứ trừ lời truyện) và casting (chỉ các câu trả lời cho chỗ còn thiếu). Bản sửa là một kết quả mới. Cổng tự kiểm lại những điều mà block tạo ra nó đã bảo đảm (`blocks/gate.approve/edits.ts`), gồm cả việc người nói hay hành động trong cảnh phải nằm trong `present`. Bỏ một điều phải thấy thì trang tự bỏ luôn nhu cầu không còn ai dùng. Loại khác thì duyệt hoặc trả lại.
 - **Chữ ký gắn với mã băm của mọi thứ đã hiện ra,** gồm cả `show`. Khung hình đổi mà kế hoạch không đổi thì vẫn phải duyệt lại.
 - **Không cho duyệt vào ngõ cụt.** Cảnh không có nơi chốn nào có hình thì không dựng được, nên casting còn cảnh như vậy thì phải trả lại cho bộ chọn tài nguyên, không duyệt được.
+- **Kho không có thứ đúng thì trang đưa ra thứ gần nhất, kèm hình.** Món đã sửa hình thì hiện cả trước và sau, kèm nút "Lấy hình chưa sửa". Bấm "Lấy món này" là trả lại đúng nhu cầu đó cho `asset.cast` với lời dặn lấy thẻ ấy. Model vẫn không được tự lấy món na ná: chỉ bạn mới quyết là dùng tạm được.
 - **Chờ duyệt không phải là lỗi.** Block dừng với `Waiting`. Bạn quyết xong thì chạy lại flow, phần đã làm được dùng lại. Quyết định nằm trong bảng `approvals`, bạn đổi ý lúc nào cũng được.
 - **Chặn khi:** lệnh duyệt không đến từ phiên UI.
 - **Máy:** `human`. Không tốn tiền.
 - **Mỗi loại dữ liệu có một khung xem riêng:** truyện, casting, cảnh. Loại chưa có khung thì hiện JSON.
 - **Trang ở `apps/ui/`,** do lệnh `npm run film` tự mở. Việc đã duyệt vẫn bấm vào lại được để đổi ý. Phim xong thì trang vẫn mở để xem video và đổi ý, đóng trang thì khoảng 10 giây sau lệnh tự dừng. Còn chỗ thiếu chưa trả lời mà bấm duyệt thì trang hỏi lại.
-- **Trang cũng là màn theo dõi.** Phim hiện thành sơ đồ, mỗi node cho thấy sản phẩm của nó. Bấm một node để xem thứ nó nhận vào, thứ nó trả ra, từng thao tác của AI (mục 6), các lần làm lại kèm góp ý, và dữ liệu gốc. Dây nối vẽ từ flow. Chỗ đứng của node nằm ở bảng `PLACES` trong `apps/ui/map.js`; node mới mà chưa có chỗ thì `tests/monitor.test.ts` báo. Cảnh đã duyệt và cảnh chưa tới lượt thu thành một hàng.
+- **Trang cũng là màn theo dõi.** Phim hiện thành sơ đồ, mỗi node cho thấy sản phẩm của nó. Bấm một node để xem thứ nó nhận vào, thứ nó trả ra, từng thao tác của AI (mục 6), các lần làm lại kèm góp ý, và dữ liệu gốc. Dây nối vẽ từ flow. Chỗ đứng của node nằm ở bảng `PLACES` trong `apps/ui/map.js`; node mới mà chưa có chỗ thì `tests/monitor.test.ts` báo. Tên tiếng Việt của từng công cụ AI dùng nằm ở bảng `DOINGS` trong `apps/ui/side.js`, công cụ mới mà chưa có tên cũng bị báo. Node Soát ghi rõ điều nào người soát chưa thấy. Cảnh đã duyệt và cảnh chưa tới lượt thu thành một hàng.
 - **Gọi bạn khi cần.** Bật "Báo khi cần tôi" thì trình duyệt hiện thông báo lúc phim chờ duyệt, hỏng hoặc xong mà bạn đang ở cửa sổ khác. Nhịp hỏi của trang chạy trong `beat.js`, vì trình duyệt làm chậm đồng hồ của tab bị che, và khi đó lệnh sẽ tưởng trang đã đóng.
 - **Nói bằng lời, không bằng mã.** Trang đổi mã nội bộ thành lời (`tidy` trong `apps/ui/dom.js`): `S02` là cảnh 2, `b3` là đoạn 3, `b3.1` là cut 3.1, tức cut đầu của đoạn 3. Mã chỉ còn ở mục Dữ liệu gốc. Bấm vào cut trong góp ý của người soát thì video nhảy tới chỗ đó.
 - **`npm run monitor` xem lại phim cũ,** dựng từ sổ (`apps/ui/past.ts`), không chạy và không sửa gì. Việc đang làm lúc lệnh dừng thì hiện là "dừng giữa chừng", không nói là đang làm. Phim làm trước khi có sổ này không có trong danh sách.
 
-### 19.6 `asset.cast` · agent · mốc 1 · đã viết, chưa chạy với model thật
+### 19.6 `asset.cast` · agent · mốc 1 · đã viết, bản 6 thi đạt 14/15
 
 Cách làm việc: mục 9.1.
 
-- **Nhận:** một `AssetNeed`.
+- **Nhận:** một `AssetNeed` và `acts`: những nét mặt truyện đòi vai đó phải diễn.
 - **Trả:** một `CastChoice`. Không chọn gì là câu trả lời hợp lệ.
 - **Công cụ:** `assets.search` tìm theo chữ và theo nghĩa, `assets.compare` đặt tới 12 thẻ trên một ảnh, `assets.view` mở ảnh lớn. Code của block dùng thêm `assets.card` và `assets.cut`.
 - **`finish`:** `assets.cut` trích đúng tài nguyên đã chọn thành từng ảnh nền trong: các dáng, các mặt đã dời về đúng đầu, và đồ đeo trên mặt như kính, mặt nạ. Ứng viên bị loại thì không trích.
+- **Thời tiết không tìm trong tranh.** Mưa, tuyết, sương là hiệu ứng do đạo diễn vẽ thêm, nên nơi khô ráo vẫn đúng khi truyện cần mưa. Chiều ngược lại thì không: tranh vẽ sẵn mưa không làm trời tạnh được. Trước bản 4, truyện cần "cổng trường mưa" thì cả bốn cổng trong kho đều bị loại vì trời nắng. `asset.scout` cũng theo luật này.
+- **Gần đúng thì nhờ sửa (từ bản 5).** Kho chỉ có món cùng loại, sai đúng ở màu, ở một chi tiết thừa hay thiếu, hoặc còn nguyên mà truyện cần vỡ, thì chọn nó và ghi `mend`: cần sửa gì. `asset.edit` làm phần đó (mục 19.19). Đúng sẵn luôn hơn phải sửa, và đồ có tên riêng thì không làm ra từ món khác.
+- **Vai phải diễn thì cần mặt đổi được (từ bản 6).** Người mặt vẽ liền chỉ được lấy khi kho không còn ai khác hợp. Ngày 2026-12-25 bản 5 chọn một ông lão chỉ có một vẻ cau có cho vai phải hụt hẫng rồi sửng sốt, và cả cảnh phải dựng lại.
 - **Mượn mặt chung:** nhân vật `shared` phải chọn thêm một bộ mặt của thẻ loại `faces`. Code canh bộ đó theo tâm và bề rộng của mặt mẫu.
 - **Chặn khi:** mã không có trong kho; thẻ nơi chốn cho một vai hay đạo cụ, hoặc ngược lại; chọn thứ chưa mở bằng `assets.view`; loại bằng `passed` thứ chưa từng xem; vai mà đầu trống không ghép mặt được; thiếu hoặc thừa bộ mặt mượn; không chọn gì mà kèm ít hơn 2 thẻ gần nhất.
 - **Máy và ngân sách:** `network`, `psd`. 12 lần gọi, 0,30 USD, 10 phút. Trích một nhân vật khoảng 100 lớp mất 3–8 giây **[đo]**.
-- **Đề thi:** 12 câu, chạy trên kho thẻ thật. Bốn câu có đáp án là không có: Samehada, tờ thư đã mở (kho chỉ có phong bì còn niêm), cây đèn dầu, ông lão. Agent viết block đã tự làm qua đường IDE và đạt 12/12, nhưng người viết đề tự làm bài thì chỉ chứng minh đường ống chạy đúng. **Chưa chạy với model API.**
+- **Đề thi:** 15 câu, chạy trên kho thẻ thật. Câu ông già phải diễn nét mặt thêm cùng bản 6. Bản 6 qua Antigravity với `gemini-4-neon-medium`, mỗi câu một lần: đạt 14/15, 507 giây; trượt lại câu tờ thư đã mở **[đo 2026-12-26]**. Câu mèo đen thêm cùng bản 5: phải chọn mèo trắng và nhờ sửa màu. Câu cổng trường trong mưa thêm cùng bản 4. Bốn câu có đáp án là không có: Samehada, tờ thư đã mở (kho chỉ có phong bì còn niêm), cây đèn dầu, ông lão. Agent viết block đã tự làm qua đường IDE và đạt 12/12, nhưng người viết đề tự làm bài thì chỉ chứng minh đường ống chạy đúng. Bản 4 chạy qua Antigravity với `gemini-4-neon-medium`, mỗi câu một lần: đạt 12/13, câu cổng trường trong mưa đạt **[đo 2026-12-25]**. Câu trượt là tờ thư đã mở: AI lấy một dải thư dài uốn lượn kiểu hài. Hỏi lại riêng câu đó thì lời dặn mới đạt 2/3 và lời dặn cũ cũng 2/3, nên đây là chỗ yếu có từ trước. Bản 5 cùng cách chạy: đạt 14/14, 501 giây **[đo 2026-12-25]**. Mỗi câu mới hỏi một lần, nên chưa thể nói câu tờ thư đã hết yếu. **Chưa chạy với model API.**
 - **Chưa làm:** vai đã chốt ở tập trước thì lấy lại, không gọi model. Làm cùng kho `series` khi có tập thứ hai.
 
 ### 19.7 `casting.join` · code · mốc 1 · đã viết
@@ -1134,7 +1171,7 @@ Cách làm việc: mục 9.1.
 - **Trả:** `CastingLock`, gồm danh sách chỗ còn thiếu, và `nowhere`: các cảnh không có nơi chốn nào có hình. Bạn ghi quyết định cho từng chỗ ngay tại cổng duyệt casting (mục 7.3).
 - **Các bước:** gom lựa chọn theo `needs` → với mỗi điều phải thấy mức `must`, tra `uses` xem đủ tài nguyên chưa → liệt kê chỗ thiếu kèm cảnh bị ảnh hưởng.
 - **Chặn khi:** có nhu cầu chưa có câu trả lời. **Chỗ thiếu không chặn block này,** nó được đưa tới bạn.
-- **Báo để bạn xem, không chặn:** hai vai khác nhau dùng cùng một nhân vật; phong cách vẽ lệch nhau; vai có mặt trong một cảnh mà không có hình.
+- **Báo để bạn xem, không chặn:** hai vai khác nhau dùng cùng một nhân vật; phong cách vẽ lệch nhau; vai có mặt trong một cảnh mà không có hình; vai phải diễn nét mặt mà tranh chỉ có mặt vẽ sẵn, kèm những chỗ truyện cần. Duyệt vai như vậy nghĩa là đồng ý kể những chỗ đó bằng dáng.
 - **Máy:** không cần gì đặc biệt.
 
 ### 19.8 `audio.timing` · code · mốc 3 · đã viết
@@ -1147,7 +1184,7 @@ Cách làm việc: mục 9.1.
 - **Công cụ `voice.speak`** (`packages/audio/`): giọng ghi là `<dịch vụ>.<người đọc>`, ví dụ `edge.vi-VN-HoaiMyNeural`. Mỗi dịch vụ là một file riêng gắn vào bằng tên. Hiện có `edge`.
   - **Khoảng lặng ở hai đầu file bị cắt bỏ.** Edge thêm 0,2–0,3 giây trước và 0,8–1,5 giây sau mỗi câu **[đo]**. Để nguyên thì phim khựng lại sau mỗi beat.
   - **Lưu theo lời đọc, giọng và tốc độ,** trong `data/voices.sqlite`. Sửa điều phải thấy không đọc lại. Đổi tốc độ thì `ffmpeg` làm từ bản tốc độ 1, không gọi lại dịch vụ.
-  - **Lỗi tạm thì chờ lâu dần rồi thử lại, tối đa 8 lần.** Edge hay ngắt kết nối giữa chừng: có lúc 9 trên 14 lượt, có lúc 2 trên 16 **[đo 2026-12-24]**. Hết lượt thì báo lỗi, không tự đổi sang giọng khác.
+  - **Lỗi tạm thì chờ lâu dần rồi thử lại, tối đa 20 lần,** mỗi lần cách nhau không quá 10 giây, tổng cộng tới khoảng 7 phút một câu. Edge nhận lời rồi ngắt trước khi gửi tiếng: gọi trần chỉ được 4 trên 31 lượt, thư viện tự gọi 3 lượt một lần thử nên mỗi lần thử được khoảng một phần ba, hỏi từng câu hay ba câu một lúc cũng vậy **[đo 2026-12-25]**. Với 8 lần thử, khoảng 1 trên 30 câu vẫn hỏng, và một câu hỏng là phim dừng. Hết lượt thì báo lỗi, không tự đổi sang giọng khác.
   - **Lỗi thử lại cũng vô ích thì báo ngay:** giọng không tồn tại, chưa cài gói, bị từ chối 403. Bản `edge-tts` 7.2.8 bị từ chối ở mọi lượt thử, bản 7.4.2 thì chạy **[đo 2026-12-24]**.
 - **Chặn khi:** số beat hoặc thứ tự khác với cảnh, tổng khung sai, file không có tiếng.
 - **Lệnh `film` đọc thử một câu trước** khi gọi model nào, nên sai giọng thì biết ngay mà chưa tốn tiền.
@@ -1161,10 +1198,11 @@ Cách làm việc: mục 9.1.
 - **Trả:** `ScenePack` cho đạo diễn và `SceneBrief` cho reviewer. `SceneBrief` có một ảnh "ai là ai": mọi thứ cảnh dùng, đánh số, vẽ đúng như khi lên hình.
 - **Các bước:** lấy đúng nơi chốn, đạo cụ mà cảnh dùng và mọi vai có mặt → áp quyết định của bạn về chỗ thiếu vào điều phải thấy → tách phần reviewer được xem. Thứ thiếu được ghi vào `absent`, để đạo diễn không lấy thứ khác lấp vào. Một điều phải thấy bị đổi vì nhiều chỗ thiếu thì giữ mọi cách đổi.
 - **Chặn khi:** cảnh còn chỗ thiếu mức `must` mà bạn chưa quyết; cảnh không có nơi chốn nào; lời đọc là của cảnh khác hoặc thiếu beat.
+- **Vai mặt vẽ liền mà bạn đã duyệt:** điều phải thấy kiểu `expression` của vai đó xuống mức `nice`, để đạo diễn và reviewer không trả lại nhau về điều không ai làm được.
 - **Không ghi mã của cả `CastingLock` vào gói.** Nếu ghi, đổi một vai bất kỳ sẽ làm cũ mọi cảnh.
-- **Đề thi:** 6 câu.
+- **Đề thi:** 7 câu, bản 4 đạt 7/7 **[đo 2026-12-26]**.
 
-### 19.10 `scene.direct` · agent · mốc 3 · đã viết, chưa chạy với model thật
+### 19.10 `scene.direct` · agent · mốc 3 · đã viết, bản 8 thi đạt 4/5
 
 Cách làm việc: mục 9.2.
 
@@ -1182,22 +1220,24 @@ Cách làm việc: mục 9.2.
 - **Trả lại:** `asset`, khi tài nguyên đã chọn không dùng được.
 - **Tự xem lại:** tối đa ba vòng, xem mục 9.2.
 - **Máy và ngân sách:** `network`, `render`. 40 lần gọi, 1,20 USD, 20 phút.
-- **Đề thi:** 4 câu: cảnh tiệm sách dựng tự do và dựng tiếp bố trí cho trước, cảnh cổng trường có người được gọi rồi chạy tới, và một bài bị trả lại. Ở câu cuối, đạo diễn phải sửa đúng beat bị góp ý và để yên mọi cut khác. Ở tiệm sách, lúc giật mình Lan không được mang một trong các mặt vẽ lông mày chụm lại. Agent viết đề đã tự làm qua đường IDE, đạt 4/4. **Chưa chạy với model API. Bản 6 (vật cha, vật con) chưa thi lại.** Đạt đề mới là đủ điều kiện, chưa phải là hay: đổi model hay lời dặn thì phải xem khung hình.
+- **Đề thi bản 8** qua Antigravity với `gemini-4-neon-medium`, mỗi câu một lần: đạt 4/5, 708 giây **[đo 2026-12-26]**. Câu mới, đổi người đóng vai Lan, đạt: máy quay và các cut không có Lan giữ nguyên. Trượt câu cổng trường dựng mới: Lan không chắp tay xin lỗi. Hỏi lại câu đó hai lần thì đạt một. Trước đây câu này chưa từng hỏi model này, nên chưa biết có phải do bản 8 không.
+- **Đề thi:** 5 câu: cảnh tiệm sách dựng tự do và dựng tiếp bố trí cho trước, cảnh cổng trường có người được gọi rồi chạy tới, và một bài bị trả lại. Ở câu cuối, đạo diễn phải sửa đúng beat bị góp ý và để yên mọi cut khác. Ở tiệm sách, lúc giật mình Lan không được mang một trong các mặt vẽ lông mày chụm lại. Agent viết đề đã tự làm qua đường IDE, đạt 4/4. **Chưa chạy với model API. Bản 6 (vật cha, vật con) chưa thi lại.** Đạt đề mới là đủ điều kiện, chưa phải là hay: đổi model hay lời dặn thì phải xem khung hình.
 
-### 19.11 `scene.review` · agent · mốc 2 · đã viết, chưa chạy với model thật
+### 19.11 `scene.review` · agent · mốc 2 · đã viết, bản 6 thi đạt 20/20
 
 Cách làm việc: mục 9.3.
 
 - **Nhận:** `SceneBrief` và `FrameSet`. Không thấy kế hoạch.
 - **Trả:** `ReviewReport`. `finish` tính cảnh đạt hay chưa từ các câu trả lời.
-- **Trả lại:** điều `must` không thấy và lỗi dựng thì về `scene`. Tranh sai thì về `asset`. Chỉ có lỗi nhẹ thì không trả, bạn đọc trong báo cáo.
+- **Trả lại:** điều `must` không thấy và lỗi dựng thì về `scene`. Tranh sai thì về `asset`, nhưng flow phim không nối hướng này (mục 5.5). Chỉ có lỗi nhẹ thì không trả, bạn đọc trong báo cáo.
 - **Ảnh gửi đi:** mọi khung của mọi cut, mỗi khung ghi ở giây nào. Hai khung giống hệt nhau chỉ gửi một lần. Cảnh mẫu 8 cut là 25 ảnh, khoảng 30.000 token.
 - **Chặn khi:** bỏ sót hoặc trả lời hai lần một điều phải thấy; trỏ tới cut không có thật; trả lời "thấy" mà không nói thấy ở cut nào.
 - **Tự xem lại:** xem mục 9.3. Ảnh phóng to do `pictures.tile` ghép, tám ô một ảnh. Cảnh tiệm sách mẫu là 15 khuôn mặt trên hai ảnh.
 - **Điểm để chọn bản tốt nhất:** mỗi điều phải thấy mà không thấy, mỗi lỗi nặng tính 100, mỗi góp ý nhẹ tính 1.
 - **Máy và ngân sách:** `network`, `psd`. 5 lần gọi, 0,50 USD, 10 phút.
 - **Chạy riêng với đạo diễn:** phiên gọi model khác, không chung lịch sử. Hiện IDE làm cả hai vai, vì model API đang dùng chưa đạt đề thi soát cảnh. Bù lại, IDE nên để một phiên hay subagent mới làm việc soát (`ide-workspace/AGENTS.md`). Khi có model API đủ tốt thì ghi `--api=scene.review`, hoặc bỏ block này khỏi mục `ide`.
-- **Đề thi:** 19 câu trên hai cảnh mẫu: hai bản tốt không được báo động giả, mười bảy bản cài sẵn một lỗi. Gồm mặt trái cảm xúc của câu, tay buông mà bong bóng vẫn ghi lời gọi, người to gấp rưỡi, người lơ lửng, bong bóng chỉ sai người, người không bao giờ xuất hiện, khuôn mặt biến mất thoáng qua giữa hai lần chụp thường lệ. Agent viết đề đã tự làm 18 câu đầu qua đường IDE, đạt 18/18; câu "Lan giật mình bằng một khuôn mặt giận" thêm ngày 2026-12-25, từ chính lỗi mà lượt soát thật bỏ qua. **Chưa chạy với model API.** Câu "Minh biến mất" lấy từ chính cảnh mẫu: bản dựng được coi là tốt đã có lỗi đó, và lần soát thật đầu tiên bắt được.
+- **Đề thi bản 6** qua Antigravity với `gemini-4-neon-medium`, mỗi câu một lần: đạt 20/20, 1.347 giây **[đo 2026-12-26]**, gồm câu mới soát lại sau khi một cut bị sửa hỏng.
+- **Đề thi:** 20 câu trên hai cảnh mẫu, 19 câu xem lần đầu: hai bản tốt không được báo động giả, mười bảy bản cài sẵn một lỗi. Gồm mặt trái cảm xúc của câu, tay buông mà bong bóng vẫn ghi lời gọi, người to gấp rưỡi, người lơ lửng, bong bóng chỉ sai người, người không bao giờ xuất hiện, khuôn mặt biến mất thoáng qua giữa hai lần chụp thường lệ. Agent viết đề đã tự làm 18 câu đầu qua đường IDE, đạt 18/18; câu "Lan giật mình bằng một khuôn mặt giận" thêm ngày 2026-12-25, từ chính lỗi mà lượt soát thật bỏ qua. **Chưa chạy với model API.** Câu "Minh biến mất" lấy từ chính cảnh mẫu: bản dựng được coi là tốt đã có lỗi đó, và lần soát thật đầu tiên bắt được.
 
 ### 19.12 `scene.render` · code · mốc 4 · đã viết
 
@@ -1220,7 +1260,7 @@ Cách làm việc: mục 9.3.
 - **Chặn khi:** không có cảnh nào; một cảnh ghép hai lần; tổng khung sai; tiếng nhỏ đi sau khi ghép. Cảnh chưa duyệt không thể tới đây, vì block này lấy video từ cổng duyệt.
 - **Đề thi:** 1 câu, so hình của từng cảnh trong phim với khung đã duyệt như 19.12.
 
-### 19.14 `asset.scout` · agent · mốc 1 · đã viết, chưa chạy với model thật
+### 19.14 `asset.scout` · agent · mốc 1 · đã viết, bản 3 thi đạt 2/2
 
 - **Nhận:** `StoryFacts` đã duyệt. **Trả:** `files`, các `LibraryFile` đáng mở ra xem, và `fresh`, những file trong đó chưa ai tả. Chỉ `fresh` đi tiếp tới `asset.index`. Tối đa 6 file một thứ và 40 file một phim, truyện cần hơn 13 thứ thì thành 3 file một thứ, để thứ cuối danh sách không bị bỏ trắng. Thứ hợp nhất của mọi nhu cầu đứng trước thứ hợp nhì của bất kỳ nhu cầu nào.
 - **Vì sao có:** phần lớn kho chưa có thẻ. Không có block này thì "kho không có" thường chỉ nghĩa là "chưa ai xem".
@@ -1229,7 +1269,7 @@ Cách làm việc: mục 9.3.
 - **Chặn khi:** thiếu hoặc thừa nhu cầu; mã file không có trong kho; để trống một thứ mà chưa tìm lần nào.
 - **Máy và ngân sách:** 8 lần gọi, 0,15 USD, 15 phút. Lần đầu trên một kho mới phải tính vector cho mọi tên, khoảng một phút. Mỗi file mới sau đó tốn một lượt `asset.describe`.
 - **Cài đặt:** `npm run library -- model` tải model embedding và so mã băm. `npm run library -- find 煤油灯,油灯` thử tìm bằng tay.
-- **Đề thi:** 2 truyện tự đặt với 19 thứ mà kho chắc chắn có. Agent viết block tự làm qua đường IDE và đạt 2/2. **Chưa chạy với model API.**
+- **Đề thi:** 2 truyện tự đặt với 19 thứ mà kho chắc chắn có. Agent viết block tự làm qua đường IDE và đạt 2/2. Bản 3 chạy qua Antigravity với `gemini-4-neon-medium` cũng đạt 2/2 **[đo 2026-12-25]**. **Chưa chạy với model API.**
 
 ### 19.15 `face.sheet` · code · mốc 1 · đã viết
 
@@ -1239,7 +1279,7 @@ Cách làm việc: mục 9.3.
 - **Máy:** `psd`, qua `psd.draw`. 10 mẫu đầu, 89 ảnh, hết 28 giây.
 - **Đề thi:** 3 câu, số mặt đếm bằng mắt.
 
-### 19.16 `face.describe` · agent · mốc 1 · đã viết, chưa chạy với model thật
+### 19.16 `face.describe` · agent · mốc 1 · đã viết, thi đạt 2/3
 
 - **Nhận:** `FaceSheet`. **Trả:** `FaceWords`: với mỗi mặt là một hai cảm xúc trong danh sách đóng, và một lời tả ngắn về lông mày, mắt, miệng.
 - **Model không thấy tên,** chỉ thấy số. Có tên thì nó tả theo tên.
@@ -1247,7 +1287,7 @@ Cách làm việc: mục 9.3.
 - **Chặn khi:** thiếu ô, thừa ô, hay một ô có hai mục.
 - **Máy và ngân sách:** `network`. 3 lần gọi, 0,08 USD, 10 phút.
 - **Lệnh:** `npm run library -- faces --limit=10 --usd=0.2`. Không có `--usd` thì chỉ liệt kê mẫu nào chưa ai tả.
-- **Đề thi:** 3 câu, mỗi câu một mẫu mặt cho một kiểu vẽ. Chỉ chấm những mặt không ai cãi được, tổng cộng 55 mặt. Sai một mặt là trượt cả câu.
+- **Đề thi:** 3 câu, mỗi câu một mẫu mặt cho một kiểu vẽ. Chỉ chấm những mặt không ai cãi được, tổng cộng 55 mặt. Sai một mặt là trượt cả câu. Qua Antigravity với `gemini-4-neon-medium`: đạt 2/3, 208 giây **[đo 2026-12-26]**. Câu trượt sai đúng 1 trên 21 mặt, hỏi lại hai lần vẫn sai mặt đó: nó tả đúng là lông mày chữ V, miệng há, có dấu hỏi, nhưng gọi là nghi ngờ, ngạc nhiên thay vì giận.
 
 ### 19.17 `scene.board` · agent · mốc 3 · đã viết, chưa nối vào phim, đề thi đạt 3/3
 
@@ -1272,3 +1312,44 @@ Cách làm việc: mục 9.3.
 - **Chặn khi:** góp ý cho cut không có thật.
 - **Máy và ngân sách:** `network`. 4 lần gọi, 0,30 USD, 8 phút **[ước]**.
 - **Đề thi:** 4 câu trên cảnh tiệm sách: bản tốt không được chê oan, ba bản cài sẵn một lỗi.
+
+### 19.19 `asset.edit` · agent · mốc 1 · đã viết, đề thi đạt 4/4
+
+- **Vì sao có:** kho thường có món gần đúng chứ không đúng hẳn. Phim "Con mèo đêm giao thừa" cần mèo đen mà kho chỉ có mèo trắng, cần cốc vỡ mà chỉ có cốc nguyên.
+- **Nhận:** một `CastChoice`. **Trả:** `CastChoice` có hình đã sửa, thẻ tả lại theo hình mới, và `before` là món như trong kho.
+- **Không cần sửa thì không hỏi ai.** `mend` là null thì `skip` trả lại y nguyên, không gọi model, không cần hạn mức.
+- **AI ra lệnh, code sửa. Không model nào vẽ.** Bốn lệnh (`EditStep`), làm trong `packages/assets/edits.py`:
+
+| Lệnh | Việc |
+|---|---|
+| `recolour` | Đổi màu, giữ sáng tối. Điểm ảnh ở mép nét là pha của hai màu nên được tách ra rồi pha lại; đổi thẳng thì mèo đen có viền sáng quanh nét |
+| `erase` | Khoét một chi tiết, hoặc tô đè |
+| `add` | Ghép một món khác trong kho, trên hay dưới |
+| `shatter` | Cắt thành mảnh rồi rải ra sàn |
+
+- **Bàn làm việc:** `edit.look` cho xem hình gốc, bảng màu và thước; `edit.try` làm trọn các bước rồi cho xem mọi hình. Lần nào cũng bắt đầu từ hình gốc, nên thử hỏng không để lại gì. Lần thử cuối là thứ được nộp.
+- **Áp cho mọi dáng.** Bước không ghi `picture` thì sửa mọi hình của món đó, để con mèo không đổi màu khi đổi dáng.
+- **Sửa không ra** thì trả là không có, kèm lý do, và món gốc nằm đầu danh sách gần nhất để bạn vẫn lấy được.
+- **Chặn khi:** nộp mà chưa thử; ghép món chưa mở xem; ghi khung mà không ghi hình nào; bước không đổi được gì; sửa xong không còn gì.
+- **Chưa làm được:** vẽ lại dáng, mặt, chữ. Lệnh chỉ đụng tới các dáng, không đụng tới các mặt rời và đồ đeo trên mặt.
+- **Góp ý của bạn** về hình đã sửa thì đi về `asset.cast`: nó ghi lại `mend` rồi block này làm lại từ hình gốc.
+- **Máy và ngân sách:** `network`, `psd`, `render`. 14 lần gọi, 0,30 USD, 10 phút **[ước]**. Đổi màu ba dáng mèo, kèm vẽ ảnh xem, mất 1,8 giây **[đo]**.
+- **Đề thi:** 4 câu: mèo trắng thành đen, bỏ dải vải ở cây gậy, cốc nguyên thành mảnh, và một câu phải trả lời là không sửa được vì đòi vẽ lại dáng. Bản 1 qua Antigravity với `gemini-4-neon-medium`, mỗi câu một lần: đạt 4/4, 174 giây cả đề **[đo 2026-12-25]**. Đã soi bằng mắt: mèo và mảnh cốc sạch, còn mép cây gậy hơi lởm chởm ở chỗ dải vải bị khoét, vì nét viền cũ mất theo. **Chưa chạy với model API.**
+
+### 19.20 `face.list` · code · mốc 3 · đã viết
+
+- **Nhận:** `CastingLock` đã duyệt. **Trả:** các bộ mặt phải tả, mỗi file một việc. Chỉ tính bộ chính của mỗi vai, là bộ vai đó giữ suốt phim.
+- **Bỏ qua** bộ mà từ điển đã có lời cho ít nhất nửa số mặt, kể cả lời mượn từ một nhân vật cùng mẫu (mục 7.4).
+- Không có đề thi, `tests/faces.test.ts` kiểm.
+
+### 19.21 `face.tell` · code · mốc 3 · đã viết
+
+- **Nhận và trả:** `CastingLock`; bản trả có `word` ở mỗi mặt đã có lời tả.
+- **Tả hỏng thì phim vẫn đi tiếp,** chỉ là mặt không có lời. Có thêm lời mới thì block này chạy lại, vì phiên bản công cụ `faces.words` đổi theo từ điển.
+- Không có đề thi, `tests/faces.test.ts` kiểm.
+
+### 19.22 `casting.asks` · code · mốc 1 · đã viết
+
+- **Nhận:** `StoryFacts` đã duyệt. **Trả:** mỗi nhu cầu một câu hỏi cho `asset.cast`, vai thì kèm `acts`.
+- **Vì sao tách ra:** đưa cả truyện cho `asset.cast` thì sửa một beat là mọi vai phải chọn lại.
+- Không có đề thi, `tests/casting.test.ts` kiểm.

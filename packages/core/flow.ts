@@ -132,6 +132,7 @@ export class Flow {
       await pass.finish();
       for (const [target, before] of pass.back) before ? redo.set(target, before) : redo.delete(target);
       if (!pass.returns.length && !pass.back.size) return { done: pass.steps.every(s => s.state === 'done' || this.#aside.has(s.at.split('/')[0]!)), steps: pass.steps };
+      for (const [at, note] of pass.again) redo.set(at, note);
       for (const { target, note } of pass.returns) redo.set(target, note);
       for (const from of new Set(pass.returns.filter(r => !r.byUser).map(r => r.from))) rounds.set(from, (rounds.get(from) ?? 0) + 1);
       for (const { from } of pass.returns.filter(r => r.byUser)) {
@@ -305,6 +306,8 @@ interface Try {
   faults: number;
   /** What the work was done over from, and a sign of what else it was made of. With the same two it is in the store. */
   redo: Redo | undefined;
+  /** What the judge knew then of the time before. */
+  before: Redo | undefined;
   input: string;
 }
 
@@ -317,6 +320,8 @@ class Pass {
   readonly returns: { from: string; target: string; note: Redo; byUser: boolean }[] = [];
   /** Nodes whose earlier try was better, with what that one was done over from. */
   readonly back = new Map<string, Redo | undefined>();
+  /** Nodes that go on from what they did, though nobody had a word for them. */
+  readonly again = new Map<string, Redo>();
   readonly #blocks: Map<string, Block<any, any>>;
   readonly #runner: Runner;
   readonly #given: Record<string, unknown>;
@@ -324,6 +329,8 @@ class Pass {
   readonly #rounds: Map<string, number>;
   readonly #tries: Map<string, Try[]>;
   readonly #inputs = new Map<string, string>();
+  /** Jobs that came to a result. Asking `#jobs` for one that waits for the asker would never end. */
+  readonly #ended = new Map<string, JobResult<any>>();
   readonly #onStep: (step: Step) => void;
   readonly #top: Place;
   readonly #jobs = new Map<string, Promise<JobResult<any>>>();
@@ -391,6 +398,7 @@ class Pass {
         this.#inputs.set(at, hashOf(input));
         const result = await this.#runner.run(block, input, this.#redo.get(at), started => ((key = started), tell({ state: 'running' })));
         key = result.key;
+        this.#ended.set(at, result);
         // What this flow has nobody for goes on to the user, who reads it in the outputs.
         const back = block.kind === 'agent' && node.sendBack ? (block.sendBack?.(input, result.outputs) ?? []).filter(b => node.sendBack![b.to] !== undefined) : [];
         // Nobody may argue for ever: after `max` rounds the best try goes on as it is, and the user sees what is wrong with it.
@@ -432,10 +440,11 @@ class Pass {
     const target = place === this.#top ? beside[0]! : `${place.prefix}/${beside[0]}`, input = this.#inputs.get(target);
     if (input === undefined) return false;
     const before = this.#tries.get(at) ?? [];
-    if (again) return this.#tries.set(at, [...before, { faults, redo: this.#redo.get(target), input }]), false;
+    if (again) return this.#tries.set(at, [...before, { faults, redo: this.#redo.get(target), before: this.#redo.get(at), input }]), false;
     const best = before.filter(t => t.input === input).sort((a, b) => a.faults - b.faults)[0];
     if (!best || best.faults >= faults) return false;
     this.back.set(target, best.redo);
+    this.back.set(at, best.before);
     return true;
   }
 
@@ -457,6 +466,22 @@ class Pass {
       if (last && canonical(last) === canonical(note)) throw Error(`${target} đã làm lại theo góp ý mà kết quả vẫn y như cũ. Hãy góp ý cách khác`);
       if (waiting) waiting.note = note;
       else this.returns.push({ from, target, note, byUser });
+    }
+    this.#remember(place, name);
+  }
+
+  /**
+   * Beside the one that sends back: a judge hears next time what it found this time, and whoever staged what is now made
+   * of something else goes on from that staging.
+   */
+  #remember(place: Place, target: string): void {
+    const inside = Object.keys(place.nodes).filter(name => !isGroup(place.nodes[name]!) && place.nodes[name]!.each === undefined) as string[];
+    const returned = new Set(inside.flatMap(name => Object.values((place.nodes[name] as Node).sendBack ?? {})));
+    for (const name of inside) {
+      const at = place === this.#top ? name : `${place.prefix}/${name}`, job = this.#ended.get(at), block = this.#blocks.get(place === this.#top ? name : `${place.prefix.split('/')[0]}.${name}`)!;
+      if (!job || block.kind !== 'agent') continue;
+      if (block.keeps) this.again.set(at, { notes: [], draft: block.keeps(job.outputs) });
+      else if (place !== this.#top && returned.has(name) && !(target in place.nodes) && job.draft !== undefined) this.again.set(at, { notes: [], draft: job.draft });
     }
   }
 

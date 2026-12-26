@@ -51,13 +51,14 @@ export class Runner {
       const inputs = Object.fromEntries(
         Object.entries(block.input).map(([port, c]) => [port, this.#store.putArtifact(c.type, given[port])]),
       );
-      const thinker = block.kind === 'agent' ? this.#thinker(block) : undefined;
+      const plain = block.kind === 'agent' && !redo ? block.skip?.(given) : undefined;
+      const thinker = block.kind === 'agent' && !plain ? this.#thinker(block) : undefined;
       if (redo && !thinker) throw Error(`${name} không phải block agent nên không nhận góp ý`);
       const key = hashOf({
         block: name,
         inputs,
         tools: tools.map(t => `${t.name}@${t.version}`),
-        ...(block.kind === 'agent' && { thinker: thinker!.id, role: block.role, redo }),
+        ...(block.kind === 'agent' && thinker && { thinker: thinker.id, role: block.role, redo }),
       });
 
       if (block.kind === 'human') return this.#gate(block, key, name, given, inputs);
@@ -71,7 +72,7 @@ export class Runner {
       onStart(key);
       const same = this.#running.get(key);
       if (same) return { ...(await same), reused: true };
-      const work = this.#work(block, { key, name, inputs }, given, tools, thinker, redo);
+      const work = this.#work(block, { key, name, inputs }, given, tools, thinker, redo, plain);
       this.#running.set(key, work);
       return await work.finally(() => this.#running.delete(key));
     } catch (error) {
@@ -137,12 +138,14 @@ export class Runner {
     tools: Tool[],
     thinker?: Thinker,
     redo?: Redo,
+    plain?: Values<O>,
   ): Promise<JobResult<O>> {
     const started = Date.now();
     const context = this.#contextFor(name, tools);
     let result: Values<O>, draft: unknown;
     this.#store.log(this.runId, 'started', name, { key, inputs, ...(thinker && { by: thinker.id }) });
-    if (block.kind === 'agent') {
+    if (plain) result = plain;
+    else if (block.kind === 'agent') {
       const job = new AgentJob(block, given, context, tools, redo, (kind, data) => this.note(kind, name, { key, ...data }));
       try {
         await thinker!.think(job, { hold: (resource, task) => this.#hold(resource, task), log: data => this.#store.log(this.runId, 'asked', name, { key, ...data }) });

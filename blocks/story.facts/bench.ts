@@ -15,7 +15,7 @@ const firstOf = (s: DraftScene): number => s.beats[0]!.from;
 const lastOf = (s: DraftScene): number => s.beats.at(-1)!.to;
 
 /** Where a story is laid out scene by scene. A mistake in a long one is mended by itself, without typing the rest again. */
-export function openBench(sentences: string[], earlier: StoryDraft | undefined): Required<Bench<StoryDraft>> {
+export function openBench(sentences: string[], earlier: StoryDraft | undefined): Omit<Required<Bench<StoryDraft>>, 'says'> {
   let needs: DraftNeed[] = earlier?.needs ?? [], scenes: DraftScene[] = earlier?.scenes ?? [];
   const beatsBefore = (scene: DraftScene): number => scenes.slice(0, scenes.indexOf(scene)).reduce((sum, s) => sum + s.beats.length, 0);
 

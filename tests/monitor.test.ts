@@ -1,6 +1,6 @@
 // What the page tells of the work: the same story whoever does it, also of a film that is over.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { globSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -123,4 +123,20 @@ test('every node of every flow has a place on the map', async () => {
     const { drawn } = new Flow(JSON.parse(readFileSync(new URL(`../flows/${name}.flow.json`, import.meta.url), 'utf8')), shelf);
     for (const node of drawn) assert.ok(PLACES[node.name.split('.').at(-1)!], `${node.name} chưa có chỗ trong apps/ui/map.js`);
   }
+});
+
+test('every tool an AI may use has a name in the words of the user', async () => {
+  const page = '../apps/ui/side.js', { DOINGS } = await import(page), root = new URL('../', import.meta.url);
+  const code = globSync('{blocks,packages}/**/*.ts', { cwd: root }).map(f => readFileSync(new URL(f.replaceAll('\\', '/'), root), 'utf8')).join('\n');
+  const names = [...code.matchAll(/\btool\('([\w.]+)', '|name: '([\w.]+)',\s*version: .+,\s*(?:needs: '\w+',\s*)?offer:/g)].map(m => m[1] ?? m[2]!);
+  for (const one of ['cast.mark', 'board.sketch', 'frames.closer', 'assets.compare', 'library.search']) assert.ok(names.includes(one), `phép dò sót ${one}`);
+  assert.deepEqual([...new Set(names)].filter(n => !DOINGS[n]), [], 'chưa có tên trong apps/ui/side.js');
+});
+
+test('the review tells which things were not seen, in the words of the scene', async () => {
+  const page = '../apps/ui/shows.js', { missedIn } = await import(page);
+  const brief = { scene: { beats: [{ mustSee: [{ id: 'b1.m1', what: 'Mưa rơi' }, { id: 'b1.m2', what: 'Minh giũ áo' }] }, { mustSee: [{ id: 'b2.m1', what: 'Lan mong chờ' }] }] } };
+  const answers = [{ mustSee: 'b1.m1', verdict: 'seen' }, { mustSee: 'b1.m2', verdict: 'not seen' }, { mustSee: 'b2.m1', verdict: 'unsure' }];
+  assert.deepEqual(missedIn({ answers }, brief), ['Không thấy: Minh giũ áo', 'Không chắc: Lan mong chờ']);
+  assert.deepEqual(missedIn({ answers }, undefined), ['Không thấy: điều 2 của đoạn 1', 'Không chắc: điều 1 của đoạn 2']);
 });

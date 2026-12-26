@@ -44,7 +44,7 @@ export const first = text => text.charAt(0).toUpperCase() + text.slice(1);
 /** Who does the work: "ide/<model>", or "<model>/<effort>" for a model that is called directly. */
 export const whoOf = id => (id.startsWith('ide/') ? `IDE (${id.slice(4)})` : `${id.split('/')[0]} qua API`);
 
-export const NAMES = { source: 'Truyện', facts: 'Đọc truyện', okStory: 'Duyệt truyện', scout: 'Dò kho', index: 'Đọc file', sheet: 'Vẽ xem thử', describe: 'Lập thẻ', cast: 'Chọn tài nguyên', join: 'Gom tài nguyên', okCasting: 'Duyệt tài nguyên', timing: 'Đọc lời', scene: 'Cảnh', pack: 'Gom gói', direct: 'Dựng cảnh', review: 'Soát', okScene: 'Duyệt cảnh', render: 'Xuất cảnh', video: 'Phim' };
+export const NAMES = { source: 'Truyện', facts: 'Đọc truyện', okStory: 'Duyệt truyện', scout: 'Dò kho', index: 'Đọc file', sheet: 'Vẽ xem thử', describe: 'Lập thẻ', asks: 'Gom yêu cầu', cast: 'Chọn tài nguyên', edit: 'Sửa hình', join: 'Gom tài nguyên', okCasting: 'Duyệt tài nguyên', faceList: 'Tìm mặt chưa tả', faceSheet: 'Vẽ bộ mặt', faceWords: 'Tả nét mặt', faces: 'Ghi lời tả mặt', timing: 'Đọc lời', scene: 'Cảnh', pack: 'Gom gói', direct: 'Dựng cảnh', review: 'Soát', okScene: 'Duyệt cảnh', render: 'Xuất cảnh', video: 'Phim' };
 export const WAYS = { author: 'Viết lại phần truyện', asset: 'Chọn lại tài nguyên', scene: 'Dựng lại cảnh' };
 export const KINDS = { role: 'vai', place: 'nơi chốn', prop: 'đồ vật' };
 
@@ -55,6 +55,15 @@ export const long = ms => (ms < 1000 ? '' : ms < 60_000 ? `${Math.round(ms / 100
 export const lost = () => h('div', { class: 'lost' }, 'Không còn file');
 export function picture(name, about = '', onclick) {
   const it = h('img', { src: file(name), alt: about, loading: 'lazy', draggable: false, onerror: () => it.replaceWith(lost()), onclick });
+  return it;
+}
+const SVG = 'http://www.w3.org/2000/svg';
+/** One cell of a picture that holds many. The page does not know how large that picture is, and an SVG need not. */
+export function cell({ picture: name, at: [x0, y0, x1, y1] }) {
+  const it = document.createElementNS(SVG, 'svg'), whole = document.createElementNS(SVG, 'image');
+  it.setAttribute('viewBox', `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
+  whole.setAttribute('href', file(name));
+  it.append(whole);
   return it;
 }
 export const enlarge = name => {
@@ -100,6 +109,8 @@ export function line(text, name) {
   return h('div', { class: 'say' }, button, h('p', {}, text));
 }
 
+/** What was changed: the asset as it was, small, and an arrow to the one it became. */
+export const changed = ({ before, asset }) => h('div', { class: 'changed' }, h('div', {}, figure(before), h('small', {}, 'Trước')), h('span', { 'aria-hidden': 'true' }, '→'), h('div', {}, figure(asset), h('small', {}, 'Sau')));
 /** An asset the way it usually looks: its first picture, its first face over it, and what it wears. */
 export function figure({ pictures, faces, worn }) {
   const [calm] = faces, [body] = pictures, [x0, y0, x1, y1] = body.box, wide = (x1 - x0) / (y1 - y0);

@@ -20,7 +20,11 @@ export default async function exam({ example }: ExamGiven): Promise<Asked[]> {
   /** Named by nothing that must be seen: until 2026-12-24 the director never heard of such a one. */
   const listener: Scene = { ...scene, present: [...scene.present, 'nguoi-la'] };
 
+  const stiff: CastingLock = { ...casting, choices: casting.choices.map(c => (c.need.kind === 'role' && c.asset ? { ...c, asset: { ...c.asset, faces: [] } } : c)) };
+  const levels = (s: Scene, of: boolean) => s.beats.flatMap(b => b.mustSee.filter(m => (m.kind === 'expression') === of).map(m => m.level));
+
   return [
+    { about: 'mặt vẽ liền thì nét mặt chỉ còn là nên có', input: { scene, casting: stiff, timing }, mistakes: ({ pack }) => [...same('nét mặt', new Set(levels(pack.scene, true)).has('must'), false), ...same('điều khác', levels(pack.scene, false), levels(scene, false))] },
     { about: 'đủ mọi thứ', input: { scene, casting, timing }, mistakes: ({ pack, brief }) => [...names(pack, brief, all), ...same('cảnh', pack.scene, scene), ...same('thiếu', pack.absent, [])] },
     { about: 'vai của cảnh khác không lọt vào', input: { scene, casting: { ...casting, choices: [stranger, ...casting.choices] }, timing }, mistakes: ({ pack, brief }) => names(pack, brief, all) },
     { about: 'người chỉ đứng nghe vẫn có trong gói', input: { scene: listener, casting: { ...casting, choices: [...casting.choices, stranger] }, timing }, mistakes: ({ pack, brief }) => names(pack, brief, [...all, 'nguoi-la']) },

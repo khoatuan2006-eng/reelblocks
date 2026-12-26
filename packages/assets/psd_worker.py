@@ -10,6 +10,10 @@ drawn: {"do": "drawn", "id", "path", "body", "face": {"path", "shift", "box"}}
       {"id", "drawn": bool or null}
 cut:  {"do": "cut", "id", "path", "layers": ["0/1", null, ...], "folder"}
       {"id", "canvas": [w, h], "cuts": [{"file", "box", "ink"} or null, ...]}
+edit: {"do": "edit", "id", "pictures": [{"path", "box"}], "steps": [...], "folder"}
+      {"id", "cuts": [{"file", "box"} or null when nothing on it changed, ...]}
+colours: {"do": "colours", "id", "pictures": [path, ...]}
+      {"id", "colours": [{"hex", "share"}, ...]}
 any:  {"id", "error": "..."}
 
 It only reports and draws what is in the file. Deciding what a layer means belongs to the blocks.
@@ -27,6 +31,9 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from psd_tools import PSDImage
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # an isolated Python does not look next to its script
+import edits  # noqa: E402
 
 FULL = 0.97          # a layer covering this share of the canvas fills it
 MAX_FULL_DECODES = 3
@@ -339,7 +346,7 @@ def cut(path, layers, folder):
     return {'canvas': [file.psd.width, file.psd.height], 'cuts': cuts}
 
 
-WORK = {'read': read, 'draw': draw, 'tile': tile, 'drawn': drawn, 'cut': cut}
+WORK = {'read': read, 'draw': draw, 'tile': tile, 'drawn': drawn, 'cut': cut, 'edit': edits.edit, 'colours': edits.colours}
 
 if __name__ == '__main__':
     sys.stdin.reconfigure(encoding='utf-8')
@@ -351,6 +358,8 @@ if __name__ == '__main__':
         what, id = job.pop('do'), job.pop('id')
         try:
             answer = {'id': id, **WORK[what](**job)}
+        except ValueError as e:
+            answer = {'id': id, 'error': str(e) if what == 'edit' else why_unreadable(job['path'], e) if 'path' in job else f'ValueError: {e}'[:200]}
         except Exception as e:  # a corrupt file is an answer, not a crash
             answer = {'id': id, 'error': why_unreadable(job['path'], e) if 'path' in job else f'{type(e).__name__}: {e}'[:200]}
         print(json.dumps(answer, ensure_ascii=False), flush=True)

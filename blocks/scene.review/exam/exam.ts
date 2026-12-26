@@ -1,4 +1,5 @@
 import type { Question } from '#core';
+import { signsOf } from '#contracts';
 import type { CutDraft, ExamGiven, ExampleScene, FrameSet, ReviewReport, SceneBrief, Thing } from '#contracts';
 
 type Asked = Question<{ brief: typeof SceneBrief; frames: typeof FrameSet }, { report: typeof ReviewReport }>;
@@ -24,7 +25,16 @@ export default async function exam({ example }: ExamGiven): Promise<Asked[]> {
   const [shop, gate] = await Promise.all([example('bookshop'), example('school-gate')]);
   const asked = ({ brief, show }: ExampleScene, cases: Case[]) =>
     cases.map(async ([about, staged, mistakes]): Promise<Asked> => ({ about, input: { brief, frames: await show(staged) }, mistakes: ({ report }) => mistakes(report) }));
-  return Promise.all([...asked(shop, inShop(shop.cuts)), ...asked(gate, atGate(gate.cuts))]);
+  /** The good scene was judged before. One cut came back with somebody gone from it. */
+  const again = async (): Promise<Asked> => {
+    const spoilt = inShop(shop.cuts).find(([about]) => about.startsWith('Lan biến mất'))!, { brief } = shop, good = await shop.show(shop.cuts);
+    const before: ReviewReport = {
+      scene: brief.scene.id, passed: true, faults: [], looked: signsOf(brief, good),
+      answers: brief.scene.beats.flatMap(b => b.mustSee.map(m => ({ mustSee: m.id, verdict: 'seen' as const, cut: `${b.id}.1`, sees: 'có trên hình' }))),
+    };
+    return { about: 'soát lại sau khi một cut bị sửa hỏng', input: { brief, frames: await shop.show(spoilt[1]) }, redo: { notes: [], draft: before }, mistakes: ({ report }) => [...spoilt[2](report), ...(report.answers.length === before.answers.length ? [] : ['mất câu trả lời cũ'])] };
+  };
+  return Promise.all([...asked(shop, inShop(shop.cuts)), ...asked(gate, atGate(gate.cuts)), again()]);
 }
 
 function inShop(cuts: CutDraft[]): Case[] {

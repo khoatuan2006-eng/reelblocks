@@ -4,7 +4,7 @@ import { CastChoice, CastingLock, StoryFacts, type AssetCard } from '#contracts'
 /** BLUEPRINT 19.7. Gathers what was cast and lists every sight that must be seen but that nothing can play. */
 export default defineBlock({
   id: 'casting.join',
-  version: 2,
+  version: 5,
   kind: 'code',
   input: { story: StoryFacts, choices: listOf(CastChoice) },
   output: { casting: CastingLock },
@@ -23,7 +23,7 @@ export default defineBlock({
     });
     const pictured = new Set(choices.filter(c => c.need.kind === 'place' && c.asset).map(c => c.need.id));
     const nowhere = story.scenes.filter(s => !s.beats.some(b => b.mustSee.some(m => m.uses.some(id => pictured.has(id))))).map(s => s.id);
-    return { casting: { choices: story.needs.map(n => byNeed.get(n.id)!), gaps, nowhere, remarks: [...faceless(story, choices, gaps), ...twice(choices), ...styles(choices)] } };
+    return { casting: { choices: story.needs.map(n => byNeed.get(n.id)!), gaps, nowhere, remarks: [...faceless(story, choices, gaps), ...stiff(story, choices), ...twice(choices), ...styles(choices)] } };
   },
 });
 
@@ -32,6 +32,13 @@ const faceless = ({ needs, scenes }: StoryFacts, choices: CastChoice[], gaps: Ca
   needs.filter(n => n.kind === 'role' && !choices.find(c => c.need.id === n.id)!.asset).flatMap(n => {
     const asked = new Set(gaps.find(g => g.need === n.id)?.lost.map(l => l.scene)), there = scenes.filter(s => s.present.includes(n.id) && !asked.has(s.id)).map(s => s.id);
     return there.length ? [`${n.name} có mặt ở ${there.join(', ')} nhưng không có hình, nên các cảnh đó sẽ dựng mà không có họ`] : [];
+  });
+
+/** Known from the start, so the user hears it before signing and not after a scene was staged in vain. */
+const stiff = ({ needs, scenes }: StoryFacts, choices: CastChoice[]): string[] =>
+  needs.filter(n => n.kind === 'role' && choices.find(c => c.need.id === n.id)!.asset?.faces.length === 0).flatMap(n => {
+    const acts = scenes.flatMap(s => s.beats.flatMap(b => b.mustSee.filter(m => m.kind === 'expression' && m.level === 'must' && m.uses.includes(n.id)).map(m => m.what)));
+    return acts.length ? [`${n.name} chỉ có nét mặt vẽ sẵn trong tranh, không đổi được, mà truyện cần: ${acts.join('; ')}. Duyệt thì phim kể những chỗ đó bằng dáng và cử chỉ`] : [];
   });
 
 const twice = (choices: CastChoice[]): string[] =>

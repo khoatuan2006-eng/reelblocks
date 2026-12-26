@@ -38,7 +38,7 @@ export function looksOf(calls: Desk['calls']): { looks: number; changed: boolean
 }
 
 /** Where the lead director works. A cut is a few words here; the pictures come for all of them at once. */
-export function openBench(pack: ScenePack, desk: Desk, earlier: Draft | undefined): Required<Bench<Draft>> {
+export function openBench(pack: ScenePack, desk: Desk, earlier: Draft | undefined): Omit<Required<Bench<Draft>>, 'says'> {
   let draft: Draft = earlier ?? { idea: '', places: [], cuts: [] };
   const numberOf = (what: string, name: string) => (pack.cast.find(c => c.need.id === what)?.asset.pictures.findIndex(p => p.name === name) ?? -1) + 1;
   const plan = (): string => {

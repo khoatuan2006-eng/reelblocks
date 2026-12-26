@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { contract, FileName, type Of } from '#core';
 import { AssetCard, CardId } from './asset-cards.ts';
-import { Box } from './library-file.ts';
+import { FaceWord } from './faces.ts';
+import { Box, FileId } from './library-file.ts';
 import { AssetNeed, MustSeeId, NeedId, SceneId } from './story-facts.ts';
 
 const Text = z.string().trim().min(1);
@@ -17,20 +18,35 @@ export const Taken = z.object({
   /** The poses of a character, the views of a thing, or the one picture of a place. Names differ, also among `faces`. In both lists the usual one comes first. */
   pictures: z.array(Cutout).min(1),
   /** Faces that go over any pose, already moved to where the head is. */
-  faces: z.array(Cutout.extend({ set: z.string() })),
+  faces: z.array(Cutout.extend({
+    set: z.string(),
+    /** The layer it was cut from. */
+    from: z.object({ file: FileId, path: z.string() }).optional(),
+    /** What it shows, as seen by eye. Its name does not tell. */
+    word: FaceWord.optional(),
+  })),
   /** Masks, glasses, helmets: over the face, on every pose. */
   worn: z.array(Cutout),
 });
 export type Taken = z.infer<typeof Taken>;
 
-/** A card that was looked at and turned down. */
-const Passed = z.object({ card: CardId, name: Text, why: Text });
+/** A card that was looked at and turned down. `seen` is where to look at it, so the user can still take it. */
+const Passed = z.object({ card: CardId, name: Text, why: Text, seen: AssetCard.shape.seen.element });
 
 /** What plays one need of the story. No asset is a valid answer: a near miss would put a wrong thing into the film. */
 export const CastChoice = contract(
   'CastChoice',
-  1,
-  z.object({ need: AssetNeed.schema, asset: Taken.nullable(), why: Text, passed: z.array(Passed) }),
+  4,
+  z.object({
+    need: AssetNeed.schema,
+    asset: Taken.nullable(),
+    why: Text,
+    /** What has to be changed on its pictures before it fits. Null: nothing. */
+    mend: Text.nullable(),
+    /** The asset as the library has it, once `asset` is a changed copy of it. */
+    before: Taken.nullable(),
+    passed: z.array(Passed),
+  }),
 );
 export type CastChoice = Of<typeof CastChoice>;
 
@@ -50,7 +66,7 @@ const Gap = z.object({
 
 export const CastingLock = contract(
   'CastingLock',
-  2,
+  5,
   z.object({
     choices: z.array(CastChoice.schema),
     gaps: z.array(Gap),
@@ -61,3 +77,8 @@ export const CastingLock = contract(
   }),
 );
 export type CastingLock = Of<typeof CastingLock>;
+
+/** What a role has to show on its face, in the words of the story. */
+export const Acts = contract('Acts', 1, z.array(z.string()));
+/** One question for the caster per need. */
+export const CastAsks = contract('CastAsks', 1, z.array(z.object({ id: NeedId, need: AssetNeed.schema, acts: Acts.schema })));

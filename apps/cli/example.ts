@@ -12,7 +12,7 @@ const examples = { bookshop, 'school-gate': schoolGate } satisfies Record<Exampl
 export async function openExample({ runner, files }: Services, name: ExampleName = 'bookshop', voices: (Uint8Array | undefined)[] = []): Promise<ExampleScene> {
   const example = examples[name], { scene, music } = example as Pick<ExampleScene, 'scene' | 'music'>, read = example.beats as Omit<TimingLock['beats'][number], 'file'>[];
   const choices = await Promise.all(
-    (example.cast as { need: CastingLock['choices'][number]['need']; card: string }[]).map(async ({ need, card }) => ({ need, asset: await runner.tool<Taken>('assets.cut', { card, faces: null }), why: 'chọn tay cho cảnh mẫu', passed: [] })),
+    (example.cast as { need: CastingLock['choices'][number]['need']; card: string }[]).map(async ({ need, card }) => ({ need, asset: await runner.tool<Taken>('assets.cut', { card, faces: null }), why: 'chọn tay cho cảnh mẫu', mend: null, before: null, passed: [] })),
   );
   const casting: CastingLock = { choices, gaps: [], nowhere: [], remarks: [] };
   const beats = read.map((b, i) => ({ ...b, file: voices[i] ? files.put(voices[i], 'mp3') : files.put(hum(b.sound / FPS), 'wav') }));

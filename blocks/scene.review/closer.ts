@@ -22,7 +22,7 @@ function square(x: number, y: number, side: number): Box {
 }
 
 /** What a reviewer gets to check its answers against: every face and the places it is in doubt about, close by, and all cuts in a row. */
-export function openBench(frames: FrameSet, desk: Pick<Desk, 'tool' | 'calls'>): Bench<z.infer<typeof ReviewDraft>> {
+export function openBench(frames: FrameSet, desk: Pick<Desk, 'tool' | 'calls'>, open: ReadonlySet<string>): Bench<z.infer<typeof ReviewDraft>> {
   const Spot = z.object({
     cut: CutId,
     second: z.number().min(0).describe('giây của khung hình, như đã ghi cạnh ảnh'),
@@ -30,7 +30,7 @@ export function openBench(frames: FrameSet, desk: Pick<Desk, 'tool' | 'calls'>):
     y: z.number().min(0).max(1).describe('tính theo bề cao khung hình: 0 là mép trên, 1 là mép dưới'),
   });
 
-  const faces = (): Tile[] => frames.cuts.flatMap(c => [...c.faces].sort((a, b) => a.shot - b.shot).map(({ shot, box: [left, top, right, bottom] }) => {
+  const faces = (): Tile[] => frames.cuts.filter(c => open.has(c.cut)).flatMap(c => [...c.faces].sort((a, b) => a.shot - b.shot).map(({ shot, box: [left, top, right, bottom] }) => {
     const { picture, moment } = c.shots[shot]!;
     return { about: `${c.cut} giây ${(moment * c.seconds).toFixed(1)}`, picture, at: square((left + right) / 2, (top + bottom) / 2, Math.max(100, (right - left) * 2.2)) };
   }));

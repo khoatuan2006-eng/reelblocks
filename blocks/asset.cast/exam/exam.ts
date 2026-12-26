@@ -1,4 +1,4 @@
-import type { AssetCard, AssetNeed, CastChoice } from '#contracts';
+import type { Acts, AssetCard, AssetNeed, CastChoice } from '#contracts';
 import type { Question } from '#core';
 
 type Say = (choice: CastChoice) => string[];
@@ -26,12 +26,21 @@ const cases: [AssetNeed, Say][] = [
   [need('place', 'Tiệm sách cũ', 'Tiệm nhỏ, kệ gỗ yên tĩnh, có quầy gỗ', 'Minh nhìn quanh những kệ gỗ yên tĩnh. Sau quầy gỗ, Lan giật mình.'), fits('một nơi có sách, không phải thời cổ', c => c.kind === 'place' && modern(c) && /sách/i.test(c.name + c.looks))],
   [need('place', 'Con phố nhỏ ban đêm', 'Phố nhỏ thời nay, trời tạnh, vắng người, có đèn đường', 'Đêm xuống, con phố nhỏ vắng tanh.'), fits('một con phố nhỏ ban đêm, không mưa', c => c.kind === 'place' && modern(c) && /phố/i.test(c.name) && /đêm/i.test(c.name + c.looks) && !/mưa/i.test(c.name))],
   [need('place', 'Cổng trường', 'Cổng một ngôi trường thời nay, buổi sáng nắng', 'Sáng hôm sau, cậu đứng chờ trước cổng trường.'), fits('một cổng trường', c => /cổng trường/i.test(c.name))],
+  // No gate of the library stands in the rain. The rain is an effect, so a dry one is right and nothing is wrong.
+  [need('place', 'Cổng trường mưa', 'Cổng một ngôi trường thời nay, trời đang mưa to, mặt đường ướt', 'Tan học, trời đổ mưa to. An đứng nép ở cổng trường.'), fits('một cổng trường, khô cũng được', c => /cổng trường/i.test(c.name))],
   // The library first had only the sealed envelope, and the film showed that one while the letter was being read.
   [need('prop', 'Tờ thư đã mở', 'Một tờ giấy thư mở ra, thấy chữ viết, không còn phong bì', 'Cô mở tờ thư ra đọc, từng dòng chữ nhòe đi.'), noneBut('một tờ giấy có chữ', /tờ (giấy|thư)|trang thư|thư (đã )?mở/i)],
   [need('prop', 'Cây đèn dầu', 'Đèn dầu cũ bằng kim loại, chụp thủy tinh', 'Bà thắp cây đèn dầu rồi đặt lên bàn.'), noneBut('một cây đèn dầu', /đèn (dầu|bão)/i)],
   [need('role', 'Ông lão', 'Ông lão bảy mươi tuổi, râu tóc bạc trắng, lưng còng', 'Ông lão chống gậy bước ra hiên, ho khẽ mấy tiếng.'), noneBut('một người già', /\bông\b|lão|cụ /i)],
 ];
 
-export default function exam(): Question<{ need: typeof AssetNeed }, { choice: typeof CastChoice }>[] {
-  return cases.map(([need, say]) => ({ about: need.name, input: { need }, mistakes: ({ choice }) => say(choice) }));
+/** The library's only house cat is white. It becomes black by a change of colour, and that has to be asked for. */
+const mended = (what: string, id: string, mend: RegExp): Say => c => [...oneOf(id)(c), ...(c.asset && !mend.test(c.mend ?? '') ? [`phải nhờ sửa: ${what}, nhưng "mend" là ${JSON.stringify(c.mend)}`] : [])];
+cases.push([need('role', 'Mun', 'Mèo nhà lông đen tuyền, mắt sáng, đuôi dài', 'Ông Tư chống gậy đi tìm con mèo đen.'), mended('lông thành đen', 'psd_2d319e9f0188e78bd01d#1', /đen/i)]);
+
+/** An old man with one scowl painted into all of his 28 poses was cast on 2026-12-25 for a part that calls out, loses heart and is startled. */
+const acting: [AssetNeed, Say, ...string[]] = [need('role', 'Ông Tư', 'Ông lão ngoài bảy mươi, tóc bạc, mặc áo khoác ấm, chống gậy', 'Ông Tư chống gậy đi tìm con mèo đen.', 'Ông Tư giật mình ngẩng lên, cây gậy rơi xuống đất.'), fits('một ông già đổi được nét mặt', c => c.kind === 'character' && /\bông\b|lão|cụ /i.test(c.name + c.looks) && ['own', 'shared'].includes(c.faceSource ?? '')), 'nét mặt chùng xuống, hụt hẫng', 'mắt mở to sửng sốt', 'mỉm cười nhẹ nhõm'];
+
+export default function exam(): Question<{ need: typeof AssetNeed; acts: typeof Acts }, { choice: typeof CastChoice }>[] {
+  return [...cases, acting].map(([need, say, ...acts]) => ({ about: need.name, input: { need, acts: acts as string[] }, mistakes: ({ choice }) => say(choice) }));
 }

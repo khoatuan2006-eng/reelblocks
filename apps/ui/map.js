@@ -10,14 +10,14 @@ import { faceOf, isBare, partOf } from './shows.js';
 export const PLACES = {
   source: { x: 0, w: 270, stack: 'story' }, facts: { x: 0, w: 270, stack: 'story' }, okStory: { x: 0, w: 270, stack: 'story' },
   scout: { x: 340, w: 230, stack: 'library' }, index: { x: 340, w: 230, stack: 'library' }, sheet: { x: 340, w: 230, stack: 'library' }, describe: { x: 340, w: 230, stack: 'library' },
-  cast: { x: 640, w: 350, stack: 'cast' }, join: { x: 640, w: 350, stack: 'cast' }, okCasting: { x: 640, w: 350, stack: 'cast' }, timing: { x: 640, w: 350, stack: 'cast' },
+  asks: { x: 640, w: 350, stack: 'cast' }, cast: { x: 640, w: 350, stack: 'cast' }, edit: { x: 640, w: 350, stack: 'cast' }, join: { x: 640, w: 350, stack: 'cast' }, okCasting: { x: 640, w: 350, stack: 'cast' }, faceList: { x: 640, w: 350, stack: 'cast' }, faceSheet: { x: 640, w: 350, stack: 'cast' }, faceWords: { x: 640, w: 350, stack: 'cast' }, faces: { x: 640, w: 350, stack: 'cast' }, timing: { x: 640, w: 350, stack: 'cast' },
   pack: { x: 1050, w: 40 }, direct: { x: 1140, w: 570 }, review: { x: 1140, w: 250 }, render: { x: 1410, w: 300 }, okScene: { x: 1410, w: 300 }, all: { x: 1140, w: 570 },
   video: { x: 1780, w: 430 },
 };
 const LANE = ['pack', 'direct', 'review', 'render', 'okScene'];
-const DOTS = new Set(['index', 'join', 'pack']);
+const DOTS = new Set(['index', 'asks', 'join', 'faceList', 'faces', 'pack']);
 /** They only help: one file that cannot be read stops nothing. */
-const HELPERS = new Set(['scout', 'index', 'sheet', 'describe']);
+const HELPERS = new Set(['scout', 'index', 'sheet', 'describe', 'faceSheet', 'faceWords']);
 
 /** Every node with its steps, as things stand. */
 export function nodesOf(model) {
