@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { contract, type Of } from '#core';
 
 /** Short readable names: "samehada", "truong-lao". */
-const NeedId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+export const NeedId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'mã chỉ gồm chữ thường không dấu, số và gạch nối, ví dụ co-gai-ban-tra. Chỉ mã mới bỏ dấu, tên và lời tả vẫn giữ đủ dấu');
 export const SceneId = z.string().regex(/^S\d{2,}$/);
 export const BeatId = z.string().regex(/^b\d+$/);
-const MustSeeId = z.string().regex(/^b\d+\.m\d+$/);
+export const MustSeeId = z.string().regex(/^b\d+\.m\d+$/);
 const Text = z.string().trim().min(1);
 /** The author's words: not blank, and never altered, not even by trimming. */
 const Verbatim = z.string().regex(/\S/);
@@ -49,10 +49,26 @@ const Beat = z.object({
 });
 export type Beat = z.infer<typeof Beat>;
 
-const sceneShape = z.object({ id: SceneId, title: Text, beats: z.array(Beat).min(1) });
-export const Scene = contract('Scene', 1, sceneShape);
+/** What the lines and the list of sights do not tell, and nobody can act without. */
+const Context = z.object({
+  /** What has happened up to here, and what this scene is about. */
+  story: Text,
+  mood: Text,
+  /** Of everyone who is there: who they are to the others, what they want, what they feel and where that turns. */
+  people: z.array(z.object({ who: NeedId, inside: Text })),
+});
+
+const sceneShape = z.object({
+  id: SceneId,
+  title: Text,
+  context: Context,
+  /** Every role that is there, also one that only stands by or is called to. Their pictures go to the director. */
+  present: z.array(NeedId),
+  beats: z.array(Beat).min(1),
+});
+export const Scene = contract('Scene', 3, sceneShape);
 export type Scene = Of<typeof Scene>;
 
 /** Everything the film must show, scene by scene. References between its parts are checked by story.facts. */
-export const StoryFacts = contract('StoryFacts', 1, z.object({ needs: z.array(needShape), scenes: z.array(sceneShape).min(1) }));
+export const StoryFacts = contract('StoryFacts', 3, z.object({ needs: z.array(needShape), scenes: z.array(sceneShape).min(1) }));
 export type StoryFacts = Of<typeof StoryFacts>;

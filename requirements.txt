@@ -1,2 +1,6 @@
 psd-tools==1.18.0
 Pillow==12.3.0
+edge-tts==7.4.2
+numpy==2.5.5
+onnxruntime==1.32.0
+tokenizers==1.0.0

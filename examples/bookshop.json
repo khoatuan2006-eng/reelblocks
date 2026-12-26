@@ -1,0 +1,155 @@
+{
+  "scene": {
+    "id": "S01",
+    "title": "Người khách trong mưa",
+    "context": {
+      "story": "Mở đầu truyện. Minh tạt vào một tiệm sách cũ giữa cơn mưa và gặp Lan, người đang giữ một phong thư dán sáp đỏ. Phong thư là gì, ai bảo Minh đến thì người xem chưa được biết.",
+      "mood": "yên tĩnh, bí ẩn, hồi hộp",
+      "people": [
+        { "who": "minh", "inside": "Khách lạ, chưa từng gặp Lan. Vào cửa thì nhẹ nhõm vì thoát mưa, tò mò nhìn quanh. Bị hỏi bất ngờ thì ngạc nhiên, không có ý xấu." },
+        { "who": "lan", "inside": "Người trông tiệm, đang giấu một điều quan trọng trong phong thư. Tưởng chỉ có một mình nên có người vào thì hoảng hốt, vội ôm thư che đi. Rồi nửa dè chừng, nửa hy vọng: có lẽ cô đang đợi đúng một người đến vì phong thư này. Cô không giận." }
+      ]
+    },
+    "present": ["minh", "lan"],
+    "beats": [
+      {
+        "id": "b1",
+        "quote": "Mưa rào bất chợt đổ xuống con phố nhỏ. ",
+        "speaker": null,
+        "mustSee": [
+          {
+            "id": "b1.m1",
+            "kind": "action",
+            "what": "Mưa rào đổ xuống con phố nhỏ",
+            "uses": [
+              "pho-mua"
+            ],
+            "level": "must"
+          }
+        ]
+      },
+      {
+        "id": "b2",
+        "quote": "Minh đẩy cửa bước vào tiệm sách cũ, giũ nước mưa khỏi vai áo và nhìn quanh những kệ gỗ yên tĩnh.\n\n",
+        "speaker": null,
+        "mustSee": [
+          {
+            "id": "b2.m1",
+            "kind": "action",
+            "what": "Minh bước vào tiệm sách cũ có những kệ gỗ",
+            "uses": [
+              "minh",
+              "tiem-sach"
+            ],
+            "level": "must"
+          },
+          {
+            "id": "b2.m2",
+            "kind": "action",
+            "what": "Minh giũ nước mưa trên vai áo",
+            "uses": [
+              "minh"
+            ],
+            "level": "nice"
+          },
+          {
+            "id": "b2.m3",
+            "kind": "expression",
+            "what": "Minh nhìn quanh",
+            "uses": [
+              "minh"
+            ],
+            "level": "must"
+          }
+        ]
+      },
+      {
+        "id": "b3",
+        "quote": "Sau quầy gỗ, Lan giật mình đánh rơi chiếc bút, tay ôm chặt phong thư dán sáp đỏ. ",
+        "speaker": null,
+        "mustSee": [
+          {
+            "id": "b3.m1",
+            "kind": "action",
+            "what": "Lan đứng sau quầy gỗ, giật mình",
+            "uses": [
+              "lan",
+              "tiem-sach"
+            ],
+            "level": "must"
+          },
+          {
+            "id": "b3.m2",
+            "kind": "action",
+            "what": "Chiếc bút rơi",
+            "uses": [
+              "but"
+            ],
+            "level": "must"
+          },
+          {
+            "id": "b3.m3",
+            "kind": "object",
+            "what": "Lan ôm phong thư dán sáp đỏ",
+            "uses": [
+              "lan",
+              "phong-thu"
+            ],
+            "level": "must"
+          }
+        ]
+      },
+      {
+        "id": "b4",
+        "quote": "\"Ai bảo anh đến đây?\" cô hỏi nhỏ, ánh mắt vừa cảnh giác vừa mong chờ.",
+        "speaker": "lan",
+        "mustSee": [
+          {
+            "id": "b4.m1",
+            "kind": "expression",
+            "what": "Lan hỏi, ánh mắt vừa cảnh giác vừa mong chờ",
+            "uses": [
+              "lan"
+            ],
+            "level": "must"
+          },
+          {
+            "id": "b4.m2",
+            "kind": "action",
+            "what": "Minh và Lan đối diện nhau",
+            "uses": [
+              "minh",
+              "lan"
+            ],
+            "level": "must"
+          }
+        ]
+      }
+    ]
+  },
+  "cast": [
+    {"need":{"id":"minh","kind":"role","name":"Minh","looks":"Chàng trai trẻ thời nay","usedBy":null,"neededFor":[],"quotes":[]},"card":"psd_526e9ab612d367c8fa23"},
+    {"need":{"id":"lan","kind":"role","name":"Lan","looks":"Cô gái trẻ trông tiệm sách","usedBy":null,"neededFor":[],"quotes":[]},"card":"psd_a0eed4214c02bcc17639"},
+    {"need":{"id":"tiem-sach","kind":"place","name":"Tiệm sách cũ","looks":"Tiệm sách nhỏ, kệ gỗ, quầy gỗ","usedBy":null,"neededFor":[],"quotes":[]},"card":"psd_e117401d23f3686ed2eb"},
+    {"need":{"id":"pho-mua","kind":"place","name":"Con phố nhỏ trong mưa","looks":"Phố nhỏ, mưa rào","usedBy":null,"neededFor":[],"quotes":[]},"card":"psd_eed6909cf2416af93a69"},
+    {"need":{"id":"phong-thu","kind":"prop","name":"Phong thư dán sáp đỏ","looks":"Phong thư, dấu sáp đỏ","usedBy":null,"neededFor":[],"quotes":[]},"card":"psd_ce434a6d55bca4559a37#7"},
+    {"need":{"id":"but","kind":"prop","name":"Chiếc bút","looks":"Bút máy","usedBy":null,"neededFor":[],"quotes":[]},"card":"psd_d0576d7713d07ca3772f#9"}
+  ],
+  "beats": [
+    {"beat":"b1","seconds":1.72,"marks":[],"before":8,"sound":52,"after":4,"frames":64},
+    {"beat":"b2","seconds":3.87,"marks":[],"before":4,"sound":116,"after":4,"frames":124},
+    {"beat":"b3","seconds":3.51,"marks":[],"before":6,"sound":105,"after":6,"frames":117},
+    {"beat":"b4","seconds":3.1,"marks":[],"before":4,"sound":93,"after":14,"frames":111}
+  ],
+  "cuts": [
+    {"id":"b1.1","share":1,"place":"pho-mua","enter":"black","camera":{"from":{"x":640,"y":360,"zoom":1},"to":{"x":690,"y":400,"zoom":1.18},"how":"steady"},"things":[],"effects":[{"name":"rain","strength":1.6},{"name":"lightning","at":0.2,"until":0.4,"x": 770, "y": 380, "size": 420}],"sounds":[{"name":"thunder-crack","at":0.15,"volume":0.7}]},
+    {"id":"b2.1","share":1.3,"place":"tiem-sach","camera":{"from":{"x":640,"y":360,"zoom":1},"to":{"x":640,"y":380,"zoom":1.12},"how":"ease"},"things":[{"name":"lan","what":"lan","picture":"双手抱胸","face":"微笑","x":1110,"y":606,"size":440,"mirror":true},{"name":"thu","what":"phong-thu","picture":"元件 90007","x":1092,"y":322,"size":92,"tilt":-12,"on":"lan"},{"name":"minh","what":"minh","picture":"介绍","face":"疲倦","x":640,"y":505,"size":310,"shadow":true,"life":"breathe","steps":[{"at":0.25,"until":0.95,"how":"walk","x":560,"y":650,"size":440},{"at":0.25,"until":0.25,"picture":"站立"}]}],"covers":[{"over":"thu","points":[[1008,392],[1030,368],[1105,366],[1115,340],[1175,340],[1190,358],[1280,360],[1280,720],[1008,720]]}],"sounds":[{"name":"wood-door","at":0},{"name":"shop-chime","at":0.05,"volume":0.8},{"name":"walk-wood","at":0.25,"volume":0.6}]},
+    {"id":"b2.2","share":1,"place":"tiem-sach","camera":{"from":{"x":560,"y":400,"zoom":1.9},"to":null,"how":"ease"},"things":[{"name":"minh","what":"minh","picture":"摸摸头","face":"闭眼","x":560,"y":650,"size":440,"shadow":true,"steps":[{"at":0.05,"until":0.2,"tilt":-6,"how":"rush"},{"at":0.2,"until":0.35,"tilt":6,"how":"rush"},{"at":0.35,"until":0.5,"tilt":-4,"how":"rush"},{"at":0.5,"until":0.65,"tilt":0},{"at":0.55,"until":0.55,"picture":"站立","face":"叹气"}]}],"sounds":[{"name":"cloth-rustle","at":0.05}]},
+    {"id":"b2.3","share":1.2,"place":"tiem-sach","camera":{"from":{"x":420,"y":340,"zoom":1.6},"to":{"x":700,"y":340,"zoom":1.6},"how":"ease"},"things":[{"name":"lan","what":"lan","picture":"双手抱胸","face":"微笑","x":1110,"y":606,"size":440,"mirror":true},{"name":"thu","what":"phong-thu","picture":"元件 90007","x":1092,"y":322,"size":92,"tilt":-12,"on":"lan"},{"name":"minh","what":"minh","picture":"疑惑","face":"惊讶","x":560,"y":650,"size":440,"shadow":true,"mirror":true,"life":"breathe","steps":[{"at":0.5,"until":0.5,"mirror":false,"face":"挑眉"}]}],"covers":[{"over":"thu","points":[[1008,392],[1030,368],[1105,366],[1115,340],[1175,340],[1190,358],[1280,360],[1280,720],[1008,720]]}]},
+    {"id":"b3.1","share":1.2,"place":"tiem-sach","camera":{"from":{"x":839,"y":325,"zoom":1.45},"to":{"x":867,"y":330,"zoom":1.55},"how":"rush"},"things":[{"name":"lan","what":"lan","picture":"双手抱胸","face":"微笑","x":1110,"y":606,"size":440,"mirror":true,"steps":[{"at":0.2,"until":0.45,"how":"hop","y":606},{"at":0.2,"until":0.2,"face":"完蛋了"}]},{"name":"but","what":"but","picture":"元件 110009","x":1066,"y":334,"size":96,"tilt":-55,"steps":[{"at":0.2,"until":0.36,"how":"rush","x":1010,"y":300,"tilt":-20},{"at":0.36,"until":0.92,"how":"fall","x":965,"y":545,"tilt":200}]},{"name":"thu","what":"phong-thu","picture":"元件 90007","x":1092,"y":322,"size":92,"tilt":-12,"on":"lan"},{"name":"minh","what":"minh","picture":"疑惑","face":"挑眉","x":560,"y":650,"size":440,"shadow":true,"life":"breathe","steps":[{"at":0.42,"until":0.42,"picture":"站立","face":"吃惊"}]}],"covers":[{"over":"thu","points":[[1008,392],[1030,368],[1105,366],[1115,340],[1175,340],[1190,358],[1280,360],[1280,720],[1008,720]]}],"effects":[{"name":"shock","over":"things","names":["lan"],"at":0.2,"until":0.9}],"sounds":[{"name":"breath","at":0.2},{"name":"cup-put","at":0.95}]},
+    {"id":"b3.2","share":1,"place":"tiem-sach","camera":{"from":{"x":1002,"y":300,"zoom":2.3},"to":{"x":1034,"y":290,"zoom":2.6},"how":"ease"},"things":[{"name":"lan","what":"lan","picture":"双手抱胸","face":"为难","x":1110,"y":606,"size":440,"mirror":true,"life":"tremble"},{"name":"thu","what":"phong-thu","picture":"元件 90007","x":1092,"y":322,"size":92,"tilt":-12,"on":"lan"}],"covers":[{"over":"thu","points":[[1008,392],[1030,368],[1105,366],[1115,340],[1175,340],[1190,358],[1280,360],[1280,720],[1008,720]]}],"sounds":[{"name":"heartbeat","at":0,"volume":0.7}]},
+    {"id":"b4.1","share":1.2,"place":"tiem-sach","camera":{"from":{"x":989,"y":330,"zoom":2.2},"to":null,"how":"ease"},"things":[{"name":"lan","what":"lan","picture":"双手抱胸","face":"慈祥","x":1110,"y":606,"size":440,"mirror":true,"life":"talk"},{"name":"thu","what":"phong-thu","picture":"元件 90007","x":1092,"y":322,"size":92,"tilt":-12,"on":"lan"}],"covers":[{"over":"thu","points":[[1008,392],[1030,368],[1105,366],[1115,340],[1175,340],[1190,358],[1280,360],[1280,720],[1008,720]]}],"words":[{"kind":"speech","text":"Ai bảo anh đến đây?","by":"lan","x":420,"y":190,"width":360}],"caption":false},
+    {"id":"b4.2","share":1.3,"place":"tiem-sach","camera":{"from":{"x":806,"y":380,"zoom":1.35},"to":{"x":853,"y":370,"zoom":1.5},"how":"ease"},"things":[{"name":"lan","what":"lan","picture":"双手抱胸","face":"委屈","x":1110,"y":606,"size":440,"mirror":true,"life":"breathe","steps":[{"at":0.45,"until":0.45,"face":"恍然大悟"}]},{"name":"thu","what":"phong-thu","picture":"元件 90007","x":1092,"y":322,"size":92,"tilt":-12,"on":"lan"},{"name":"minh","what":"minh","picture":"站立","face":"担忧","x":560,"y":650,"size":440,"shadow":true,"life":"breathe"}],"covers":[{"over":"thu","points":[[1008,392],[1030,368],[1105,366],[1115,340],[1175,340],[1190,358],[1280,360],[1280,720],[1008,720]]}]}
+  ],
+  "music": [{ "name": "ambience-rain", "from": "b1.1", "until": null, "volume": 1 }, { "name": "story", "from": "b2.1", "until": null, "volume": 0.8 }]
+}

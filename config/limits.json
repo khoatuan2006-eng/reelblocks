@@ -1,4 +1,7 @@
 {
   "psd": 2,
-  "tts": 3
+  "tts": 3,
+  "network": 5,
+  "render": 1,
+  "agy": 2
 }

@@ -6,7 +6,7 @@ import { classify } from './classify.ts';
 /** BLUEPRINT 19.1. What each PSD contains: poses, faces, separate items and where a shared face goes. */
 export default defineBlock({
   id: 'asset.index',
-  version: 1,
+  version: 2,
   kind: 'code',
   input: { file: LibraryFile },
   output: { index: AssetIndex },
@@ -27,7 +27,7 @@ export default defineBlock({
     const paths = [...index.poses, ...index.faces, ...index.items].map(l => l.path);
     if (new Set(paths).size !== paths.length) problems.push('một lớp được dùng cho hai vai trò');
     if ((index.shape === 'character') !== (index.faceSource !== null)) problems.push('nguồn mặt chỉ có ở nhân vật, và nhân vật nào cũng phải có');
-    if ((index.faceSource === 'shared') !== (index.faceAnchor !== null)) problems.push('mặt dùng chung phải có điểm neo');
+    if ((index.faceSource === 'shared') !== (index.sampleFace !== null)) problems.push('mặt dùng chung phải có mặt mẫu');
     return problems;
   },
 });

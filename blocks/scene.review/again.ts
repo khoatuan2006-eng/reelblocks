@@ -1,0 +1,33 @@
+import { signsOf, type FrameSet, type ReviewReport, type SceneBrief } from '#contracts';
+
+const beatOf = (id: string): string => id.split('.')[0]!;
+
+export interface Left {
+  /** Cuts to judge. */
+  open: ReadonlySet<string>;
+  /** Sights to answer for. */
+  asked: string[];
+  /** What was said of all the others. It still holds. */
+  answers: ReviewReport['answers'];
+  faults: ReviewReport['faults'];
+}
+
+/** What is left to judge when a scene comes back: the cuts that changed, and those next to them, for how they join. */
+export function leftToJudge(brief: SceneBrief, frames: FrameSet, before: ReviewReport | undefined): Left {
+  const sights = brief.scene.beats.flatMap(b => b.mustSee.map(m => m.id)), ids = frames.cuts.map(c => c.cut);
+  const all: Left = { open: new Set(ids), asked: sights, answers: [], faults: [] };
+  if (!before) return all;
+  const known = new Map(before.looked.map(l => [l.cut, l.sign])), then = before.looked.map(l => l.cut);
+  const changed = new Set(signsOf(brief, frames).filter(l => known.get(l.cut) !== l.sign).map(l => l.cut)), gone = then.filter(id => !ids.includes(id));
+  if (!changed.size && !gone.length) return all;
+  const open = new Set(ids.filter((id, i) => {
+    const was = then.indexOf(id), other = (now: string | undefined, old: string | undefined) => now !== old || (now !== undefined && changed.has(now));
+    return changed.has(id) || other(ids[i - 1], then[was - 1]) || other(ids[i + 1], then[was + 1]);
+  }));
+  // A fault that names a cut which is another now may be mended there.
+  const named = (what: string) => [...changed, ...gone].some(id => new RegExp(`\\b${id.replace('.', '\\.')}(?!\\d)`).test(what));
+  for (const f of before.faults) if (f.cut && ids.includes(f.cut) && named(f.what)) open.add(f.cut);
+  const beats = new Set([...open].map(beatOf));
+  const answers = before.answers.filter(a => sights.includes(a.mustSee) && !beats.has(beatOf(a.mustSee)) && (a.cut === null || (ids.includes(a.cut) && !open.has(a.cut))));
+  return { open, asked: sights.filter(id => !answers.some(a => a.mustSee === id)), answers, faults: before.faults.filter(f => f.cut !== null && ids.includes(f.cut) && !open.has(f.cut)) };
+}

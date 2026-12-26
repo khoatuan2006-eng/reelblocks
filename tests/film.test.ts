@@ -1,0 +1,124 @@
+// Sound and video as files: what is heard when, and what a finished film holds.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { Runner, Store, type Thinker } from '#core';
+import { CutDraft, type ScenePack, type ScenePlan, type SceneVideo } from '#contracts';
+import { filmJoinTool, filmSceneTool } from '#engine';
+import { hum } from '../apps/cli/example.ts';
+import sceneRender from '../blocks/scene.render/block.ts';
+import videoRender from '../blocks/video.render/block.ts';
+import { timed } from '../blocks/scene.direct/rules.ts';
+import { loudness, mixed, RATE, type Mix, type Sound } from '../packages/engine/sound.ts';
+import { cut, files, pack } from './helpers/stage.ts';
+
+/** A plain note, as loud in both ears. */
+const note = (seconds: number, size = 0.1, pitch = 1000): Sound => Float32Array.from({ length: Math.round(seconds * RATE) * 2 }, (_, i) => size * Math.sin((2 * Math.PI * pitch * (i >> 1)) / RATE));
+const part = (sound: Sound, from: number, until: number): Sound => sound.slice(Math.round(from * RATE) * 2, Math.round(until * RATE) * 2);
+const level = (sound: Sound, from: number, until: number): number => loudness(part(sound, from, until)).overall;
+const near = (got: number, want: number, about: string) => assert.ok(Math.abs(got - want) < 0.7, `${about}: ${got.toFixed(1)}, cần ${want}`);
+const empty: Mix = { seconds: 4, voices: [], hits: [], beds: [] };
+
+test('loudness is what BS.1770 says it is', () => {
+  // Its own yardstick: a full 997 Hz note in one ear is -3.01, so one of 0.1 in both is -20.
+  near(loudness(note(3)).overall, -20, 'nốt thường');
+  near(loudness(note(3, 0.01)).overall, -40, 'nốt nhỏ');
+  const pauses = new Float32Array(RATE * 2 * 6);
+  pauses.set(note(2), 0);
+  near(loudness(pauses).overall, -20, 'quãng lặng không tính');
+  near(loudness(note(0.1)).loudest, -26, 'tiếng ngắn nghe nhỏ hơn');
+  assert.equal(loudness(new Float32Array(RATE)).overall, -70);
+});
+
+test('voices are as loud as each other, however they were recorded', () => {
+  for (const size of [0.01, 0.4]) near(loudness(mixed({ ...empty, voices: [{ sound: note(3, size), at: 0.5 }] })).overall, -15, `giọng thu ở ${size}`);
+});
+
+test('music steps back under a voice and returns after it, but not in a short breath', () => {
+  // Heard alone the music would be the same everywhere, so what changes is the stepping back.
+  const music = { sound: note(2, 0.3), kind: 'music', from: 0, until: 10, volume: 1 } as const;
+  const out = mixed({ ...empty, seconds: 10, voices: [{ sound: new Float32Array(RATE * 2 * 2), at: 3 }, { sound: new Float32Array(RATE * 2), at: 5.4 }], beds: [music] });
+  near(level(out, 1, 2.6), -25, 'chưa ai nói');
+  near(level(out, 3.2, 4.8), -31, 'đang nói');
+  near(level(out, 4.9, 5.5), -31, 'lấy hơi');
+  near(level(out, 7, 8.8), -25, 'nói xong');
+  assert.ok(level(out, 9.8, 10) < -35, 'tắt dần ở cuối');
+});
+
+test('a short sound runs on without a hole, and a hit falls where it was put', () => {
+  const out = mixed({ ...empty, beds: [{ sound: note(0.8), kind: 'place', from: 0, until: 4, volume: 1 }], hits: [{ sound: note(0.3), at: 2, volume: 1 }] });
+  for (let t = 0.5; t < 1.9; t += 0.1) assert.ok(level(out, t, t + 0.1) > -42, `có lỗ ở ${t.toFixed(1)}`);
+  assert.ok(level(out, 2, 2.3) > level(out, 1.5, 1.8) + 8 && level(out, 2.5, 2.8) < level(out, 2, 2.3) - 8);
+});
+
+test('nothing is ever too loud to fit', () => {
+  const out = mixed({ ...empty, voices: [{ sound: note(3), at: 0 }], hits: Array.from({ length: 6 }, () => ({ sound: note(1), at: 1, volume: 2 })) });
+  assert.ok(out.every(v => Math.abs(v) <= 0.86));
+});
+
+const noThinker = () => ({}) as Thinker;
+const runner = () => new Runner({ store: new Store(':memory:'), tools: [filmSceneTool(files), filmJoinTool(files)], limits: { render: 1 }, thinkerFor: noThinker });
+const voiced = (seconds: number): ScenePack => ({ ...pack, timing: { ...pack.timing, beats: pack.timing.beats.map(b => ({ ...b, file: files.put(hum(seconds), 'wav') })) } });
+const plan = (more: object = {}): ScenePlan => ({
+  scene: 'S01',
+  cuts: timed([cut('b1.1', { caption: false }), cut('b2.1', { caption: false, things: [], ...more })].map(c => CutDraft.parse(c)), pack).map(c => ({ ...c, sounds: [] })),
+  marks: [],
+  music: [],
+});
+// A temporary folder of its own, or the films that other tests make at the same time are counted too.
+const own = join(files.folder, 'tam');
+mkdirSync(own);
+Object.assign(process.env, { TEMP: own, TMP: own, TMPDIR: own });
+const leftOver = () => readdirSync(tmpdir()).filter(n => n.startsWith('reelblocks-film-')).length;
+
+/** One pixel of frame `n`, read back from the video. */
+function seen(file: string, n: number, x: number, y: number): number[] {
+  const { stdout } = spawnSync('ffmpeg', ['-v', 'error', '-i', files.pathOf(file), '-vf', `select=eq(n\\,${n}),crop=2:2:${x}:${y}`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']);
+  return [...stdout.subarray(0, 3)];
+}
+function heard(file: string): Sound {
+  const { stdout } = spawnSync('ffmpeg', ['-v', 'error', '-i', files.pathOf(file), '-f', 'f32le', '-ar', String(RATE), '-ac', '2', 'pipe:1'], { maxBuffer: 1e8 });
+  return new Float32Array(new Uint8Array(stdout).buffer);
+}
+const like = (got: number[], want: number[], about: string) => assert.ok(got.length === 3 && got.every((v, i) => Math.abs(v - want[i]!) < 14), `${about}: ${got}`);
+
+test('a scene becomes a video with every frame in its place, and scenes join into a film', async () => {
+  const before = leftOver(), run = runner();
+  const talk = voiced(0.8), late = { ...talk, timing: { ...talk.timing, beats: talk.timing.beats.map(b => ({ ...b, before: 15 })) } };
+  const { video } = (await run.run(sceneRender, { pack: late, plan: plan() })).outputs;
+  assert.equal(video.frames, 101);
+  assert.ok(Math.abs(video.loudness + 15) < 2, String(video.loudness));
+  // Each voice waits half a second in its own beat; the second beat starts at 2 seconds.
+  const sound = heard(video.file);
+  for (const [from, until, speaks] of [[0, 0.45, false], [0.55, 1.25, true], [1.4, 2.45, false], [2.55, 3.25, true]] as const) assert.equal(loudness(part(sound, from, until)).loudest > -50, speaks, `${from} đến ${until} giây`);
+  // The blue body stands at (400, 590) of 1280 x 720, up to the last frame of the first cut and not one longer.
+  like(seen(video.file, 59, 600, 880), [0, 0, 255], 'khung cuối của cut đầu');
+  like(seen(video.file, 60, 600, 880), [128, 128, 128], 'khung đầu của cut sau');
+
+  const film = (await run.run(videoRender, { scenes: [video, { ...video, scene: 'S02' }] })).outputs.video;
+  assert.deepEqual([film.frames, film.scenes], [202, [{ scene: 'S01', from: 0, frames: 101 }, { scene: 'S02', from: 101, frames: 101 }]]);
+  like(seen(film.file, 101 + 59, 600, 880), [0, 0, 255], 'cảnh sau khớp từng khung');
+  like(seen(film.file, 101 + 60, 600, 880), [128, 128, 128], 'cảnh sau khớp từng khung');
+  assert.equal(leftOver(), before, 'dọn hết file tạm');
+});
+
+test('a scene that cannot be right is refused, with the reason', async () => {
+  const refused = (given: { pack: ScenePack; plan: ScenePlan }, why: RegExp) => assert.rejects(runner().run(sceneRender, given), why);
+  const good = plan(), short = { ...good, cuts: good.cuts.map((c, i) => (i ? { ...c, frames: c.frames - 1 } : c)) };
+  await refused({ pack: voiced(1), plan: { ...good, scene: 'S02' } }, /là của S02/);
+  await refused({ pack: voiced(1), plan: short }, /không dài bằng lời đọc ở b2/);
+  await refused({ pack, plan: good }, /ffmpeg hỏng/);
+  const silent = files.put(hum(1).map((v, i) => (i < 44 ? v : 0)), 'wav');
+  await refused({ pack: { ...pack, timing: { ...pack.timing, beats: pack.timing.beats.map(b => ({ ...b, file: silent })) } }, plan: good }, /không có tiếng/);
+  const lost = plan({ things: [{ name: 'lan', what: 'lan', picture: 'bay', face: null, x: 1, y: 1, size: 400 }] });
+  await refused({ pack: voiced(1), plan: lost }, /khung 6\d: /);
+});
+
+test('a film is not made of nothing, nor of the same scene twice', async () => {
+  const one: SceneVideo = { scene: 'S01', file: files.put(new Uint8Array([1]), 'mp4'), frames: 10, loudness: -15 };
+  await assert.rejects(runner().run(videoRender, { scenes: [] }), /Chưa có cảnh/);
+  await assert.rejects(runner().run(videoRender, { scenes: [one, one] }), /hai lần: S01/);
+});

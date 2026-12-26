@@ -8,15 +8,24 @@
   "imports": {
     "#core": "./packages/core/index.ts",
     "#contracts": "./packages/contracts/index.ts",
-    "#assets": "./packages/assets/index.ts"
+    "#assets": "./packages/assets/index.ts",
+    "#audio": "./packages/audio/index.ts",
+    "#engine": "./packages/engine/index.ts",
+    "#knowledge": "./packages/knowledge/index.ts",
+    "#models": "./packages/models/index.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",
     "test": "node --disable-warning=ExperimentalWarning --test \"tests/*.test.ts\"",
     "exam": "node --disable-warning=ExperimentalWarning apps/cli/exam.ts",
-    "library": "node --disable-warning=ExperimentalWarning apps/cli/library.ts"
+    "library": "node --disable-warning=ExperimentalWarning apps/cli/library.ts",
+    "film": "node --disable-warning=ExperimentalWarning apps/cli/film.ts",
+    "monitor": "node --disable-warning=ExperimentalWarning apps/cli/monitor.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@napi-rs/canvas": "^1.2.1",
+    "gl": "^8.1.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

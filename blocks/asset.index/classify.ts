@@ -2,12 +2,23 @@ import type { AssetIndex, FaceSource, LayerRef, Shape } from '#contracts';
 import type { PsdLayer, PsdTree } from '#assets';
 
 type Tree = Exclude<PsdTree, { error: string }>;
+type Index = Extract<AssetIndex, { status: 'ok' }>;
+type Face = Index['faces'][number];
 
 // The naming convention of the library's character files: a group of poses, groups of faces.
 const POSES = /^(动作|姿势|姿态)/;
 const FACES = /表情|瞳孔/;
+/** The set the artist puts on the head when a file has several. */
+const MAIN_SET = '表情';
 /** "Standing", the pose every set has. */
 const FIRST_POSE = '站立';
+/** "Smiling" and "angry", which every set of faces has. */
+const FIRST_FACES = ['微笑', '生气'];
+/**
+ * Where the drawing template puts 微笑 of its second set. In 769 of 1,095 files the set is still exactly there, wherever
+ * the head is; in the others the artist placed it by hand, and it must not be moved.
+ */
+const TEMPLATE_SPOTS = [[363, 162], [385, 179]] as const;
 const FULL = 0.97;
 const OPAQUE = 0.95;
 
@@ -26,13 +37,18 @@ export function classify(file: { id: string; name: string }, tree: Tree): AssetI
     .filter(l => l.kind === 'group' && is(l, FACES) && !is(l, POSES))
     .filter((l, _, all) => !all.some(outer => within(l, outer)));
   const sample = poseGroups.length ? tops.find(l => l.kind !== 'group' && is(l, FACES) && l.ink) : undefined;
-  const faces = faceGroups.flatMap(g => opened([g]).map(l => ({ ...ref(l), set: g.name.trim() })));
 
   const rest = tops
     .filter(l => !poseGroups.includes(l) && !faceGroups.includes(l) && l !== sample && !isStage(l, tree.canvas))
     // A hidden group reports an empty box, so measure it by its layers.
     .map(l => (l.kind === 'group' ? { ...l, box: union(opened([l]).map(c => c.box)) ?? l.box } : l))
     .filter(hasArea);
+
+  // One file is a bare set of faces, in no group at all.
+  const looseFaces = !poseGroups.length && !faceGroups.length && FIRST_FACES.every(name => rest.some(l => l.name.trim() === name));
+  const faces = looseFaces
+    ? opened(rest).map(l => ({ ...ref(l), set: MAIN_SET }))
+    : faceGroups.flatMap(g => opened([g]).map(l => ({ ...ref(l), set: g.name.trim() })));
 
   // A few files leave the poses loose or name their group otherwise. Faces, or the standing pose, give them away.
   const loosePoses = !poseGroups.length && (faceGroups.length > 0 || rest.some(l => l.name.trim() === FIRST_POSE));
@@ -43,7 +59,7 @@ export function classify(file: { id: string; name: string }, tree: Tree): AssetI
   const isCharacter = poses.length > 0 || faces.length > 0;
   const isScene = !isCharacter && fillsCanvas(rest, tree.canvas);
   // A group is one part of a scene. Anywhere else it is only a folder, and each layer in it is an item.
-  const items = loosePoses ? [] : isScene ? rest : opened(rest);
+  const items = loosePoses || looseFaces ? [] : isScene ? rest : opened(rest);
   const shape: Shape = isCharacter ? 'character' : isScene ? 'scene' : !tops.length ? 'merged' : !items.length ? 'empty' : items.length > 1 ? 'sheet' : 'single';
   const faceSource: FaceSource | null = !isCharacter ? null : faces.length ? 'own' : sample ? 'shared' : 'unseen';
   return {
@@ -54,11 +70,27 @@ export function classify(file: { id: string; name: string }, tree: Tree): AssetI
     shape,
     poses,
     faces,
+    faceSets: faceSets(faces, poses.length > 0),
     faceSource,
-    faceAnchor: faceSource === 'shared' ? sample!.ink! : null,
+    sampleFace: faceSource === 'shared' ? { ...ref(sample!), box: sample!.ink! } : null,
     items: items.map(ref),
   };
 }
+
+/** A set never placed is lined up with the main one, expression by expression: every set has the same ones. */
+function faceSets(faces: Face[], onPoses: boolean): Index['faceSets'] {
+  const sets = [...Map.groupBy(faces, f => f.set)].sort(([a], [b]) => Number(b === MAIN_SET) - Number(a === MAIN_SET));
+  const main = sets.find(([name]) => name === MAIN_SET)?.[1];
+  const target = new Map(main?.map(f => [f.name, f.box]));
+  return sets.map(([name, own]) => {
+    const forgotten = own.some(f => f.name === FIRST_FACES[0] && TEMPLATE_SPOTS.some(([x, y]) => Math.abs(f.box[0] - x) < 2 && Math.abs(f.box[1] - y) < 2));
+    const pairs = !onPoses || own === main || !forgotten ? [] : own.flatMap(f => (target.has(f.name) ? [[f.box, target.get(f.name)!] as const] : []));
+    const shift = (from: 0 | 1) => median(pairs.map(([a, b]) => (b[from] + b[from + 2]! - a[from] - a[from + 2]!) / 2));
+    return { name, shift: [shift(0), shift(1)] };
+  });
+}
+
+const median = (numbers: number[]): number => (numbers.length ? Math.round(numbers.toSorted((a, b) => a - b)[numbers.length >> 1]!) : 0);
 
 /** One solid layer, or a picture painted in several: each spans the canvas, none is solid alone. Items have boxes of their own. */
 function fillsCanvas(layers: PsdLayer[], canvas: [number, number]): boolean {
