@@ -6,11 +6,14 @@ let nameOf = id => id;
 const need = input => (input?.need ? ` của ${nameOf(input.need)}` : '');
 /** What a use of a tool means, in the words of the user. A tool that is not here is told by its name. */
 export const DOINGS = {
-  'plan.put_cut': i => tidy(`Đặt cut ${i.id}`), 'plan.drop_cut': i => tidy(`Bỏ cut ${i.id}`), 'plan.open': i => tidy(`Mở khóa cut ${i.id}: ${i.why}`), 'plan.set_music': () => 'Đặt nhạc và tiếng nền', 'plan.view': i => tidy(`Xem kỹ cut ${i.id ?? i.cut ?? ''}`), 'plan.overview': () => 'Xem lại cả cảnh',
+  'stage.put': i => `Bày sân khấu: ${i.things.map(t => t.name).join(', ')}`, 'action.put': i => `Ghi hành động: ${i.actions.map(a => a.id).join(', ')}`, 'cut.put': i => tidy(`Đặt máy quay cut ${i.cuts.map(c => c.id).join(', ')}`), 'plan.set_effects': () => 'Đặt hiệu ứng của nơi chốn', 'plan.set_sounds': () => 'Đặt nhạc và tiếng động', 'plan.read': () => 'Đọc lại những gì đã ghi',
+  'plan.change': i => tidy(`Chỉnh ${i.changes.map(c => c.at).join(', ')}`), 'plan.drop': i => tidy(`Bỏ ${[...(i.actions ?? []), ...(i.cuts ?? [])].join(', ')}`), 'plan.open': i => tidy(`Mở khóa cut ${i.cuts.join(', ')}: ${i.why}`), 'plan.view': i => tidy(`Xem kỹ cut ${i.cut}`), 'plan.overview': () => 'Xem lại cả cảnh',
   'cast.look': i => `Xem các ${i.show === 'faces' ? 'mặt' : 'dáng'}${need(i)}`, 'cast.mark': i => `${i.spots?.length ? 'Đánh dấu chỗ gắn trên' : 'Xem kỹ'} hình ${i.picture}${need(i)}`, 'cast.refuse': i => `Trả lại tài nguyên${need(i)}`, 'sounds.look': () => 'Xem danh sách nhạc', 'frames.closer': () => 'Phóng to để soát lại',
   'story.put_needs': i => `Ghi ${i.needs.length} thứ cần có hình`, 'story.put_scene': i => `Ghi cảnh "${i.title}"`, 'story.show': () => 'Xem lại bài đang làm',
   'board.set_idea': () => 'Ghi ý của cảnh', 'board.put_place': () => 'Bố trí một nơi', 'board.put_cut': i => tidy(`Phác cut ${i.id}`), 'board.drop_cut': i => tidy(`Bỏ cut ${i.id}`), 'board.show': () => 'Đọc lại phân cảnh', 'board.sketch': () => 'Xem ảnh phác cả cảnh',
   'edit.look': i => (i.picture ? `Xem kỹ hình ${i.picture}` : 'Xem hình gốc và bảng màu'), 'edit.try': i => `Thử sửa: ${i.steps.map(s => ({ recolour: 'đổi màu', erase: 'bỏ chi tiết', add: 'ghép thêm', shatter: 'đập vỡ' })[s.do]).join(', ')}`,
+  'assets.reference': () => 'Xem hình tham khảo', 'generate.try': () => 'Thử vẽ đạo cụ',
+  'assets.discover': () => 'Tìm tranh theo tên và hình', 'assets.chosen': () => 'Lấy thẻ của món đã chọn',
   'library.search': () => 'Tìm file theo tên', 'assets.search': () => 'Tìm trong kho thẻ', 'assets.compare': () => 'So các ứng viên', 'assets.view': () => 'Xem kỹ ứng viên', submit: () => 'Nộp bài',
 };
 const doing = (tool, input) => { try { return DOINGS[tool](input); } catch { return tool; } };

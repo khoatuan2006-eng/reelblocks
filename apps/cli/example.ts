@@ -1,4 +1,5 @@
 import { CutDraft, FPS, type Approved, type CastingLock, type ExampleName, type ExampleScene, type Taken, type TimingLock } from '#contracts';
+import { timed } from '#sketch';
 import { framesOf, planOf } from '../../blocks/scene.direct/bench.ts';
 import scenePack from '../../blocks/scene.pack/block.ts';
 import sceneRender from '../../blocks/scene.render/block.ts';
@@ -20,8 +21,8 @@ export async function openExample({ runner, files }: Services, name: ExampleName
   const { pack, brief } = (await runner.run(scenePack, { scene, casting, timing })).outputs;
   // A place has one picture, named by whoever described it.
   const cuts = example.cuts.map(c => CutDraft.parse({ ...c, placePicture: choices.find(x => x.need.id === c.place)!.asset.pictures[0]!.name }));
-  const plan = await planOf(runner, { cuts, marks: [], music }, pack);
-  const show = (cuts: CutDraft[]) => framesOf(runner, { cuts, marks: [] }, pack);
+  const plan = await planOf(runner, { cuts: timed(cuts, pack), marks: [], music }, pack);
+  const show = (cuts: CutDraft[]) => framesOf(runner, { cuts: timed(cuts, pack), marks: [] }, pack);
   const approved = async (): Promise<Approved[]> => {
     let from = 0;
     return (await show(cuts)).cuts.flatMap(({ cut, shots }, i) => {

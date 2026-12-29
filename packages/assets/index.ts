@@ -1,4 +1,5 @@
-export { openLibrary, type Library } from './library.ts';
+export { assetsReferenceTool } from './reference.ts';
+export { openLibrary, type Library, type LibraryGroup } from './library.ts';
 export { PsdWorkers } from './python.ts';
 export { psdReadTool, type PsdLayer, type PsdTree } from './psd-read.ts';
 export { psdDrawnTool, psdDrawTool, type DrawCell, type DrawJob, type Drawn, type DrawnJob } from './psd-draw.ts';

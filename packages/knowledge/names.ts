@@ -6,7 +6,7 @@ import type { AssetShelf } from './shelf.ts';
 
 const MOST = 10;
 /** What may play each kind of need. An animal in three poses is a sheet. */
-const PLAYS: Record<AssetNeed['kind'], Shape[]> = { role: ['character', 'sheet', 'single', 'merged'], place: ['scene', 'merged'], prop: ['sheet', 'single', 'merged'] };
+export const PLAYS: Record<AssetNeed['kind'], Shape[]> = { role: ['character', 'sheet', 'single', 'merged'], place: ['scene', 'merged'], prop: ['sheet', 'single', 'merged'] };
 const SHAPES: Record<Shape, string> = { character: 'nhân vật nhiều lớp', scene: 'cảnh nền', sheet: 'nhiều món rời', single: 'một món', merged: 'tranh liền một lớp', empty: 'rỗng' };
 
 /**
@@ -58,7 +58,7 @@ export class LibraryNames {
 }
 
 /** Numbers at the end only tell files of one name apart: "厨房2", "手枪 (1)". */
-const thingsIn = (name: string): string[] => {
+export const thingsIn = (name: string): string[] => {
   const things = name.normalize('NFC').split(/[，,、。;；|]+/).map(t => t.replace(/\s*[(（]?\d+[)）]?\s*$/, '').trim()).filter(Boolean);
   return things.length ? [...new Set(things)] : [name];
 };

@@ -5,13 +5,14 @@ import { mkdirSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { Runner, Store, type Thinker } from '#core';
+import { Runner, Store, type Thinker, type Tool } from '#core';
 import { CutDraft, type ScenePack, type ScenePlan, type SceneVideo } from '#contracts';
-import { filmJoinTool, filmSceneTool } from '#engine';
+import { filmBeatTool, filmJoinTool, filmSceneTool, partOf, type BeatFilm, type Film } from '#engine';
 import { hum } from '../apps/cli/example.ts';
 import sceneRender from '../blocks/scene.render/block.ts';
 import videoRender from '../blocks/video.render/block.ts';
-import { timed } from '../blocks/scene.direct/rules.ts';
+import { timed } from '#sketch';
+import { Theatre } from '../packages/engine/draw.ts';
 import { loudness, mixed, RATE, type Mix, type Sound } from '../packages/engine/sound.ts';
 import { cut, files, pack } from './helpers/stage.ts';
 
@@ -60,7 +61,7 @@ test('nothing is ever too loud to fit', () => {
 });
 
 const noThinker = () => ({}) as Thinker;
-const runner = () => new Runner({ store: new Store(':memory:'), tools: [filmSceneTool(files), filmJoinTool(files)], limits: { render: 1 }, thinkerFor: noThinker });
+const runner = () => new Runner({ store: new Store(':memory:'), tools: [filmBeatTool(files, ':memory:'), filmSceneTool(files), filmJoinTool(files)], limits: { render: 1 }, thinkerFor: noThinker });
 const voiced = (seconds: number): ScenePack => ({ ...pack, timing: { ...pack.timing, beats: pack.timing.beats.map(b => ({ ...b, file: files.put(hum(seconds), 'wav') })) } });
 const plan = (more: object = {}): ScenePlan => ({
   scene: 'S01',
@@ -121,4 +122,31 @@ test('a film is not made of nothing, nor of the same scene twice', async () => {
   const one: SceneVideo = { scene: 'S01', file: files.put(new Uint8Array([1]), 'mp4'), frames: 10, loudness: -15 };
   await assert.rejects(runner().run(videoRender, { scenes: [] }), /Chưa có cảnh/);
   await assert.rejects(runner().run(videoRender, { scenes: [one, one] }), /hai lần: S01/);
+});
+
+test('only the beats whose pictures changed are drawn again, and a beat that comes in softly goes by the one before it', async () => {
+  const beat = filmBeatTool(files, ':memory:'), drawn: string[] = [];
+  const watched: Tool = { ...beat, call: async input => { const made = await beat.call(input) as BeatFilm; if (!made.reused) drawn.push(input.beat); return made; } };
+  const run = new Runner({ store: new Store(':memory:'), tools: [watched, filmSceneTool(files)], limits: { render: 1 }, thinkerFor: noThinker }), talk = voiced(0.8);
+  const redrawn = async (plan: ScenePlan) => { drawn.length = 0; await run.run(sceneRender, { pack: talk, plan }); return [...drawn]; };
+  const alter = (from: ScenePlan, beat: string, change: object): ScenePlan => ({ ...from, cuts: from.cuts.map(c => (c.beat === beat ? { ...c, ...change } : c)) });
+  const first = plan(), look = { camera: { from: { x: 600, y: 360, zoom: 1.2 }, to: null, how: 'ease' } }, soft = alter(first, 'b2', { enter: 'dissolve' });
+  assert.deepEqual(await redrawn(first), ['b1', 'b2']);
+  assert.deepEqual(await redrawn(alter(first, 'b2', look)), ['b2']);
+  assert.deepEqual(await redrawn(alter(first, 'b1', look)), ['b1']);
+  assert.deepEqual(await redrawn(alter(first, 'b1', { sounds: [{ name: 'gõ', at: 0.5, volume: 1, file: files.put(hum(0.2), 'wav') }] })), [], 'thêm tiếng thì hình giữ nguyên');
+  assert.deepEqual(await redrawn(soft), ['b2']);
+  assert.deepEqual(await redrawn(alter(soft, 'b1', look)), ['b2'], 'b1 kiểu này đã vẽ rồi, còn b2 mờ dần từ nó');
+});
+
+test('a beat by itself is drawn exactly as within its scene', async () => {
+  const talk = voiced(0.8), cuts = plan({ caption: true, enter: 'dissolve', things: [{ name: 'lan', what: 'lan', picture: 'đứng', face: null, x: 500, y: 590, size: 400, life: 'breathe' }] }).cuts.map(({ sounds: _, ...c }) => c);
+  const film: Film = { cuts, marks: [], timing: talk.timing, cast: Object.fromEntries(talk.cast.map(c => [c.need.id, c.asset])) }, { beats } = talk.scene;
+  const stage = new Theatre(files, { blinks: true });
+  for (const [beat, frames] of [['b1', [0, 30, 59]], ['b2', [60, 63, 80, 100]]] as const) {
+    const { film: part, from, until } = partOf(film, beat);
+    assert.deepEqual([from, until], beat === 'b1' ? [0, 60] : [60, 101]);
+    for (const n of frames) assert.ok(Buffer.from((await stage.frame(film, n, 480, beats)).data()).equals(Buffer.from((await stage.frame(part, n, 480, beats)).data())), `${beat}, khung ${n}`);
+  }
+  assert.deepEqual(partOf({ ...film, cuts: cuts.map(c => ({ ...c, enter: 'cut' })) }, 'b2').film.cuts.map(c => c.id).includes('b1.1'), false, 'không chuyển mờ thì không dính tới beat trước');
 });

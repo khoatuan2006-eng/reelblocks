@@ -63,11 +63,8 @@ const grid = (columns, cells, ratio = '16 / 9') => h('div', { class: 'grid', sty
 /** The picture in the middle of a cut. */
 const middle = c => c.shots.reduce((a, b) => (Math.abs(b.moment - 0.5) < Math.abs(a.moment - 0.5) ? b : a)).picture;
 
-/** What the reviewer did not surely see, in the words of the scene. */
-export function missedIn(report, brief) {
-  const asked = new Map((brief?.scene.beats ?? []).flatMap(b => b.mustSee.map(m => [m.id, m.what])));
-  return report.answers.filter(a => a.verdict !== 'seen').map(a => `${said[a.verdict][1]}: ${asked.get(a.mustSee) ?? tidy(a.mustSee)}`);
-}
+/** What the scene has to show, each with the cut where its words begin: the user is the one who looks for it. */
+export const sightsOf = (brief, frames) => brief.scene.beats.flatMap(b => b.mustSee.map(m => ({ what: m.what, cut: frames.cuts.find(c => c.beat === b.id)?.cut ?? null, must: m.level === 'must' })));
 
 /** By the node: `full` is its face (`bare` when it needs no margins), `brief` the one thing left of it when it is seen from afar */
 const FACES = {
@@ -88,14 +85,6 @@ const FACES = {
   faceWords: { full: jobs => h('p', { class: 'clip', style: { webkitLineClamp: 4 } }, out(jobs, 'words').flatMap(w => w.faces.map(f => f.moods.join(', '))).join('; ')), brief: jobs => `${out(jobs, 'words').flatMap(w => w.faces).length} mặt` },
   timing: { bare: true, full: (jobs, all) => h('div', { class: 'lines' }, jobs.slice(0, 4).map(j => { const b = j.outputs.timing?.data.beats[0]; return b && line(j.inputs.scene.data.beats[0].quote.trim(), b.file); }), jobs.length > 4 && h('p', { class: 'dim more' }, `và ${all - 4} cảnh nữa`)), brief: jobs => `${jobs.length} cảnh có lời` },
   direct: { bare: true, full: jobs => out(jobs, 'frames').map(f => grid(3, f.cuts.slice(0, 12).map(c => ({ show: picture(middle(c), tidy(c.cut)), name: f.cuts.length > 12 ? '' : undefined })))) },
-  review: { full: jobs => jobs.filter(j => j.outputs.report).map(j => {
-    const r = j.outputs.report.data, missed = missedIn(r, j.inputs.brief?.data), ok = r.answers.length - missed.length;
-    return [
-      h('p', {}, h('b', { class: missed.length ? 'so' : 'good' }, `Thấy rõ ${ok} trên ${r.answers.length} điều. `), !r.faults.length && 'Không có góp ý.'),
-      missed.length > 0 && h('p', { class: 'clip' }, missed.join('\n')),
-      r.faults.length > 0 && [h('p', {}, `${r.faults.length} góp ý:`), h('p', { class: 'dim clip', style: { webkitLineClamp: 3 } }, tidy(r.faults[0].what))],
-    ];
-  }), brief: jobs => out(jobs, 'report').map(r => `Thấy ${r.answers.filter(a => a.verdict === 'seen').length}/${r.answers.length}`)[0] },
   render: { bare: true, full: jobs => out(jobs, 'video').map(v => film(v.file)) },
   video: { bare: true, full: jobs => out(jobs, 'video').map(v => film(v.file)) },
   // A scene that is signed, in one row.

@@ -5,7 +5,7 @@ type Facts = Record<string, unknown>;
 type Helpers = { Path2DCtor: typeof Path2D };
 
 export function drawLines(ctx: Context, facts: Facts): void;
-export function drawForeground(ctx: Context, facts: Facts, helpers: Helpers): void;
+export function drawForeground(ctx: Context, facts: Facts): void;
 export function drawLighting(ctx: Context, facts: Facts): void;
 export function drawMood(ctx: Context, facts: Facts): void;
 export function drawEmote(ctx: Context, facts: Facts, helpers: Helpers, scale: number): void;

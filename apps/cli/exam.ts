@@ -27,7 +27,7 @@ const exam: (given: ExamGiven) => Question<Ports, Ports>[] | Promise<Question<Po
 if (block.kind === 'agent' && thinking.usd === undefined && thinking.ide === undefined) throw Error(`${id} cần model: thêm --usd=<trần chi phí>, --ide=<tên model trong IDE> hoặc --agy=<model của Antigravity>`);
 
 // Code that reads the library or asks a voice service is examined with empty caches. No block ever gets to reuse its own answers.
-const services = await openServices({ fresh: block.tools.some(t => t.startsWith('psd.') || t === 'voice.speak'), ...thinking });
+const services = await openServices({ fresh: block.tools.some(t => t.startsWith('psd.') || t === 'voice.speak'), redraw: true, ...thinking });
 try {
   const { files } = services.library;
   const index = async (fileId: string) => {

@@ -7,7 +7,9 @@ import { TimingLock } from './timing-lock.ts';
 
 const Text = z.string().trim().min(1);
 
-/** All a director needs for one scene. What must be seen is already changed by the user's answers to the gaps. */
+const Absent = z.array(z.object({ need: NeedId, name: Text }));
+
+/** All a director needs for one scene. What must be seen no longer counts on anything the library lacks. */
 export const ScenePack = contract(
   'ScenePack',
   3,
@@ -16,7 +18,7 @@ export const ScenePack = contract(
     timing: TimingLock.schema,
     cast: z.array(z.object({ need: AssetNeed.schema, asset: Taken })).min(1),
     /** Wanted by this scene but not in the library. */
-    absent: z.array(z.object({ need: NeedId, name: Text })),
+    absent: Absent,
   }),
 );
 export type ScenePack = Of<typeof ScenePack>;
@@ -24,11 +26,13 @@ export type ScenePack = Of<typeof ScenePack>;
 /** All a reviewer may know: what is told, what must be seen, and who is who. Never how the director went about it. */
 export const SceneBrief = contract(
   'SceneBrief',
-  2,
+  3,
   z.object({
     scene: Scene.schema,
     /** One picture with everyone and everything, numbered. */
     who: z.object({ picture: FileName, names: z.array(z.object({ need: NeedId, name: Text, looks: Text })).min(1) }),
+    /** As in the pack: told to the user beside the scene. */
+    absent: Absent,
   }),
 );
 export type SceneBrief = Of<typeof SceneBrief>;

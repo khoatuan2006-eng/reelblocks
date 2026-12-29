@@ -22,12 +22,22 @@ export class Meanings {
     }
   }
 
-  /** How near every text comes to each question, 1 being the same. One row per question. */
-  async near(questions: readonly string[], texts: readonly string[]): Promise<Float32Array[]> {
+  get size(): number { return this.#known.size; }
+
+  has(key: string): boolean {
+    return this.#known.has(key);
+  }
+
+  async prepare(texts: readonly string[]): Promise<void> {
     // Two searches at once must not work out the same library twice.
     const learnt = this.#learning.then(() => this.#learn(texts));
     this.#learning = learnt.catch(() => {});
     await learnt;
+  }
+
+  /** How near every text comes to each question, 1 being the same. One row per question. */
+  async near(questions: readonly string[], texts: readonly string[]): Promise<Float32Array[]> {
+    await this.prepare(texts);
     const told = texts.map(t => this.#known.get(t)!);
     return (await this.#embedder.vectors(questions, 'asked')).map(asked => Float32Array.from(told, t => dot(asked, t)));
   }

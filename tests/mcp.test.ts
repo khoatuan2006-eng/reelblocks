@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -16,11 +19,15 @@ const block = defineBlock({
   draft: z.object({ text: z.string() }), brief: ({ word }) => [{ text: `chữ là ${word.text}` }, { picture: role.pictures[0]!.picture }],
   check: (_, { text }) => (text === 'đúng' ? [] : ['chưa đúng']), finish: (_, draft) => ({ word: draft }),
 });
-const big: Tool = { name: 'word.big', version: 1, offer: { about: 'phóng to', input: z.object({ times: z.number() }) }, call: async ({ times }: { times: number }) => [{ text: `to ${times} lần` }] };
+const big: Tool = { name: 'word.big', version: 1, offer: { about: 'phóng to', input: z.object({ times: z.number() }) }, call: async ({ times }: { times: number }) => {
+  if (times > 9) throw Error('to quá');
+  return [{ text: `to ${times} lần` }, ...(times > 5 ? [{ picture: role.pictures[0]!.picture }] : [])];
+} };
 
+const shown = mkdtempSync(join(tmpdir(), 'reel-anh-'));
 const work = new WorkDesk('thử'), server = await serveWork(work, files, 0);
-const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(new URL('../apps/mcp/server.ts', import.meta.url))], { env: { ...process.env, REELBLOCKS_WORK_PORT: String((server.address() as { port: number }).port), REELBLOCKS_WAIT_MS: '10' }, stdio: ['pipe', 'pipe', 'inherit'] });
-after(() => (child.kill(), server.closeAllConnections(), server.close()));
+const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(new URL('../apps/mcp/server.ts', import.meta.url))], { env: { ...process.env, REELBLOCKS_WORK_PORT: String((server.address() as { port: number }).port), REELBLOCKS_WAIT_MS: '10', REELBLOCKS_SHOW_DIR: shown }, stdio: ['pipe', 'pipe', 'inherit'] });
+after(() => (rmSync(shown, { recursive: true, force: true }), child.kill(), server.closeAllConnections(), server.close()));
 const lines = createInterface({ input: child.stdout });
 let count = 0;
 async function ask(method: string, params: object = {}): Promise<any> {
@@ -63,6 +70,24 @@ test('a job laid down for one who is told its id is handed to nobody else', asyn
   assert.ok((await use('work_next', { id: 'viec-99' })).isError);
   assert.ok(!(await use('work_submit', { id, input: { text: 'đúng' } })).isError);
   assert.equal((await running).outputs.word.text, 'đúng');
+});
+
+test('who gives what it will see a name finds it under that name, so that it can be opened in the same turn', async () => {
+  const running = new Runner({ store: new Store(':memory:'), tools: [big], limits: {}, thinkerFor: () => ({ id: 'ide/thử', executor: 'ide', think: job => work.put(job).done }) }).run(block, { word: { text: 'có tên' } });
+  await new Promise(r => setImmediate(r));
+  const [{ id }] = JSON.parse((await use('work_status')).content[0].text), at = (name: string) => join(shown, id, name);
+  const brief = await use('work_next', { id, look: 'de' });
+  assert.deepEqual([brief.content.length, brief.content[0].type], [1, 'text']);
+  assert.match(readFileSync(at('de.txt'), 'utf8'), /Bạn nhìn chữ\.[^]*word\.big[^]*chữ là có tên\n\[ảnh de-1\.png\]/);
+  assert.deepEqual(readFileSync(at('de-1.png')), readFileSync(files.pathOf(role.pictures[0]!.picture)));
+  const seen = await use('work_tool', { id, tool: 'word.big', input: { times: 6 }, look: 'a1' });
+  assert.deepEqual([seen.content.map((c: any) => c.type), seen.content[0].text, existsSync(at('a1-1.png'))], [['text'], 'to 6 lần\n[ảnh a1-1.png]', true]);
+  // A name used again never shows what it showed before.
+  assert.ok((await use('work_tool', { id, tool: 'word.big', input: { times: 10 }, look: 'a1' })).isError);
+  assert.equal(existsSync(at('a1-1.png')), false);
+  assert.ok((await use('work_tool', { id, tool: 'word.big', input: { times: 6 }, look: '../a' })).isError);
+  assert.ok(!(await use('work_submit', { id, input: { text: 'đúng' } })).isError);
+  await running;
 });
 
 test('there is no other way in', async () => {

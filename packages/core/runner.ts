@@ -29,7 +29,7 @@ export class Runner {
   /** Work under way, so that two askers of the same thing wait for one answer instead of paying for two. */
   #running = new Map<string, Promise<JobResult<any>>>();
   /** Every gate this runner came to, decided or not: the user may change their mind. */
-  #gates = new Map<string, { block: HumanBlock<any, any>; pending: Pending }>();
+  #gates = new Map<string, { block: HumanBlock<any, any>; pending: Pending; passed?: boolean }>();
 
   /** `limits` as counters are shared with whoever else holds them: the machine has them once, however many runners there are. */
   constructor(options: { store: Store; tools: Tool[]; limits: Record<string, number> | Limiters; thinkerFor?: (block: AgentBlock) => Thinker }) {
@@ -54,14 +54,15 @@ export class Runner {
       const plain = block.kind === 'agent' && !redo ? block.skip?.(given) : undefined;
       const thinker = block.kind === 'agent' && !plain ? this.#thinker(block) : undefined;
       if (redo && !thinker) throw Error(`${name} không phải block agent nên không nhận góp ý`);
+      const begins: readonly string[] = (block.kind === 'agent' && block.startsFrom) || [];
       const key = hashOf({
         block: name,
-        inputs,
+        inputs: Object.fromEntries(Object.entries(inputs).filter(([port]) => !begins.includes(port))),
         tools: tools.map(t => `${t.name}@${t.version}`),
         ...(block.kind === 'agent' && thinker && { thinker: thinker.id, role: block.role, redo }),
       });
 
-      if (block.kind === 'human') return this.#gate(block, key, name, given, inputs);
+      if (block.kind === 'human') return block.asks?.(given) === false ? this.#pass(block, key, name, given, inputs) : this.#gate(block, key, name, given, inputs);
       const before = this.#store.findJob(key);
       if (before) {
         this.#store.log(this.runId, 'reused', name, { key });
@@ -97,7 +98,7 @@ export class Runner {
 
   /** Gates that need the user now. */
   get waiting(): Pending[] {
-    return [...this.#gates.values()].map(g => g.pending).filter(p => !this.#store.decision(p.key));
+    return [...this.#gates.values()].filter(g => !g.passed && !this.#store.decision(g.pending.key)).map(g => g.pending);
   }
 
   /**
@@ -112,13 +113,22 @@ export class Runner {
       if (!said.notes.length) throw Error('Trả lại thì phải ghi góp ý');
       this.#store.approve(key, name, { verdict: 'sent back', to: said.sendBack, notes: said.notes });
     } else {
-      const own = Object.fromEntries(Object.keys(block.output).map(port => [port, pending.given[port]]));
-      const outputs = parsePorts(name, 'bản duyệt', block.output, said.approve ?? own);
+      const outputs = parsePorts(name, 'bản duyệt', block.output, said.approve ?? shownOf(block, pending.given));
       const problems = block.check(pending.given, outputs);
       if (problems.length) throw Error(`Bản sửa chưa dùng được: ${problems.join('; ')}`);
       this.#store.approve(key, name, { verdict: 'approved', outputs: Object.fromEntries(Object.entries(block.output).map(([port, c]) => [port, this.#store.putArtifact((c as { type: string }).type, outputs[port])])) });
     }
     this.#store.log(this.runId, 'decided', name, { key, verdict: 'sendBack' in said ? 'sent back' : 'approved' });
+  }
+
+  /** Kept as work that was done, for whoever looks at the film later, and never as a decision. The user may still send it back. */
+  #pass<I extends Ports, O extends Ports>(block: HumanBlock<I, O>, key: string, name: string, given: Values<I>, inputs: Record<string, string>): JobResult<O> {
+    const decision = this.#store.decision(key), pending = { key, block: name, given, inputs };
+    this.#gates.set(key, { block, pending, passed: true });
+    if (decision?.verdict === 'sent back') throw new SentBack(decision.to, decision.notes, pending);
+    const outputs = parsePorts(name, 'thứ đi qua cổng', block.output, shownOf(block, given)) as Values<O>, reused = this.#store.findJob(key) !== undefined;
+    if (!reused) this.#store.finishJob({ key, block: name, run: this.runId, inputs }, Object.fromEntries(Object.entries(block.output).map(([port, c]) => [port, { type: c.type, data: outputs[port] }])));
+    return { key, outputs, reused, pending };
   }
 
   #gate<I extends Ports, O extends Ports>(block: HumanBlock<I, O>, key: string, name: string, given: Values<I>, inputs: Record<string, string>): JobResult<O> {
@@ -159,7 +169,8 @@ export class Runner {
         throw error;
       }
       if (!job.done) throw Error(`${name}: ${thinker!.id} dừng mà chưa nộp bài`);
-      ({ draft, outputs: result } = job.done);
+      draft = job.done.draft;
+      result = 'finish' in job.done ? await job.done.finish() : job.done.outputs;
     } else result = await block.run(given, context);
     const outputs = parsePorts(name, 'đầu ra', block.output, result) as Values<O>;
     const problems = block.kind === 'code' ? (block.check?.(given, outputs) ?? []) : [];
@@ -250,3 +261,6 @@ function parsePorts(block: string, side: string, ports: Ports, values: Record<st
 }
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** What a gate lets through when nobody changes it: the ports it was given and hands on. */
+const shownOf = (block: HumanBlock<any, any>, given: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.keys(block.output).map(port => [port, given[port]]));

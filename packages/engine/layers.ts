@@ -26,6 +26,10 @@ export const swell = ({ effect, local, frames }: Running): number => {
 /** In units of the place, at strength 1. */
 const LINE = 4, GLOW = 22;
 
+/** How far they reach past a shape, in pixels, or null for what may go anywhere. */
+export const reachOf = ({ name, strength }: Effect, unit: number): number | null =>
+  name === 'electric' || name === 'rays' ? null : 2 + (name === 'glow' ? (3 * GLOW) / 2 : LINE) * strength * unit;
+
 /** What these effects add around a shape, to be laid under it. */
 export function around(shape: Canvas, run: Running, unit: number): Canvas {
   const { name, color, strength } = run.effect, there = swell(run), flat = covered(shape, HEX[color], 1);

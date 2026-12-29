@@ -20,12 +20,15 @@ const needShape = z.object({
   kind: z.enum(['role', 'place', 'prop']),
   name: Text,
   looks: Text,
+  purpose: Text.optional(),
+  must: z.array(Text).optional(),
+  nice: z.array(Text).optional(),
   /** The role that carries or wears it, for a prop that belongs to someone. */
   usedBy: NeedId.nullable(),
   neededFor: z.array(MustSeeId),
   quotes: z.array(Verbatim),
 });
-export const AssetNeed = contract('AssetNeed', 1, needShape);
+export const AssetNeed = contract('AssetNeed', 2, needShape);
 export type AssetNeed = Of<typeof AssetNeed>;
 
 /** What a viewer has to see while the beat is read. The director stages it and the reviewer looks for it. */
@@ -70,5 +73,5 @@ export const Scene = contract('Scene', 3, sceneShape);
 export type Scene = Of<typeof Scene>;
 
 /** Everything the film must show, scene by scene. References between its parts are checked by story.facts. */
-export const StoryFacts = contract('StoryFacts', 3, z.object({ needs: z.array(needShape), scenes: z.array(sceneShape).min(1) }));
+export const StoryFacts = contract('StoryFacts', 4, z.object({ needs: z.array(needShape), scenes: z.array(sceneShape).min(1) }));
 export type StoryFacts = Of<typeof StoryFacts>;

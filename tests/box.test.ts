@@ -1,7 +1,7 @@
 // The lock Antigravity asks before each tool (BLUEPRINT 6): what is outside the box, or not understood, is refused.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -17,6 +17,19 @@ test('the tools of the box and what they hand over are let through', () => {
   assert.equal(asked('call_mcp_tool', { ServerName: 'reelblocks', ToolName: 'work_submit' }), 'auto_approve');
   assert.equal(asked('read_file', { Path: join(brain, 'abc-1/.system_generated/steps/2/media_24.jpg') }), 'auto_approve');
   assert.equal(asked('read_file', { Path: join(homedir(), '.gemini/antigravity-cli/mcp/reelblocks/instructions.md') }), 'auto_approve');
+});
+
+test('what a job was shown under a name may be opened, and nothing beside it', () => {
+  const shown = join(folder, '../anh/viec-987654'), said = (path: string) => JSON.parse(spawnSync(process.execPath, ['box.mjs'], { cwd: folder, input: JSON.stringify({ conversationId: 'abc-1', toolCall: { name: 'read_file', args: { Path: path } } }), encoding: 'utf8' }).stdout);
+  mkdirSync(shown, { recursive: true });
+  try {
+    for (const name of ['a1-1.jpg', 'de.txt', 'lạ.json']) writeFileSync(join(shown, name), 'x');
+    assert.deepEqual(['a1-1.jpg', 'de.txt', 'lạ.json', '../../AGENTS.md'].map(name => said(join(shown, name)).decision), ['auto_approve', 'auto_approve', 'deny', 'deny']);
+    const missing = said(join(shown, 'a1-2.jpg'));
+    assert.ok(missing.decision === 'deny' && /không có ảnh này/.test(missing.reason));
+  } finally {
+    rmSync(shown, { recursive: true, force: true });
+  }
 });
 
 test('everything else is refused, also when the question makes no sense', () => {

@@ -5,6 +5,7 @@ import type { Contract, Ports } from './contract.ts';
 import { SentBack, Waiting, type Pending } from './gate.ts';
 import { canonical, hashOf } from './hash.ts';
 import type { JobResult, Runner } from './runner.ts';
+import type { Memory } from './store.ts';
 
 const Node = z.strictObject({
   /** `<block>@<version>` */
@@ -57,6 +58,13 @@ interface Shape {
   type: string | null;
   schema: z.ZodType;
 }
+export interface RunOptions {
+  /** What this film keeps between runs. Without it, work whose parts changed is begun anew. */
+  memory?: Memory;
+  /** True: no further scene is begun in this run. The one at work is finished. */
+  hold?: () => boolean;
+}
+
 /** Where a name is looked up: inside the group first, then outside. */
 interface Place {
   nodes: Record<string, Node | Group>;
@@ -123,12 +131,12 @@ export class Flow {
     return Object.entries(this.#nodes).flatMap(([name, node]) => (isGroup(node) ? Object.entries(node.nodes).map(([inner, n]) => one(`${name}.${inner}`, n, true, name)) : [one(name, node, node.each !== undefined)]));
   }
 
-  /** Goes as far as it can. `onStep` hears of every node as its work starts and as it ends, again when it was done over. */
-  async run(runner: Runner, given: Record<string, unknown>, onStep: (step: Step) => void = () => {}): Promise<{ done: boolean; steps: Step[] }> {
+  /** Goes as far as it can, or as `hold` lets it. `onStep` hears of every node as its work starts and as it ends, again when it was done over. */
+  async run(runner: Runner, given: Record<string, unknown>, onStep: (step: Step) => void = () => {}, options: RunOptions = {}): Promise<{ done: boolean; steps: Step[] }> {
     for (const [name, { type, schema }] of this.#wanted) if (!schema.safeParse(given[name]).success) throw Error(`Flow "${this.id}" cần "${name}" kiểu ${type}`);
     const redo = new Map<string, Redo>(), rounds = new Map<string, number>(), tries = new Map<string, Try[]>();
     for (;;) {
-      const pass = new Pass(this.#nodes, this.#blocks, runner, given, redo, rounds, tries, onStep);
+      const pass = new Pass(this.#nodes, this.#blocks, runner, given, redo, rounds, tries, onStep, options);
       await pass.finish();
       for (const [target, before] of pass.back) before ? redo.set(target, before) : redo.delete(target);
       if (!pass.returns.length && !pass.back.size) return { done: pass.steps.every(s => s.state === 'done' || this.#aside.has(s.at.split('/')[0]!)), steps: pass.steps };
@@ -304,6 +312,9 @@ function whole(port: string, shape: Shape | null): Contract {
 /** One go at work that was judged. */
 interface Try {
   faults: number;
+  /** Exact inputs shown to the judge. Rebuilding the plan may have left all of them unchanged. */
+  judged: string;
+  target: string;
   /** What the work was done over from, and a sign of what else it was made of. With the same two it is in the store. */
   redo: Redo | undefined;
   /** What the judge knew then of the time before. */
@@ -332,11 +343,15 @@ class Pass {
   /** Jobs that came to a result. Asking `#jobs` for one that waits for the asker would never end. */
   readonly #ended = new Map<string, JobResult<any>>();
   readonly #onStep: (step: Step) => void;
+  readonly #options: RunOptions;
+  /** Whether a scene may begin, asked once for each. */
+  readonly #held = new Map<string, boolean>();
   readonly #top: Place;
   readonly #jobs = new Map<string, Promise<JobResult<any>>>();
   readonly #items = new Map<string, Promise<Place[]>>();
 
-  constructor(nodes: Record<string, Node | Group>, blocks: Map<string, Block<any, any>>, runner: Runner, given: Record<string, unknown>, redo: Map<string, Redo>, rounds: Map<string, number>, tries: Map<string, Try[]>, onStep: (step: Step) => void) {
+  constructor(nodes: Record<string, Node | Group>, blocks: Map<string, Block<any, any>>, runner: Runner, given: Record<string, unknown>, redo: Map<string, Redo>, rounds: Map<string, number>, tries: Map<string, Try[]>, onStep: (step: Step) => void, options: RunOptions) {
+    this.#options = options;
     this.#blocks = blocks;
     this.#runner = runner;
     this.#given = given;
@@ -393,16 +408,24 @@ class Pass {
       };
       try {
         if (inGroup && place.before) await settled(Object.keys(place.nodes).map(n => this.#job(n, place.before!)));
+        if (inGroup && this.#holds(place.prefix)) throw new Blocked('chờ giữa hai cảnh');
         await Promise.allSettled((node.after ?? []).map(first => this.#all(first)));
         const input = Object.fromEntries(await Promise.all(Object.entries(node.in).map(async ([port, wire]) => [port, await this.#value(wire, place)] as const)));
-        this.#inputs.set(at, hashOf(input));
-        const result = await this.#runner.run(block, input, this.#redo.get(at), started => ((key = started), tell({ state: 'running' })));
+        const judged = hashOf(input);
+        this.#inputs.set(at, judged);
+        // Within one automatic repair loop, reuse the exact review (including its original
+        // revision key). A user's own request clears these tries and starts a new loop.
+        const repeated = block.kind === 'agent' && block.keeps && block.faults
+          ? this.#tries.get(at)?.find(t => t.judged === judged && this.#inputs.get(t.target) === t.input) : undefined;
+        const note = repeated ? repeated.before : this.#redo.get(at), made = this.#madeOf(at, block, input);
+        const result = await this.#runner.run(block, input, note ?? made?.redo, started => ((key = started), tell({ state: 'running' })));
+        made?.done(note, result.draft);
         key = result.key;
         this.#ended.set(at, result);
         // What this flow has nobody for goes on to the user, who reads it in the outputs.
         const back = block.kind === 'agent' && node.sendBack ? (block.sendBack?.(input, result.outputs) ?? []).filter(b => node.sendBack![b.to] !== undefined) : [];
         // Nobody may argue for ever: after `max` rounds the best try goes on as it is, and the user sees what is wrong with it.
-        const again = back.length > 0 && (this.#rounds.get(at) ?? 0) < node.max!;
+        const again = !repeated && back.length > 0 && (this.#rounds.get(at) ?? 0) < node.max!;
         if (block.kind === 'agent' && block.faults && this.#wasBetter(at, node, place, block.faults(input, result.outputs), again)) throw new Blocked('lấy lại bản ít lỗi hơn');
         if (again) {
           for (const { to, notes } of back) await this.#return(at, node, place, to, notes, false);
@@ -429,6 +452,28 @@ class Pass {
     });
   }
 
+  #holds(place: string): boolean {
+    return this.#held.get(place) ?? this.#held.set(place, this.#options.hold?.() ?? false).get(place)!;
+  }
+
+  /**
+   * Work on a bench is dear, so when only something it is made of has changed since an earlier run, it goes on from what was
+   * made then. Which draft it went on from is kept too, or the same question would find no answer the next time.
+   */
+  #madeOf(at: string, block: Block<any, any>, input: Record<string, unknown>): { redo: Redo | undefined; done(note: Redo | undefined, draft: unknown): void } | undefined {
+    const { memory } = this.#options;
+    if (!memory || block.kind !== 'agent' || !block.bench) return undefined;
+    const begins = (block.startsFrom ?? []) as readonly string[], sign = `${at} ${hashOf(Object.fromEntries(Object.entries(input).filter(([port]) => !begins.includes(port))))}`, last = `${at} cuối`;
+    const known = memory.recall(sign) as { redo: Redo | null } | undefined, before = known ? undefined : memory.recall(last), redo = known ? (known.redo ?? undefined) : before && { notes: [], draft: before.draft };
+    return {
+      redo,
+      done(note, draft) {
+        if (!note) memory.remember(sign, { redo: redo ?? null });
+        if (draft !== undefined) memory.remember(last, { draft });
+      },
+    };
+  }
+
   /**
    * Remembers this try for later or, when there is no later, tells whether an earlier one had less wrong with it, and
    * puts that one back. It is only looked for where one node next to the judge does the work: more of them would not
@@ -440,7 +485,7 @@ class Pass {
     const target = place === this.#top ? beside[0]! : `${place.prefix}/${beside[0]}`, input = this.#inputs.get(target);
     if (input === undefined) return false;
     const before = this.#tries.get(at) ?? [];
-    if (again) return this.#tries.set(at, [...before, { faults, redo: this.#redo.get(target), before: this.#redo.get(at), input }]), false;
+    if (again) return this.#tries.set(at, [...before, { faults, target, judged: this.#inputs.get(at)!, redo: this.#redo.get(target), before: this.#redo.get(at), input }]), false;
     const best = before.filter(t => t.input === input).sort((a, b) => a.faults - b.faults)[0];
     if (!best || best.faults >= faults) return false;
     this.back.set(target, best.redo);

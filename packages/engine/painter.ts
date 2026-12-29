@@ -7,7 +7,7 @@ import type { Film } from './stage.ts';
 export interface Order {
   folder: string;
   film: Film;
-  beats: Beat[];
+  beats: Pick<Beat, 'id' | 'quote'>[];
   width: number;
 }
 

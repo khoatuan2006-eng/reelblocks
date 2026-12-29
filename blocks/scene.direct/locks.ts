@@ -1,9 +1,7 @@
 import type { Feedback } from '#core';
-import type { CutDraft, Mark, ScenePack, Thing } from '#contracts';
-import { beatOf, type Draft } from './rules.ts';
-
-/** Stands where a picture of a replaced asset was. No asset has it, so the cut cannot be handed in before a new one is chosen. */
-const GONE = '(tranh cũ)';
+import type { ScenePack } from '#contracts';
+import { beatOf, GONE, type Sketch, type TimedCut } from '#sketch';
+import type { Draft } from './rules.ts';
 
 type Cast = ScenePack['cast'];
 /** Which card plays each need. */
@@ -13,27 +11,33 @@ export const cardsOf = (cast: Cast): Record<string, string> => Object.fromEntrie
 export const recast = ({ cast: then }: Pick<Draft, 'cast'>, cast: Cast): string[] =>
   Object.entries(cardsOf(cast)).filter(([need, card]) => then[need] !== undefined && then[need] !== card).map(([need]) => need);
 
-/** The draft with every look of those needs taken out, and all that was arranged around them left as it was. */
-export function undressed({ cuts, marks }: Pick<Draft, 'cuts' | 'marks'>, needs: string[], cast: Cast): { cuts: CutDraft[]; marks: Mark[] } {
-  const hasFaces = (need: string) => cast.some(c => c.need.id === need && c.asset.faces.length);
-  const strip = (t: Thing): Thing => ({
-    ...t, picture: GONE, face: hasFaces(t.what) ? GONE : null,
-    steps: t.steps.map(({ picture, face, ...rest }) => ({ ...rest, ...(picture !== undefined && { picture: GONE }), ...(face !== undefined && { face: hasFaces(t.what) ? GONE : null }) })),
-  });
+/** The needs that nothing played when the draft was written, with the beats that want them seen. A draft that names no cast says nothing about that. */
+export const newcomers = ({ cast: then }: Pick<Draft, 'cast'>, { cast, scene }: ScenePack): { need: string; beats: string[] }[] =>
+  Object.keys(then).length ? cast.filter(c => then[c.need.id] === undefined).map(({ need: { id } }) => ({ need: id, beats: scene.beats.filter(b => b.mustSee.some(m => m.uses.includes(id))).map(b => b.id) })) : [];
+
+/** The sketch with every look of those needs taken out, and all that was arranged around them left as it was. */
+export function undressed<S extends Sketch>(sketch: S, needs: string[], cast: Cast): S {
+  const faceOf = (need: string) => (cast.some(c => c.need.id === need && c.asset.faces.length) ? GONE : null);
+  const playedBy = (who: string, place?: string) => sketch.stages.filter(s => place === undefined || s.place === place).flatMap(s => s.things).find(t => t.name === who)?.what ?? '';
   return {
-    cuts: cuts.map(c => ({ ...c, ...(needs.includes(c.place) && { placePicture: GONE }), things: c.things.map(t => (needs.includes(t.what) ? strip(t) : t)) })),
-    marks: marks.filter(m => !needs.includes(m.what)),
+    ...sketch,
+    stages: sketch.stages.map(s => ({ ...s, ...(needs.includes(s.place) && { placePicture: GONE }), things: s.things.map(t => (needs.includes(t.what) ? { ...t, picture: GONE, face: faceOf(t.what) } : t)) })),
+    actions: sketch.actions.map(a => {
+      const what = playedBy(a.who, a.place);
+      return needs.includes(what) ? { ...a, ...(a.picture !== undefined && { picture: GONE }), ...(a.face !== undefined && { face: faceOf(what) }) } : a;
+    }),
+    marks: sketch.marks.filter(m => !needs.includes(m.what)),
   };
 }
 
-export const isUndressed = ({ placePicture, things }: CutDraft): boolean =>
+export const isUndressed = ({ placePicture, things }: Pick<TimedCut, 'placePicture' | 'things'>): boolean =>
   placePicture === GONE || things.some(t => [t.picture, t.face, ...t.steps.flatMap(s => [s.picture, s.face])].includes(GONE));
 
 /**
  * The cuts that remarks are about: the one they are pinned to, or all of a beat, and every cut their words name. The page
  * shows the user "cut 3.1" for b3.1. A remark on a thing is about every cut that has it, and one that names nothing is about them all.
  */
-export function meantBy(notes: readonly Feedback[], cuts: CutDraft[]): Set<string> {
+export function meantBy(notes: readonly Feedback[], cuts: { id: string; place: string; things: { what: string }[] }[]): Set<string> {
   const all = cuts.map(c => c.id), of = (beat: string) => all.filter(id => beatOf(id) === beat);
   return new Set(notes.flatMap(({ about, text }) => {
     const pinned = about === null ? [] : all.includes(about) ? [about] : of(beatOf(about));

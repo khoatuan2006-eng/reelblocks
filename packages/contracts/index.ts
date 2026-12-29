@@ -3,13 +3,14 @@ export { AssetIndex, type Shape, type FaceSource, type LayerRef } from './asset-
 export { AssetSheet, type SheetCell } from './asset-sheet.ts';
 export { AssetCards, AssetCard, CardId, type CardKind } from './asset-cards.ts';
 export { FaceSet, FaceSheet, FaceTasks, FaceWord, FaceWords, MOODS, type Mood } from './faces.ts';
-export { Acts, CastAsks, CastChoice, CastingLock, Taken, type Cutout, type GapAnswer } from './casting.ts';
+export { Acts, CastAsks, CastChoice, CastingLock, AddedAssets, Taken, type Cutout } from './casting.ts';
 export { StorySource, StoryFacts, Scene, AssetNeed, NeedId, MustSeeId, SceneId, BeatId, type Beat, type MustSee } from './story-facts.ts';
 export { TimingLock, Voice, FPS, spoken, phrasesOf, lettersBy, secondOf } from './timing-lock.ts';
-export { ScenePlan, FrameSet, SceneState, Cut, CutDraft, CutByNumber, entryOf, CutId, Mark, MusicDraft, VIEW, type Step, type Thing, type Words } from './scene-plan.ts';
-export { COLORS, Effect, EFFECTS, fadeOf, kindOf, layersOf, misplaced, type Color, type EffectKind } from './effects.ts';
+export { ScenePlan, FrameSet, SceneState, Cut, CutDraft, entryOf, CutId, Mark, MusicDraft, VIEW, Look, Sound, Thing, Words, handedOn, stepShape, type Step } from './scene-plan.ts';
+export { COLORS, Effect, Moment, Size, Spot, ThingName, Tilt, EFFECTS, fadeOf, kindOf, layersOf, misplaced, type Color, type EffectKind } from './effects.ts';
 export { ScenePack, SceneBrief, ReviewReport, ReviewDraft, signsOf } from './scene-pack.ts';
 export { SceneBoard, DirectorNotes, NotesDraft, BoardDraft, BoardCut, Layout, wordsOf, boardFrames } from './scene-board.ts';
 export { SceneVideo, Video } from './video.ts';
 export type { Approved, ExamGiven, ExampleName, ExampleScene } from './exam.ts';
 export { EditStep, Hex } from './picture-edit.ts';
+export { Drawing, type GeneratedPicture } from './drawing.ts';

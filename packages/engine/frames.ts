@@ -2,7 +2,8 @@ import { createCanvas, type Canvas, type SKRSContext2D as Context } from '@napi-
 import type { Files, Tool } from '#core';
 import { entryOf, VIEW, type Beat, type Box, type Mark, type Taken } from '#contracts';
 import { Theatre } from './draw.ts';
-import { at, facesAt, frameOf, gauge, inPicture, lookAt, through, type Film } from './stage.ts';
+import { at, facesAt, frameOf, inPicture, lookAt, through, type Film } from './stage.ts';
+import { gauge } from '#sketch';
 import { boxOf, label } from './words.ts';
 
 export interface FrameJob {

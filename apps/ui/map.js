@@ -8,13 +8,13 @@ import { faceOf, isBare, partOf } from './shows.js';
  * get when all of it is in sight; a window has height to spare.
  */
 export const PLACES = {
-  source: { x: 0, w: 270, stack: 'story' }, facts: { x: 0, w: 270, stack: 'story' }, okStory: { x: 0, w: 270, stack: 'story' },
+  source: { x: 0, w: 270, stack: 'story' }, facts: { x: 0, w: 270, stack: 'story' },
   scout: { x: 340, w: 230, stack: 'library' }, index: { x: 340, w: 230, stack: 'library' }, sheet: { x: 340, w: 230, stack: 'library' }, describe: { x: 340, w: 230, stack: 'library' },
   asks: { x: 640, w: 350, stack: 'cast' }, cast: { x: 640, w: 350, stack: 'cast' }, edit: { x: 640, w: 350, stack: 'cast' }, join: { x: 640, w: 350, stack: 'cast' }, okCasting: { x: 640, w: 350, stack: 'cast' }, faceList: { x: 640, w: 350, stack: 'cast' }, faceSheet: { x: 640, w: 350, stack: 'cast' }, faceWords: { x: 640, w: 350, stack: 'cast' }, faces: { x: 640, w: 350, stack: 'cast' }, timing: { x: 640, w: 350, stack: 'cast' },
-  pack: { x: 1050, w: 40 }, direct: { x: 1140, w: 570 }, review: { x: 1140, w: 250 }, render: { x: 1410, w: 300 }, okScene: { x: 1410, w: 300 }, all: { x: 1140, w: 570 },
+  pack: { x: 1050, w: 40 }, direct: { x: 1140, w: 570 }, render: { x: 1140, w: 300 }, okScene: { x: 1470, w: 240 }, all: { x: 1140, w: 570 },
   video: { x: 1780, w: 430 },
 };
-const LANE = ['pack', 'direct', 'review', 'render', 'okScene'];
+const LANE = ['pack', 'direct', 'render', 'okScene'];
 const DOTS = new Set(['index', 'asks', 'join', 'faceList', 'faces', 'pack']);
 /** They only help: one file that cannot be read stops nothing. */
 const HELPERS = new Set(['scout', 'index', 'sheet', 'describe', 'faceSheet', 'faceWords']);
@@ -30,9 +30,9 @@ export function nodesOf(model) {
   for (const [i, { prefix, title }] of lanes.entries()) {
     const own = model.steps.filter(s => s.at.startsWith(prefix) && LANE.includes(s.at.slice(prefix.length))), signed = own.some(s => s.at === `${prefix}okScene` && s.state === 'done'), direct = own.find(s => s.at === `${prefix}direct`);
     const before = lanes[i - 1], begun = own.some(s => s.state !== 'blocked');
-    // One row for a scene that is signed, and for one that has to wait for its turn.
+    // One row for a scene that is done, and for one that has to wait for its turn.
     const folded = lanes.length > 1 && (signed || (i > 0 && !begun)) && !model.unfolded.has(prefix);
-    const first = before && !model.steps.some(s => s.at === `${before.prefix}okScene` && s.state === 'done') ? `chờ duyệt cảnh ${i}` : undefined;
+    const first = before && !model.steps.some(s => s.at === `${before.prefix}okScene` && s.state === 'done') ? `chờ cảnh ${i}` : undefined;
     const label = name => (lanes.length > 1 && name !== 'pack' ? `${NAMES[name]} ${i + 1}` : NAMES[name]);
     for (const d of inner) {
       const name = d.name.split('.').at(-1);
@@ -127,9 +127,8 @@ function arrange(nodes) {
       top[`${lane}direct`] = y;
       top[`${lane}pack`] = middle(`${lane}direct`) - 20;
       y += tall(`${lane}direct`) + GAP;
-      top[`${lane}review`] = top[`${lane}render`] = y;
-      top[`${lane}okScene`] = y + tall(`${lane}render`) + 44;
-      y = Math.max(y + tall(`${lane}review`), top[`${lane}okScene`] + tall(`${lane}okScene`)) + GAP + 30;
+      top[`${lane}render`] = top[`${lane}okScene`] = y;
+      y += Math.max(tall(`${lane}render`), tall(`${lane}okScene`)) + GAP + 30;
     }
   }
   const highs = [...stacks.values()].map(s => s.reduce((n, { id }) => n + tall(id) + GAP, -GAP)), all = Math.max(...highs, 0, y - GAP);

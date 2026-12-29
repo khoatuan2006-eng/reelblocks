@@ -47,7 +47,7 @@ export class AgentJob<I extends Ports = Ports, O extends Ports = Ports, D = any>
   readonly opening: Part[];
   readonly offers: Offer[];
   /** Set once the work was accepted. */
-  done?: { draft: D; outputs: Values<O> };
+  done?: { draft: D; outputs: Values<O> } | { draft: D; finish: () => Promise<Values<O>> };
   readonly #input: Values<I>;
   readonly #desk: Desk;
   readonly #calls: { tool: string; input: unknown }[] = [];
@@ -138,7 +138,8 @@ export class AgentJob<I extends Ports = Ports, O extends Ports = Ports, D = any>
     if (problems.length) return refuse(`Bài chưa được nhận. Sửa các lỗi sau rồi nộp lại toàn bộ:\n- ${problems.join('\n- ')}`);
     const owed = owing ? (this.block.owed?.(this.#input, draft, this.#desk) ?? []) : [];
     if (owed.length) return refuse(`Chưa nộp được, còn việc phải làm trước:\n- ${owed.join('\n- ')}`);
-    this.done = { draft, outputs: await this.block.finish(this.#input, draft, this.#desk) };
+    const finish = async () => this.block.finish(this.#input, draft, this.#desk);
+    this.done = this.block.finishAfterThink ? { draft, finish } : { draft, outputs: await finish() };
     return taken;
   }
 }

@@ -1,10 +1,11 @@
 // What is held: it sits at a marked spot in every pose, is let go and taken again, and never jumps or changes its size by that.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CutDraft, type Mark, type ScenePack, type SceneState, type Taken } from '#contracts';
+import { CutDraft, type Mark, type ScenePack, type Taken } from '#contracts';
 import { framesDrawTool, type FrameJob, type Frames } from '#engine';
 import { thingAt, type Film } from '../packages/engine/stage.ts';
-import { momentsOf, notesOn, standing, timed, wrongIn } from '../blocks/scene.direct/rules.ts';
+import { momentsOf, standing, timed } from '#sketch';
+import { wrongThings } from '../blocks/scene.direct/rules.ts';
 import { colorAt, cut, files, pack, prop, role, room } from './helpers/stage.ts';
 
 const cast: Record<string, Taken> = { lan: role, minh: role, phong: room, thu: prop };
@@ -66,7 +67,7 @@ test('let go in the middle of a walk, it goes on from where it is and comes to r
 test('whoever holds it may take another pose at the very moment it changes hands', () => {
   const raises = { ...lan, steps: [{ at: 0.5, until: 0.5, picture: 'giơ tay' }] }, draws = { ...thu, spot: 'lung', steps: [{ at: 0.5, until: 0.5, spot: 'tay' }] };
   assert.deepEqual([lies([raises, draws], 0.48), lies([raises, draws], 0.7)], [[400, 360, 100, 0], [620, 240, 100, 90]]);
-  assert.deepEqual(wrongIn(CutDraft.parse(cut('b1.1', { things: [raises, draws] })), both, [], marks), []);
+  assert.deepEqual(wrongThings(CutDraft.parse(cut('b1.1', { things: [raises, draws] })).things, both.cast, marks), []);
   const lets = [raises, { ...thu, steps: [{ at: 0.5, until: 0.9, on: null, x: 900, y: 600, tilt: 0 }] }];
   assert.deepEqual([lies(lets, 0.48), lies(lets, 0.5)], [[500, 400, 100, 0], [500, 400, 100, 0]], 'rơi từ tay của dáng cũ');
   const turns = [{ ...lan, steps: [{ at: 0.5, until: 0.5, mirror: true }] }, lets[1]!], film = filmOf(turns), next = filmOf(standing(CutDraft.parse(cut('b1.1', { things: turns }))));
@@ -105,7 +106,7 @@ test('it is drawn right before its holder or right behind, and what covers the h
 });
 
 test('a cut that cannot be drawn so is not taken, and it is said why', () => {
-  const wrong = (things: object[], known = marks) => wrongIn(CutDraft.parse(cut('b1.1', { things })), both, [], known).join('|');
+  const wrong = (things: object[], known = marks) => wrongThings(CutDraft.parse(cut('b1.1', { things })).things, both.cast, known).join('|');
   const raises = { ...lan, steps: [{ at: 0.5, until: 0.5, picture: 'giơ tay' }] };
   assert.equal(wrong([raises, thu]), '');
   assert.match(wrong([raises, { ...thu, spot: 'lung' }]), /"thu".*"lung".*hình số 2 của "lan".*cast\.mark/);
@@ -134,15 +135,9 @@ test('the next cut and the next scene know who holds what, and at which spot', (
     const film = filmOf(things), next = filmOf(end(things));
     const [then, now] = [thingAt(film, film.cuts[0]!, 0, 'thu', 59), thingAt(next, next.cuts[0]!, 0, 'thu', 0)];
     then.matrix.forEach((v, k) => assert.ok(Math.abs(v - now.matrix[k]!) < (k < 4 ? 0.03 : 12), `${about}, số ${k}: ${v} và ${now.matrix[k]}`));
-    const [a, b] = [CutDraft.parse(cut('b1.1', { things })), CutDraft.parse(cut('b2.1', { things: end(things) }))];
-    assert.deepEqual(notesOn(b, [a, b], null, pack), [], about);
   }
   assert.deepEqual(end([{ ...lan, steps: [{ at: 0, until: 1, x: -400 }] }, thu]).map(t => t.name), [], 'người đi khỏi thì vật đi theo');
   assert.deepEqual(end([{ ...lan, steps: [{ at: 0.5, until: 1, x: -400 }] }, { ...thu, steps: [{ at: 0.2, until: 0.4, on: null, x: 500, y: 590, tilt: 0 }] }]).map(t => t.name), ['thu'], 'đã tháo thì ở lại');
-  const moved = CutDraft.parse(cut('b2.1', { things: [lan, { ...thu, spot: 'lung' }] })), first = CutDraft.parse(cut('b1.1', { things: [lan, thu] }));
-  assert.match(notesOn(moved, [first, moved], null, pack).join(), /"thu": cuối b1\.1 ở "tay" của "lan" cỡ 100, đầu b2\.1 ở "lung" của "lan" cỡ 100/);
-  const before: SceneState = { marks, places: [{ place: 'phong', scene: 'S00', things: end([lan, thu]) }] };
-  assert.deepEqual(notesOn(first, [first], before, pack), []);
 });
 
 test('the moment something changes hands is looked at', () => {

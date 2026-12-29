@@ -6,7 +6,7 @@ import { CutDraft, type Box, type Taken } from '#contracts';
 import { Theatre } from '../packages/engine/draw.ts';
 import { guides, lidsOf, sleepOf } from '../packages/engine/lids.ts';
 import { thingAt, type Film } from '../packages/engine/stage.ts';
-import { timed } from '../blocks/scene.direct/rules.ts';
+import { timed } from '#sketch';
 import { cut, files, pack, role, room } from './helpers/stage.ts';
 
 const W = 120, H = 90, INK = '#101010', EYES = [35, 85] as const, box: Box = [90, 105, 210, 195];

@@ -16,9 +16,10 @@ const allowed: Record<string, RegExp> = {
   'packages/assets': /^(node:|zod$|#core$|#contracts$)/,
   'packages/audio': /^(node:|zod$|#core$|#contracts$)/,
   'packages/knowledge': /^(node:sqlite$|zod$|#core$|#contracts$)/,
-  'packages/engine': /^(node:|@napi-rs\/canvas$|gl$|zod$|#core$|#contracts$)/,
+  'packages/engine': /^(node:|@napi-rs\/canvas$|gl$|zod$|#core$|#contracts$|#sketch$)/,
+  'packages/sketch': /^(zod$|#core$|#contracts$)/,
   'packages/models': /^(node:|zod$|#core$|@anthropic-ai\/sdk)/,
-  blocks: /^(zod|#core|#contracts)$/,
+  blocks: /^(zod|#core|#contracts|#sketch)$/,
 };
 
 test('every package and block stays inside its borders', () => {

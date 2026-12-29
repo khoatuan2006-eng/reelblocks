@@ -1,5 +1,6 @@
 node_modules/
 data/
+ide-workspace/anh/
 config/paths.local.json
 *.psd
 __pycache__/

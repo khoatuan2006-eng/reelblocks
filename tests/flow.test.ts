@@ -33,7 +33,7 @@ const file = () => ({
       nodes: {
         write: { block: 'line.write@1', in: { word: '$each', last: '$prev.write.line' } as Record<string, string>, sendBack: undefined as Record<string, string> | undefined, max: undefined as number | undefined },
         judge: { block: 'line.judge@1', in: { line: 'write.line' }, sendBack: { line: 'write' }, max: 2 as number | undefined },
-        ok: { block: 'gate.approve@3', in: { item: 'write.line', verdict: 'judge.verdict' }, sendBack: { line: 'write' } },
+        ok: { block: 'gate.approve@4', in: { item: 'write.line', verdict: 'judge.verdict' }, sendBack: { line: 'write' } },
       },
     },
     poem: { block: 'poem.join@1', in: { lines: 'verse[*].ok.item' } },
@@ -138,6 +138,31 @@ test('the reviewer sends back a few times, then the user sees it anyway; the use
   assert.ok((await flow.run(later, { words: one })).done);
 });
 
+test('an automatic repair that changes nothing reaches the user with the original failed review, without a second judgement', async () => {
+  const store = new Store(':memory:'), one = { words: { words: [words.words[0]!] } };
+  const keeping = defineBlock({ ...judge, keeps: ({ verdict }) => verdict, faults: (_, { verdict }) => verdict.good ? 0 : 100 });
+  const flow = new Flow(lined(), { ...all, 'line.judge': keeping });
+  const { thinker, asked } = player((name, n) => name === 'line.write' ? { text: n <= 2 ? 'cũ' : 'mới' } : { good: n > 1 });
+  const open = () => new Runner({ store, tools: [], limits: {}, thinkerFor: () => thinker });
+  try {
+    const first = await flow.run(open(), one);
+    const gate = first.steps.find(s => s.at === 'verse/w1/ok')!.gate!;
+    assert.deepEqual(at(first.steps, 'waiting'), ['verse/w1/ok']);
+    assert.deepEqual(gate.given.verdict, { good: false });
+    assert.deepEqual(asked, ['line.write', 'line.judge', 'line.write']);
+    const later = open();
+    await flow.run(later, one);
+    assert.equal(later.waiting[0]!.key, gate.key);
+    assert.equal(asked.length, 3);
+    later.decide(gate.key, { sendBack: 'line', notes: [{ by: 'user', about: null, text: 'Thử cách khác' }] });
+    const next = await flow.run(later, one);
+    const changed = next.steps.find(s => s.at === 'verse/w1/ok')!.gate!;
+    assert.notEqual(changed.key, gate.key);
+    assert.deepEqual(changed.given.verdict, { good: true });
+    assert.deepEqual(asked.slice(3), ['line.write', 'line.judge']);
+  } finally { store.close(); }
+});
+
 test('when nothing may be sent back any more, the user gets the try with least wrong in it, not the last', async () => {
   // Faults of the 1st, 2nd and 3rd try, and which of them the user should see.
   const counted = defineBlock({ ...judge, faults: ({ line }) => Number(/\d+$/.exec(line.text)![0]) });
@@ -240,6 +265,43 @@ test('a list with nothing in it holds nobody up', async () => {
   assert.deepEqual(await made([{ id: 'a', text: 'mưa' }]), [true, ['list', 'up/a', 'poem']]);
   assert.deepEqual(await made([]), [true, ['list', 'poem']]);
   assert.deepEqual(await made([], ['up']), [true, ['list', 'poem']], 'cũng không giữ chân node chạy sau nó');
+});
+
+test('finished work is not done over because what it only started from is otherwise now', async () => {
+  const { thinker, asked } = player((_, n) => ({ text: `câu ${n}` })), runner = new Runner({ store: new Store(':memory:'), tools: [], limits: {}, thinkerFor: () => thinker });
+  const starting = defineBlock({ ...write, startsFrom: ['last'] }), word = words.words[0]!, from = (text: string) => ({ word, last: { id: 'w0', text } });
+  const first = await runner.run(starting, from('cũ'));
+  assert.deepEqual(await runner.run(starting, from('mới')), { ...first, reused: true });
+  assert.equal((await runner.run(starting, { ...from('mới'), word: words.words[1]! })).reused, false);
+  assert.equal(asked.length, 2);
+});
+
+test('work made before is gone on from when what it is made of changes, also after the program was closed', async () => {
+  const told: string[] = [], store = new Store(':memory:'), memory = store.memoryOf('phim');
+  const { thinker } = player((name, n, said) => (name === 'line.write' ? (told.push(said), { text: `bản ${told.length}` }) : { good: true }));
+  const bench = defineBlock({ ...write, startsFrom: ['last'], bench: (_, __, earlier) => ({ tools: [], says: `có ${earlier?.text ?? 'gì đâu'}` }) });
+  const f = lined();
+  delete f.nodes.verse.nodes.ok;
+  f.nodes.poem.in.lines = 'verse[*].write.line';
+  const flow = new Flow(f, { ...all, 'line.write': bench }), go = async (first: string) => {
+    const end = await flow.run(new Runner({ store, tools: [], limits: {}, thinkerFor: () => thinker }), { words: { words: [{ id: 'w1', text: first }, words.words[1]!] } }, () => {}, { memory });
+    return [(end.steps.find(s => s.at === 'poem')!.outputs as any).poem.text, told.length];
+  };
+  assert.deepEqual(await go('mưa'), ['bản 1/bản 2', 2]);
+  assert.deepEqual(await go('bão'), ['bản 3/bản 2', 3]);
+  assert.match(told[2]!, /một thứ dùng trong bài bị đổi[^]*có bản 1/);
+  assert.deepEqual(await go('bão'), ['bản 3/bản 2', 3], 'chạy lại thì không làm lại');
+  assert.deepEqual(await go('mưa'), ['bản 1/bản 2', 3], 'bỏ thay đổi thì lấy lại bản cũ');
+});
+
+test('a flow can be held between two scenes, never within one', async () => {
+  const { thinker } = player(name => (name === 'line.write' ? { text: 'câu' } : { good: true })), f = lined();
+  delete f.nodes.verse.nodes.ok;
+  f.nodes.poem.in.lines = 'verse[*].write.line';
+  let hold = false;
+  const flow = new Flow(f, all), runner = new Runner({ store: new Store(':memory:'), tools: [], limits: {}, thinkerFor: () => thinker });
+  const end = await flow.run(runner, { words }, s => { if (s.at === 'verse/w1/write') hold = true; }, { hold: () => hold });
+  assert.deepEqual([end.done, at(end.steps, 'done')], [false, ['list', 'verse/w1/write', 'verse/w1/judge']]);
 });
 
 test('a judge hears what it found the time before, and a replaced thing keeps the work made around it', async () => {

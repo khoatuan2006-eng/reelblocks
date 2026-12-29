@@ -10,6 +10,7 @@ export { Claude, type ClaudeSettings } from './claude.ts';
 export { fetchEmbedder, LocalEmbedder, type EmbedderConfig } from './embedder.ts';
 export { Gemini, type GeminiSettings } from './gemini.ts';
 export { GeminiLine } from './gemini-line.ts';
+export { Siglip, siglip } from './siglip.ts';
 export type { Price, PriceList } from './shared.ts';
 
 /** config/models.json */

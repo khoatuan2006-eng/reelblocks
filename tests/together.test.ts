@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCanvas } from '@napi-rs/canvas';
 import { CutDraft, type Mark, type Taken } from '#contracts';
-import { timed } from '../blocks/scene.direct/rules.ts';
+import { timed } from '#sketch';
 import { Theatre } from '../packages/engine/draw.ts';
 import { cut, files, pack, prop, role, room } from './helpers/stage.ts';
 

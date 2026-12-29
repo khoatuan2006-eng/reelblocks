@@ -133,10 +133,14 @@ test('every tool an AI may use has a name in the words of the user', async () =>
   assert.deepEqual([...new Set(names)].filter(n => !DOINGS[n]), [], 'chưa có tên trong apps/ui/side.js');
 });
 
-test('the review tells which things were not seen, in the words of the scene', async () => {
-  const page = '../apps/ui/shows.js', { missedIn } = await import(page);
-  const brief = { scene: { beats: [{ mustSee: [{ id: 'b1.m1', what: 'Mưa rơi' }, { id: 'b1.m2', what: 'Minh giũ áo' }] }, { mustSee: [{ id: 'b2.m1', what: 'Lan mong chờ' }] }] } };
-  const answers = [{ mustSee: 'b1.m1', verdict: 'seen' }, { mustSee: 'b1.m2', verdict: 'not seen' }, { mustSee: 'b2.m1', verdict: 'unsure' }];
-  assert.deepEqual(missedIn({ answers }, brief), ['Không thấy: Minh giũ áo', 'Không chắc: Lan mong chờ']);
-  assert.deepEqual(missedIn({ answers }, undefined), ['Không thấy: điều 2 của đoạn 1', 'Không chắc: điều 1 của đoạn 2']);
+test('the scene gate lays out what the scene has to show, each at the cut where its words begin', async () => {
+  const page = '../apps/ui/shows.js', { sightsOf } = await import(page);
+  const brief = { scene: { beats: [
+    { id: 'b1', mustSee: [{ id: 'b1.m1', what: 'Mưa rơi', level: 'nice' }, { id: 'b1.m2', what: 'Minh giũ áo', level: 'must' }] },
+    { id: 'b2', mustSee: [{ id: 'b2.m1', what: 'Lan mong chờ', level: 'must' }] },
+  ] } };
+  const frames = { cuts: [{ cut: 'b1.1', beat: 'b1' }, { cut: 'b1.2', beat: 'b1' }, { cut: 'b2.1', beat: 'b2' }] };
+  assert.deepEqual(sightsOf(brief, frames), [
+    { what: 'Mưa rơi', cut: 'b1.1', must: false }, { what: 'Minh giũ áo', cut: 'b1.1', must: true }, { what: 'Lan mong chờ', cut: 'b2.1', must: true },
+  ]);
 });

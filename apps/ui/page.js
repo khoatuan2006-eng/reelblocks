@@ -3,6 +3,7 @@ import { ring, bell } from './bell.js';
 import { $, ask, clock, GONE, h, NAMES, notice } from './dom.js';
 import { enterGate, refreshGate } from './gates.js';
 import { drawMap, fly, follow, forget, listen, reveal } from './map.js';
+import { enterOwn, lack, refreshOwn } from './own.js';
 import { drawSide } from './side.js';
 
 const model = {
@@ -11,19 +12,18 @@ const model = {
   jobs: new Map(),
   logs: new Map(),
   story() {
-    const of = at => this.steps.find(s => s.at === at && s.state === 'done')?.key;
-    return this.jobs.get(of('okStory'))?.outputs.item?.data ?? this.jobs.get(of('facts'))?.outputs.story?.data;
+    return this.jobs.get(this.steps.find(s => s.at === 'facts' && s.state === 'done')?.key)?.outputs.story?.data;
   },
   /** The newest picture of every cut a director has put down so far. */
   partial(steps) {
     const cuts = new Map();
-    for (const step of steps) for (const e of this.logs.get(step.key) ?? []) if (e.kind === 'used' && e.tool === 'plan.put_cut' && !e.failed) { const shots = e.parts.filter(p => p.picture); if (shots.length) cuts.set(e.input.id, shots[Math.floor((shots.length - 1) / 2)].picture); }
+    for (const step of steps) for (const e of this.logs.get(step.key) ?? []) if (e.kind === 'used' && !e.failed && e.tool === 'cut.put') e.parts.filter(p => p.picture).forEach((p, i) => cuts.set(`${e.input.cuts[0].id}/${i}`, p.picture));
     return [...cuts].sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true })).map(([, p]) => p).slice(0, 12);
   },
 };
 let chosen = null, wanted = {}, asking = false;
 
-const DOING = { facts: 'Đang đọc truyện', scout: 'Đang dò kho', index: 'Đang đọc file', sheet: 'Đang vẽ xem thử', describe: 'Đang lập thẻ', cast: 'Đang chọn tài nguyên', join: 'Đang gom tài nguyên', timing: 'Đang đọc lời', pack: 'Đang gom gói', direct: 'Đang dựng', review: 'Đang soát', render: 'Đang xuất', video: 'Đang ghép phim' };
+const DOING = { facts: 'Đang đọc truyện', scout: 'Đang dò kho', index: 'Đang đọc file', sheet: 'Đang vẽ xem thử', describe: 'Đang lập thẻ', cast: 'Đang chọn tài nguyên', join: 'Đang gom tài nguyên', timing: 'Đang đọc lời', pack: 'Đang gom gói', direct: 'Đang dựng', render: 'Đang xuất', video: 'Đang ghép phim' };
 const label = n => n.label ?? NAMES[n.name];
 const IDE = { nobody: ['so', 'Chưa có IDE nào vào. Mở IDE ở thư mục ide-workspace.'], free: ['', 'IDE đang chờ việc'], busy: ['good', 'IDE đang làm'], silent: ['bad', 'IDE im lặng'] };
 
@@ -35,6 +35,7 @@ function news(nodes) {
   for (const n of busy.slice(0, 2)) chips.push(h('button', { onclick: go(n) }, h('i', { class: 'spin' }), `${DOING[n.name]}${n.nth ? ` cảnh ${n.nth}` : ''}${n.many ? ` ${n.done}/${n.steps.length}` : ''}`, h('span', { class: 'tick', 'data-since': String(n.since) }, clock(Date.now() - n.since))));
   if (busy.length > 2) chips.push(h('p', {}, `và ${busy.length - 2} việc nữa`));
   if (!chips.length) chips.push(h('p', {}, model.past && !nodes.some(n => n.name === 'video' && n.state === 'done') ? 'Phim này chưa làm xong' : model.running ? 'Đang chạy…' : 'Đã xong'));
+  if (!model.gone && lack(model.missing)) chips.push(h('button', { onclick: () => enterOwn(model, look) }, lack(model.missing)));
   const sign = chips.map(c => c.className + c.textContent.replace(/\d+:\d\d$/, '')).join('|');
   if ($('news').dataset.sign !== sign) ($('news').dataset.sign = sign), $('news').replaceChildren(...chips);
   $('title').textContent = model.title;
@@ -58,7 +59,7 @@ function way(nodes) {
   box.hidden = !nodes.some(n => n.name === 'facts');
   if (box.hidden) return;
   const signed = scenes.filter(s => done(`scene/${s.id}/okScene`)).length;
-  const all = [['Truyện', done('okStory')], ['Tài nguyên', done('okCasting')], [scenes.length ? `Đã duyệt ${signed} trên ${scenes.length} cảnh` : 'Các cảnh', scenes.length > 0 && signed === scenes.length], ['Phim', done('video')]], now = all.findIndex(([, ok]) => !ok);
+  const all = [['Truyện', done('facts')], ['Tài nguyên', done('okCasting')], [scenes.length ? `Xong ${signed} trên ${scenes.length} cảnh` : 'Các cảnh', scenes.length > 0 && signed === scenes.length], ['Phim', done('video')]], now = all.findIndex(([, ok]) => !ok);
   const sign = JSON.stringify(all);
   if (box.dataset.sign === sign) return;
   box.dataset.sign = sign;
@@ -89,6 +90,7 @@ function draw() {
   drawSide(model, nodes, on);
   news(nodes);
   refreshGate(model);
+  refreshOwn();
 }
 
 /** Fetches what is shown and not here yet. */
@@ -120,7 +122,7 @@ async function look() {
   asking = true;
   try {
     const state = await ask(`/state${chosen ? `?film=${encodeURIComponent(chosen)}` : ''}`);
-    Object.assign(model, { ide: undefined, past: false }, state, { gone: false });
+    Object.assign(model, { ide: undefined, missing: undefined, past: false }, state, { gone: false });
     if (state.films) films(state);
     draw();
     await feed();

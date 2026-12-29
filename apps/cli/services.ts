@@ -1,13 +1,14 @@
+import assetDescribe from '../../blocks/asset.describe/block.ts';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Files, limitersOf, ModelThinker, Purse, Runner, Store, WorkDesk, type Thinker } from '#core';
-import { assetsCardTool, assetsCompareTool, assetsCutTool, assetsViewTool, openLibrary, picturesColoursTool, picturesEditTool, picturesTileTool, psdDrawnTool, psdDrawTool, psdReadTool, PsdWorkers, soundTools, type Library } from '#assets';
+import { Files, hashOf, limitersOf, ModelThinker, Purse, Runner, Store, WorkDesk, type Thinker } from '#core';
+import { assetsReferenceTool, assetsCardTool, assetsCompareTool, assetsCutTool, assetsViewTool, openLibrary, picturesColoursTool, picturesEditTool, picturesTileTool, psdDrawnTool, psdDrawTool, psdReadTool, PsdWorkers, soundTools, type Library, type LibraryGroup } from '#assets';
 import { edge, voiceTool } from '#audio';
-import { castSheetTool, castSpotsTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
-import { AssetShelf, FaceBook, facesWantingTool, facesWordsTool, assetsSearchTool, libraryFileTool, LibraryNames, librarySearchTool, Meanings } from '#knowledge';
-import { fetchEmbedder, LocalEmbedder, openModels, type ModelsConfig } from '#models';
+import { picturesGenerateTool, castSheetTool, castSpotsTool, filmBeatTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
+import { AssetShelf, FaceBook, facesWantingTool, facesWordsTool, assetsSearchTool, chosenTool, currentSheets, Gallery, galleryTool, LibraryNames, Meanings } from '#knowledge';
+import { fetchEmbedder, LocalEmbedder, Siglip, siglip, openModels, type ModelsConfig } from '#models';
 import { CalledIde, openAntigravity } from './antigravity.ts';
 import { serveWork } from './work-server.ts';
 
@@ -27,6 +28,7 @@ export interface Services {
   shelf: AssetShelf;
   /** The whole library, by the names of its files. */
   names: LibraryNames;
+  gallery: Gallery;
   runner: Runner;
   /** The desk an IDE works at, when the command has one. */
   desk?: WorkDesk;
@@ -38,6 +40,11 @@ export interface Services {
 }
 
 export interface ServiceOptions {
+  /** Zero asks Windows for a free port. Report it before the first IDE job starts. */
+  workPort?: number;
+  onWorkPort?: (port: number) => void;
+  /** Draw every beat of a film anew. */
+  redraw?: boolean;
   /** Neither read nor write saved results or caches. */
   fresh?: boolean;
   /** Most this command may spend on models. Without it no paid model is called. */
@@ -60,52 +67,76 @@ export function thinkingFrom(values: { usd?: string; ide?: string; agy?: string;
   return { usd: values.usd === undefined ? undefined : Number(values.usd), ide, called: values.agy !== undefined, api: values.api?.split(',').map(id => id.trim()) };
 }
 
+/** The shelf of what the site uploaded with other things, so that nothing is out of reach. */
+const UNFILED = 'chưa xếp';
+
 /** Whether a block is work for the IDE. `forIde` is the list in config/models.json. */
 export const isForIde = (block: string, { usd, ide, api }: Pick<ServiceOptions, 'usd' | 'ide' | 'api'>, forIde: string[]): boolean =>
   ide !== undefined && (api ? !api.includes(block) : usd === undefined || forIde.includes(block));
 
 /** Downloads the model that finds by meaning, unless it is there. */
-export const fetchFinder = (say: (line: string) => void): Promise<void> => fetchEmbedder(config('models.json').embedder, fromRoot('data/models'), say);
+export const fetchFinder = (say: (line: string) => void): Promise<void> => Promise.all([config('models.json').embedder, siglip].map(m => fetchEmbedder(m, fromRoot('data/models'), say))).then(() => {});
 
 /** Everything a block may need, built once per command. */
-export async function openServices({ fresh = false, ...thinking }: ServiceOptions = {}): Promise<Services> {
+export async function openServices({ fresh = false, redraw = false, ...thinking }: ServiceOptions = {}): Promise<Services> {
   const saved = (name: string) => (fresh ? ':memory:' : fromRoot(`data/${name}`));
-  const paths = config('paths.local.json'), limits = config('limits.json'), counters = limitersOf(limits), models: ModelsConfig = config('models.json');
+  const paths = config('paths.local.json'), groups: LibraryGroup[] = config('library-groups.json'), limits = config('limits.json'), counters = limitersOf(limits), models: ModelsConfig = config('models.json');
   const { usd = 0, ide, called, api } = thinking, unknown = [...models.ide, ...(api ?? [])].filter(id => !models.blocks[id]);
   if (unknown.length) throw Error(`Không có block agent nào tên ${unknown.join(', ')}. Có: ${Object.keys(models.blocks).join(', ')}`);
   // First of all, because it may say no.
   const call = ide !== undefined && called ? await openAntigravity(ide, fromRoot('ide-workspace')) : undefined;
-  const library = openLibrary(paths.psdLibrary);
+  const library = openLibrary(paths.psdLibrary, groups);
   const store = new Store(saved('reelblocks.sqlite'));
   const folder = fresh ? mkdtempSync(join(tmpdir(), 'reelblocks-')) : fromRoot('data/files'), files = new Files(folder);
   const workers = new PsdWorkers(limits.psd, paths.python);
   const psdRead = psdReadTool({ library, workers, cachePath: saved('psd-trees.sqlite') });
   const voices = voiceTool({ services: { edge: edge(paths.python) }, files, cachePath: saved('voices.sqlite') });
+  const beatFilms = filmBeatTool(files, redraw ? ':memory:' : saved('beats.sqlite'));
   const embedder = new LocalEmbedder(models.embedder, fromRoot('data/models'), paths.python), meanings = new Meanings(embedder, saved('meanings.sqlite'));
-  const shelf = new AssetShelf(store, meanings), names = new LibraryNames(library.files, shelf, meanings), assets = { library, workers, files, shelf }, faces = new FaceBook(store, id => shelf.index(id));
-  const tools = [psdRead, psdDrawTool(assets), psdDrawnTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), librarySearchTool(names), libraryFileTool(names), assetsCardTool(shelf), assetsCompareTool(assets), assetsViewTool(assets), assetsCutTool(assets), facesWantingTool(faces), facesWordsTool(faces), picturesColoursTool(assets), picturesEditTool(assets), framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), filmSceneTool(files), filmJoinTool(files), voices, ...soundTools(paths.sounds, files)];
+  const shelf = new AssetShelf(store, meanings), names = new LibraryNames(library.files, shelf, meanings), faces = new FaceBook(store, id => shelf.index(id));
+  const sig = new Siglip(fromRoot('data/models'), files, paths.python), vision = new Meanings(sig, saved('vision.sqlite'));
+  const gallery = new Gallery(() => currentSheets(store, library.files), shelf, meanings, vision,
+    [names.state, store.stateOf('asset.index'), store.stateOf('asset.sheet'), hashOf(groups)].join('/'),
+    { names: [...new Set(groups.map(g => g.group ?? UNFILED))], of: id => library.groupOf(id) ?? UNFILED });
+  const available = {
+    card: (id: string) => gallery.card(id) ?? shelf.card(id),
+    index: (id: string) => shelf.index(id),
+  };
+  const assets = { library, workers, files, shelf: available };
+  let runner: Runner;
+  const discover = galleryTool(gallery, tiles => runner.tool<string>('pictures.tile', { tiles }));
+  const chosen = chosenTool(gallery, async (index, sheet) =>
+    (await runner.run(assetDescribe, { index, sheet })).outputs.cards.cards);
+  const tools = [psdRead, psdDrawTool(assets), psdDrawnTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), discover, chosen, assetsCardTool(available), assetsCompareTool(assets), assetsViewTool(assets), assetsReferenceTool(assets), assetsCutTool(assets), facesWantingTool(faces), facesWordsTool(faces), picturesColoursTool(assets), picturesEditTool(assets), picturesGenerateTool(files), framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), beatFilms, filmSceneTool(files), filmJoinTool(files), voices, ...soundTools(paths.sounds, files)];
 
   const purse = new Purse('lượt chạy này', usd), modelFor = openModels(models, files);
-  const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files));
+  const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files, thinking.workPort));
+  const address = server?.address();
+  if (address && typeof address !== 'string') thinking.onWorkPort?.(address.port);
   const agy = desk && call && new CalledIde(desk, call), forIde = agy ?? desk;
   const thinkerFor = (block: { id: string }): Thinker => (forIde && isForIde(block.id, thinking, models.ide) ? forIde : new ModelThinker(modelFor(block.id), purse));
+  runner = new Runner({ store, tools, limits: counters, thinkerFor });
   return {
     library,
+    gallery,
     files,
     store,
     shelf,
     names,
     purse,
     desk,
-    runner: new Runner({ store, tools, limits: counters, thinkerFor }),
+    runner,
     forgetfulRunner: () => new Runner({ store: new Store(':memory:'), tools, limits: counters, thinkerFor }),
     close() {
       agy?.close();
       server?.close();
       workers.close();
       psdRead.close();
+      beatFilms.close();
       voices.close();
       shelf.close();
+      sig.close();
+      vision.close();
       embedder.close();
       meanings.close();
       store.close();

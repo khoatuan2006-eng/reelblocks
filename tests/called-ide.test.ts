@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
 import { contract, defineBlock, Runner, Store, WorkDesk } from '#core';
-import { CalledIde, type Call } from '../apps/cli/antigravity.ts';
+import { CalledIde, NoLine, type Call } from '../apps/cli/antigravity.ts';
 
 const Word = contract('Word', 1, z.object({ text: z.string() }));
 const block = defineBlock({
@@ -42,6 +42,20 @@ test('one who stops halfway is called once more, and then the job fails with wha
   const never = called(() => async () => 'hết hạn mức'), [result] = await never.run('a');
   assert.ok(!result!.ok && /dừng 2 lần mà chưa nộp bài.*hết hạn mức/.test(result!.error));
   assert.deepEqual(never.desk.status(), []);
+});
+
+test('a line that is cut is waited for and is not one of the two calls, but not beyond the time of the job', async () => {
+  let calls = 0;
+  const desk = new WorkDesk('thử'), said: string[] = [], run = (kind: typeof block, call: Call) => new Runner({ store: new Store(':memory:'), tools: [], limits: { agy: 1 }, thinkerFor: () => new CalledIde(desk, call, line => said.push(line), [1, 2]) }).run(kind, { word: { text: 'a' } });
+  const cut = await run(block, async id => {
+    if (++calls <= 4) throw new NoLine('loadCodeAssist: EOF');
+    await desk.use(id, 'submit', { text: 'xong' });
+    return '';
+  });
+  assert.deepEqual([cut.outputs.word.text, calls], ['xong', 5]);
+  assert.equal(said.filter(s => /mất kết nối/.test(s)).length, 1);
+  await assert.rejects(run({ ...block, budget: { ...block.budget, minutes: 0.001 } }, async () => { throw new NoLine('EOF'); }), /chưa nộp bài sau 0\.001 phút\. Mất kết nối: EOF/);
+  assert.deepEqual(desk.status(), []);
 });
 
 test('when its time is up, what lies on the bench is handed in, if it is good enough', async () => {
