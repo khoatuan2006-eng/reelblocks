@@ -10,14 +10,21 @@ const Text = z.string().trim().min(1);
 /** The author's words: not blank, and never altered, not even by trimming. */
 const Verbatim = z.string().regex(/\S/);
 
+const Kind = z.enum(['role', 'place', 'prop']);
+
 /** The story exactly as its author wrote it. */
-export const StorySource = contract('StorySource', 1, z.object({ title: Text, text: Verbatim }));
+export const StorySource = contract('StorySource', 1, z.object({
+  title: Text,
+  text: Verbatim,
+  /** What the episodes before this one gave a picture to. Left out for a story of its own. */
+  known: z.array(z.object({ id: NeedId, kind: Kind, name: Text, looks: Text })).min(1).optional(),
+}));
 export type StorySource = Of<typeof StorySource>;
 
 /** One thing the story needs a picture of. */
 const needShape = z.object({
   id: NeedId,
-  kind: z.enum(['role', 'place', 'prop']),
+  kind: Kind,
   name: Text,
   looks: Text,
   purpose: Text.optional(),

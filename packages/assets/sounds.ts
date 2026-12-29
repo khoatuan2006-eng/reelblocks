@@ -15,9 +15,10 @@ export interface SoundInfo {
 
 const KIND = { bgm: 'music', ambience: 'place', sfx: 'hit' } as const;
 
-/** The user's own folder of music and noises. Without one, films have only voices. */
-export function soundTools(folder: string | undefined, files: Files): Tool[] {
-  const tracks = folder ? Manifest.parse(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'))).tracks.filter(t => existsSync(join(folder, t.file))) : [];
+/** The user's own folders of music and noises. Without one, films have only voices. A name that two of them have is the one in the first. */
+export function soundTools(folders: string[], files: Files): Tool[] {
+  const all = folders.flatMap(folder => Manifest.parse(JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'))).tracks.map(t => ({ ...t, path: join(folder, t.file) })).filter(t => existsSync(t.path)));
+  const tracks = [...new Map(all.toReversed().map(t => [t.preset, t])).values()].reverse();
   return [
     /** Tool `sounds.list`: everything there is. */
     { name: 'sounds.list', version: 1, call: async (): Promise<SoundInfo[]> => tracks.map(t => ({ name: t.preset, kind: KIND[t.kind], seconds: t.durationSec })) },
@@ -28,7 +29,7 @@ export function soundTools(folder: string | undefined, files: Files): Tool[] {
       async call({ name }: { name: string }): Promise<string> {
         const track = tracks.find(t => t.preset === name);
         if (!track) throw Error(`Không có âm thanh "${name}"`);
-        return files.put(readFileSync(join(folder!, track.file)), extname(track.file).slice(1).toLowerCase());
+        return files.put(readFileSync(track.path), extname(track.file).slice(1).toLowerCase());
       },
     },
   ];

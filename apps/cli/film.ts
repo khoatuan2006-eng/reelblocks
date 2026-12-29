@@ -1,22 +1,23 @@
-// npm run film -- <truyện.txt> --voice=<giọng> [--speed=1] [--usd=5 | --ide=<model name> | --agy=<model name>]
+// npm run film -- <truyện.txt> --voice=<giọng> [--speed=1] [--series=<tên loạt phim>] [--usd=5 | --ide=<model name> | --agy=<model name>]
 // npm run film -- --example [--usd=2 | --ide=<model name> | --agy=<model name>]
 // Runs a story through the film flow as far as it can, to the end unless a scene has no place to be in, and then listens for remarks (BLUEPRINT 8.4).
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { Flow, hashOf, type Step } from '#core';
-import { CastingLock, Voice, type AddedAssets } from '#contracts';
+import { CastingLock, Voice, type AddedAssets, type KeptAssets, type StorySource } from '#contracts';
 import { ownAsset } from '#engine';
 import { openGateRoom } from '../ui/server.ts';
 import { showUser } from './browser.ts';
 import { openExample } from './example.ts';
 import { openServices, thinkingFrom, thinkingOptions } from './services.ts';
+import { keptAfter, knownOf } from './series.ts';
 import { shelf } from './shelf.ts';
 import { readStory } from './story-file.ts';
 
 /** Frames of quiet after every beat, about a third of a second. */
 const PAD = 10;
 
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { ...thinkingOptions, example: { type: 'boolean' }, voice: { type: 'string' }, speed: { type: 'string' } } });
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { ...thinkingOptions, example: { type: 'boolean' }, voice: { type: 'string' }, speed: { type: 'string' }, series: { type: 'string' } } });
 const [path] = positionals;
 if (!values.example === !path || (path && !values.voice)) throw Error('Cách dùng: npm run film -- <truyện.txt> --voice=<giọng>, hoặc npm run film -- --example. Thêm --usd=<trần chi phí>, --ide=<tên model trong IDE> hoặc --agy=<model của Antigravity>');
 
@@ -27,6 +28,12 @@ try {
   const given: Record<string, unknown> = values.example ? await exampleOf() : { source: readStory(path!), voice: await heard(values.voice!, Number(values.speed ?? 1)) };
   const film = { id: hashOf({ flow: flow.id, given }), title: values.example ? 'Cảnh mẫu tiệm sách' : (given as { source: { title: string } }).source.title };
   const memory = services.store.memoryOf(film.id), added = (): AddedAssets => memory.recall('ảnh thêm') ?? [];
+  // An episode goes on from what the series had when it was first run, or every later episode would change it.
+  const series = values.series?.trim() ? services.store.memoryOf(`loạt ${values.series.trim().normalize('NFC').toLowerCase()}`) : undefined, shared = (): KeptAssets => series?.recall('tranh') ?? [];
+  if (series && !memory.recall('tập trước')) memory.remember('tập trước', shared());
+  const kept: KeptAssets = series ? memory.recall('tập trước') : [];
+  if (kept.length) (given.source as StorySource).known = knownOf(kept);
+  if (series) console.log(kept.length ? `Loạt phim "${values.series!.trim()}": dùng lại ${kept.map(k => k.name).join(', ')}.` : `Loạt phim "${values.series!.trim()}" chưa có tập nào. Tranh của tập này sẽ được nhớ cho tập sau.`);
   let casting: CastingLock | undefined, fresh = false;
   const pictures = {
     added: () => new Map(added().map(a => [a.need, a.asset.pictures[0]!.picture])),
@@ -47,7 +54,7 @@ try {
   for (;;) {
     const sofar = new Map<string, Step>();
     fresh = false;
-    const { done, steps } = await flow.run(runner, { ...given, added: added() }, step => {
+    const { done, steps } = await flow.run(runner, { ...given, ...(!values.example && { added: added(), kept }) }, step => {
       sofar.set(step.at, step);
       if (step.at === 'join' && step.state === 'done') casting = step.outputs!.casting as CastingLock;
       room!.show([...sofar.values()], true);
@@ -57,6 +64,7 @@ try {
     if (fresh) continue;
     room.show(steps, false);
     if (done) {
+      if (series && casting) series.remember('tranh', keptAfter(shared(), casting));
       const last = Object.values(steps.at(-1)!.outputs!)[0] as { file?: string };
       console.log(`Xong${purse.spent ? `, ${purse.spent.toFixed(4)} USD` : ''}.${last.file ? ` Video: ${files.pathOf(last.file)}` : ''}`);
       // The page still shows the film, and the user may still change their mind there.

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineBlock, type Desk } from '#core';
-import { Acts, AssetNeed, CardId, CastChoice, type AssetCard, type Taken } from '#contracts';
+import { Acts, AssetNeed, CardId, CastChoice, Kept, type AssetCard, type Taken } from '#contracts';
 
 const Text = z.string().trim().min(1);
 
@@ -41,16 +41,19 @@ Khi nhận góp ý, tìm lại theo yêu cầu của người dùng trong phạm
 /** BLUEPRINT 19.6. Finds what plays one need of the story, by looking and not by name, or says the library has nothing. */
 export default defineBlock({
   id: 'asset.cast',
-  version: 12,
+  version: 13,
   kind: 'agent',
   executors: ['api', 'ide'],
-  input: { need: AssetNeed, acts: Acts },
+  input: { need: AssetNeed, acts: Acts, kept: Kept },
   output: { choice: CastChoice },
   tools: ['assets.discover', 'assets.compare', 'assets.view', 'assets.card', 'assets.chosen', 'assets.cut'],
   finishAfterThink: true,
   budget: { calls: 12, usd: 0.3, minutes: 10 },
   role,
   draft: Draft,
+
+  // Someone who looked otherwise in every episode would be nobody. The user may still ask for another.
+  skip: ({ need, kept }) => (kept ? { choice: { need, asset: kept, why: 'Dùng lại từ tập trước.', mend: null, before: null, passed: [] } } : undefined),
 
   brief({ need, acts }) {
     const kind = { role: 'Vai', place: 'Nơi chốn', prop: 'Đạo cụ' }[need.kind];

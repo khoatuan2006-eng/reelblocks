@@ -64,6 +64,10 @@ export type CastChoice = Of<typeof CastChoice>;
 export const AddedAssets = contract('AddedAssets', 1, z.array(z.object({ need: NeedId, asset: Taken })));
 export type AddedAssets = Of<typeof AddedAssets>;
 
+/** What the episodes of a series before this one were cast with. */
+export const KeptAssets = contract('KeptAssets', 1, z.array(z.object({ need: NeedId, kind: z.enum(['role', 'place', 'prop']), name: Text, looks: Text, asset: Taken })));
+export type KeptAssets = Of<typeof KeptAssets>;
+
 /** Something the story must show and nothing can play. */
 const Gap = z.object({
   need: NeedId,
@@ -86,5 +90,7 @@ export type CastingLock = Of<typeof CastingLock>;
 
 /** What a role has to show on its face, in the words of the story. */
 export const Acts = contract('Acts', 1, z.array(z.string()));
+/** What an earlier episode had for this need, or null. */
+export const Kept = contract('Kept', 1, Taken.nullable());
 /** One question for the caster per need. */
-export const CastAsks = contract('CastAsks', 2, z.array(z.object({ id: NeedId, need: AssetNeed.schema, acts: Acts.schema })));
+export const CastAsks = contract('CastAsks', 3, z.array(z.object({ id: NeedId, need: AssetNeed.schema, acts: Acts.schema, kept: Kept.schema })));

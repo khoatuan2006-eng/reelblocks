@@ -113,7 +113,7 @@ test('only what can be seen in a picture is required of it; an action, a face or
     ] },
     { id: 'b2', quote: 'def', speaker: null, mustSee: [{ id: 'b2.m1', kind: 'object', level: 'must', what: 'Bình nằm trong phòng', uses: ['phong', 'binh'] }] },
   ] }] };
-  const result = await asks.run({ story }, { tool: async () => assert.fail() });
+  const result = await asks.run({ story, kept: [] }, { tool: async () => assert.fail() });
   assert.deepEqual(result.asks.map(a => [a.need.purpose, a.need.must, a.need.nice]), [
     ['đặt bình lên kệ', [], ['Đặt lên kệ', 'Bình nằm trong phòng']], ['đặt bình lên kệ', ['Bình có quai'], ['Đặt lên kệ', 'Bình màu lam', 'Mặt vẽ trên bình đang cười', 'Bình nằm trong phòng']],
   ]);

@@ -107,7 +107,7 @@ export async function openServices({ fresh = false, redraw = false, ...thinking 
   const discover = galleryTool(gallery, tiles => runner.tool<string>('pictures.tile', { tiles }));
   const chosen = chosenTool(gallery, async (index, sheet) =>
     (await runner.run(assetDescribe, { index, sheet })).outputs.cards.cards);
-  const tools = [psdRead, psdDrawTool(assets), psdDrawnTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), discover, chosen, assetsCardTool(available), assetsCompareTool(assets), assetsViewTool(assets), assetsReferenceTool(assets), assetsCutTool(assets), facesWantingTool(faces), facesWordsTool(faces), picturesColoursTool(assets), picturesEditTool(assets), picturesGenerateTool(files), framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), beatFilms, filmSceneTool(files), filmJoinTool(files), voices, ...soundTools(paths.sounds, files)];
+  const tools = [psdRead, psdDrawTool(assets), psdDrawnTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), discover, chosen, assetsCardTool(available), assetsCompareTool(assets), assetsViewTool(assets), assetsReferenceTool(assets), assetsCutTool(assets), facesWantingTool(faces), facesWordsTool(faces), picturesColoursTool(assets), picturesEditTool(assets), picturesGenerateTool(files), framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), beatFilms, filmSceneTool(files), filmJoinTool(files), voices, ...soundTools([paths.sounds ?? []].flat(), files)];
 
   const purse = new Purse('lượt chạy này', usd), modelFor = openModels(models, files);
   const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files, thinking.workPort));

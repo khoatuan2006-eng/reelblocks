@@ -35,7 +35,7 @@ npm run check
 npm test
 ```
 
-Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.json` thành `config/paths.local.json` rồi sửa đường dẫn. `sounds` là thư mục nhạc và tiếng động. `python` là Python có các gói trong `requirements.txt`, có thể trỏ vào một môi trường riêng như `.venv`. Sau đó chạy `npm run library -- model` để tải model tìm tài nguyên theo nghĩa.
+Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.json` thành `config/paths.local.json` rồi sửa đường dẫn. `sounds` là các thư mục nhạc và tiếng động. `python` là Python có các gói trong `requirements.txt`, có thể trỏ vào một môi trường riêng như `.venv`. Sau đó chạy `npm run library -- model` để tải model tìm tài nguyên theo nghĩa.
 
 ## Lệnh
 
@@ -45,7 +45,7 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 | `npm test` | Test, không cần kho PSD |
 | `npm run exam -- <block>` | Đề thi của một block, ví dụ `asset.index`. Cần kho PSD, riêng `audio.timing` cần mạng. Block agent cần thêm `--usd` hoặc `--ide` |
 | `npm run film -- --example` | Dựng cảnh mẫu từ gói cảnh tới video. Cần `--usd` hoặc `--ide` |
-| `npm run film -- <truyện.txt> --voice=edge.vi-VN-HoaiMyNeural [--speed=1]` | Làm cả phim từ file truyện UTF-8, chạy một mạch tới video. Muốn sửa cảnh nào thì bấm vào cảnh đó trên trang. Cần `--usd` hoặc `--ide` |
+| `npm run film -- <truyện.txt> --voice=edge.vi-VN-HoaiMyNeural [--speed=1] [--series=<tên>]` | Làm cả phim từ file truyện UTF-8, chạy một mạch tới video. Muốn sửa cảnh nào thì bấm vào cảnh đó trên trang. Các tập của một loạt thì ghi cùng `--series`, tập sau dùng lại tranh của tập trước. Cần `--usd` hoặc `--ide` |
 | `npm run monitor` | Xem lại các phim đã làm: từng block nhận gì, trả gì, AI đã làm gì. Chỉ xem, không chạy gì |
 | `npm run library -- index` | Lập chỉ mục kho. File đã đọc thì bỏ qua |
 | `npm run library -- broken` | Liệt kê file PSD hỏng và lý do |

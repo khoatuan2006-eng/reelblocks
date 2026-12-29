@@ -6,9 +6,10 @@ import { test } from 'node:test';
 import { z } from 'zod';
 import { voiceTool } from '#audio';
 import { Flow, Runner, Store, type AgentJob, type Part, type Ports, type Step, type Thinker, type Tool } from '#core';
-import type { LibraryFile, StorySource, Taken, TimingLock, Video, Voice } from '#contracts';
+import type { CastingLock, LibraryFile, StorySource, Taken, TimingLock, Video, Voice } from '#contracts';
 import { castSheetTool, castSpotsTool, filmBeatTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
 import { hum } from '../apps/cli/example.ts';
+import { keptAfter, knownOf } from '../apps/cli/series.ts';
 import { shelf } from '../apps/cli/shelf.ts';
 import { files, lanHere, prop, role, room, stage, view } from './helpers/stage.ts';
 
@@ -29,6 +30,8 @@ const draft = {
 const good: LibraryFile = { id: `psd_${'d'.repeat(20)}`, name: '信封', bytes: 1, modified: 1 }, broken: LibraryFile = { ...good, id: `psd_${'e'.repeat(20)}`, name: '信' };
 const library: Record<string, Taken> = { lan: role, phong: room, thu: prop };
 const letter = { name: 'thu', what: 'thu', picture: 1, x: 480, y: 420, size: 90, on: 'lan' };
+
+const castingOf = (steps: Step[]) => steps.find(s => s.at === 'join')!.outputs!.casting as CastingLock;
 
 function studio(lacks: string[] = []) {
   const thought: string[] = [], spoken: string[] = [];
@@ -98,7 +101,7 @@ function studio(lacks: string[] = []) {
 
 test('a story in plain text becomes a film, and nobody is asked anything on the way', async () => {
   const flow = new Flow(JSON.parse(readFileSync(new URL('../flows/film.flow.json', import.meta.url), 'utf8')), shelf), { thought, spoken, open } = studio();
-  const runner = open(), end = await flow.run(runner, { source, voice, added: [] });
+  const runner = open(), end = await flow.run(runner, { source, voice, added: [], kept: [] });
   assert.deepEqual(end.steps.flatMap(s => (s.error ? [`${s.at}: ${s.error}`] : [])), [], 'phim không lập lại chỉ mục PSD');
   assert.deepEqual([end.done, runner.waiting], [true, []]);
   assert.deepEqual(end.steps.map(s => s.at), [
@@ -120,7 +123,7 @@ test('a story in plain text becomes a film, and nobody is asked anything on the 
 test('a picture the user adds goes into the scene that lacked it, without a word from the caster, and no other scene is touched', async () => {
   const flow = new Flow(JSON.parse(readFileSync(new URL('../flows/film.flow.json', import.meta.url), 'utf8')), shelf), { thought, store, open } = studio(['thu']), memory = store.memoryOf('phim');
   const go = async (added: { need: string; asset: Taken }[]) => {
-    const from = thought.length, { done, steps } = await flow.run(open(), { source, voice, added }, () => {}, { memory });
+    const from = thought.length, { done, steps } = await flow.run(open(), { source, voice, added, kept: [] }, () => {}, { memory });
     assert.deepEqual([done, steps.flatMap(s => s.error ?? [])], [true, []]);
     return { asked: thought.slice(from), film: (steps.find(s => s.at === 'video')!.outputs as { video: Video }).video.file };
   };
@@ -129,4 +132,29 @@ test('a picture the user adds goes into the scene that lacked it, without a word
   assert.notEqual(withIt.film, without.film);
   assert.deepEqual(await go([{ need: 'thu', asset: prop }]), { asked: [], film: withIt.film });
   assert.deepEqual(await go([]), { asked: [], film: without.film });
+});
+test('a later episode plays with what the one before it was cast with, and only what is new is looked for', async () => {
+  // As far as the casting goes. Nothing is drawn.
+  const file = JSON.parse(readFileSync(new URL('../flows/film.flow.json', import.meta.url), 'utf8')), { facts, asks, cast, join, okCasting } = file.nodes;
+  const flow = new Flow({ ...file, nodes: { facts, asks, cast, join, okCasting } }, shelf), { thought, open } = studio();
+  const first = await flow.run(studio().open(), { source, voice, added: [], kept: [] }), kept = keptAfter([], castingOf(first.steps)).filter(k => k.need !== 'thu');
+  assert.deepEqual(kept.map(k => [k.need, k.kind, k.name, k.asset.card.id]), [['lan', 'role', 'Lan', role.card.id], ['phong', 'place', 'Căn phòng', room.card.id]]);
+  const next = { ...source, title: 'Bức thư 2', known: knownOf(kept) }, runner = open(), given = { source: next, voice, added: [], kept };
+  const second = await flow.run(runner, given), { choices } = castingOf(second.steps);
+  assert.deepEqual([second.done, thought], [true, ['story.facts', 'asset.cast']]);
+  assert.deepEqual(choices.map(c => [c.asset?.card.id, c.why]), [[role.card.id, 'Dùng lại từ tập trước.'], [room.card.id, 'Dùng lại từ tập trước.'], [prop.card.id, 'hợp']]);
+
+  // The user may still want another one: then it is looked for after all.
+  const gate = second.steps.find(s => s.at === 'okCasting')!.gate!;
+  runner.decide(gate.key, { sendBack: 'asset', notes: [{ by: 'user', about: 'lan', text: 'người khác' }] });
+  const third = await flow.run(runner, given);
+  assert.deepEqual([third.done, castingOf(third.steps).choices.map(c => c.why)], [true, ['hợp', 'Dùng lại từ tập trước.', 'hợp']]);
+});
+
+test('what a series is cast with is kept by the last episode that used it, and what the library lacked is not', () => {
+  const need = (id: string) => ({ id, kind: 'prop' as const, name: id, looks: 'x', usedBy: null, neededFor: [], quotes: [] }), choice = (id: string, asset: Taken | null) => ({ need: need(id), asset, why: 'x', mend: null, before: null, passed: [] });
+  const casting = (...choices: ReturnType<typeof choice>[]) => ({ choices, gaps: [], nowhere: [], remarks: [] });
+  const one = keptAfter([], casting(choice('kiem', prop), choice('ngoc', null))), two = keptAfter(one, casting(choice('kiem', role), choice('ao', prop)));
+  assert.deepEqual(one.map(k => k.need), ['kiem']);
+  assert.deepEqual(two.map(k => [k.need, k.asset.card.id]), [['kiem', role.card.id], ['ao', prop.card.id]]);
 });

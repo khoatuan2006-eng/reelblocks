@@ -108,7 +108,7 @@ function office() {
   ];
   const runner = new Runner({ store: new Store(':memory:'), tools, limits: {}, thinkerFor: () => desk });
   const start = async (n: AssetNeed) => {
-    const result = runner.run(cast, { need: n, acts: [] });
+    const result = runner.run(cast, { need: n, acts: [], kept: null });
     result.catch(() => {});
     await new Promise(r => setImmediate(r));
     // The runner's own desk, past the JSON schema that these stand-in tools cannot give.
@@ -249,7 +249,7 @@ test('casting.join lists each must-see that lost its asset, and leaves taste to 
 
 test('the caster is told what a role has to act, and the user is told when the one chosen cannot', async () => {
   const lan = need({ id: 'lan', name: 'Lan' }), story = storyOf(lan, 'hụt hẫng', 'mỉm cười'), code = () => new Runner({ store: new Store(':memory:'), tools: [], limits: {} });
-  const told = async (s: StoryFacts) => (await code().run(asksOf, { story: s })).outputs.asks.flatMap(({ need, acts }) => cast.brief({ need, acts })).map(p => ('text' in p ? p.text : '')).join('\n');
+  const told = async (s: StoryFacts) => (await code().run(asksOf, { story: s, kept: [] })).outputs.asks.flatMap(({ need, acts }) => cast.brief({ need, acts, kept: null })).map(p => ('text' in p ? p.text : '')).join('\n');
   assert.match(await told(story), /Phải diễn nét mặt:\n- hụt hẫng\n- mỉm cười/);
   assert.doesNotMatch(await told(storyOf(lan)), /Phải diễn/);
   const choice = (faces: Taken['faces']): CastChoice => ({ need: lan, asset: { ...taken(cards[0]!), faces }, why: 'x', mend: null, before: null, passed: [] });

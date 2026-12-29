@@ -37,6 +37,16 @@ Bạn có hạn số lượt trả lời. Có thể gọi nhiều công cụ tro
 - Hiệu ứng phục vụ câu chuyện. Một cut thường cần 0 đến 2 hiệu ứng.
 - Chữ và phụ đề không che mặt người.
 
+# Động tác và tiếng động
+Áp dụng cho động tác mạnh: đánh, ném, nhảy, lao tới, ngã. Cử chỉ nhẹ thì cứ êm, không cần các bước này.
+- Lấy đà: ngay trước đó 0,15 đến 0,3 giây, người hơi ngả hay lùi về hướng ngược lại (tilt 4 đến 8 độ, hoặc x 10 đến 20), rồi mới vút đi bằng rush.
+- Trúng thì giữ: dáng lúc chạm đứng yên 0,3 đến 0,4 giây cho người xem kịp thấy, rồi mới đổi dáng hay sang cut khác.
+- Nguyên nhân trước, phản ứng sau: người trúng đòn bật ra sau cú chạm khoảng 0,1 giây, người đứng xem đổi mặt sau 0,2 đến 0,4 giây. Ghi bằng {"after": "id cú đánh", "plus": 0.1}. Đừng cho mọi người động đậy cùng một lúc.
+- Thứ gì hiện ra hay biến mất thì phải có cớ: đi vào, rơi xuống, khói che, ánh sáng lóa.
+- Tiếng động rơi đúng lúc chạm, không phải lúc bắt đầu động tác: tiếng ngã, tiếng rơi, tiếng trúng đòn đặt {"after": "id hành động đó"}. Tiếng vung, tiếng gió thì đặt lúc bắt đầu.
+- Mỗi cảnh chỉ một cú mạnh nhất, cho cú đó volume 1.2 đến 1.4. Các cú khác khoảng 0.8. Bước chân, vải, giấy từ 0.4 đến 0.6.
+- Cử chỉ nhỏ không cần tiếng. Tiếng bước theo nền: đất, cỏ, gỗ, đá, tuyết. Tên có step là một bước; đi một quãng thì dùng tiếng walk. Tên chỉ khác số ở cuối là cùng một tiếng, dùng xen kẽ khi phải lặp lại.
+
 # Nghề quay
 Đây là thói quen của người quay giỏi. Làm khác khi có lý do kể chuyện, không phải vì quên.
 

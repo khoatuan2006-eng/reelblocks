@@ -1,3 +1,4 @@
+import type { StorySource } from '#contracts';
 import type { DraftNeed, DraftScene, StoryDraft } from './draft.ts';
 
 export const span = (from: number, to: number): string => (from === to ? `câu ${from}` : `câu ${from}–${to}`);
@@ -61,3 +62,12 @@ export function problemsIn(sentences: string[], { needs, scenes }: StoryDraft): 
   if (idle.length) wrong.push(`không cảnh nào dùng tới: ${idle.join(', ')}. Thêm vào đúng chỗ, hoặc bỏ khỏi "needs"`);
   return wrong;
 }
+
+/** An id of an earlier episode brings its picture along, so it has to stand for the same thing. */
+export const wrongKnown = (known: StorySource['known'] = [], needs: DraftNeed[]): string[] =>
+  needs.flatMap(n => {
+    const same = known.find(k => k.id === n.id), named = known.find(k => k.kind === n.kind && k.name.toLowerCase() === n.name.toLowerCase());
+    if (same && same.kind !== n.kind) return [`${n.id}: tập trước mã này là ${same.kind} "${same.name}", hãy đặt mã khác`];
+    if (!same && named) return [`${n.id}: tập trước đã có "${named.name}" với mã ${named.id}. Cùng một thứ thì dùng mã đó, khác thì đặt tên khác`];
+    return [];
+  });

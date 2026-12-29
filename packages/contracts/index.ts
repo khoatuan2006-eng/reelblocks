@@ -3,7 +3,7 @@ export { AssetIndex, type Shape, type FaceSource, type LayerRef } from './asset-
 export { AssetSheet, type SheetCell } from './asset-sheet.ts';
 export { AssetCards, AssetCard, CardId, type CardKind } from './asset-cards.ts';
 export { FaceSet, FaceSheet, FaceTasks, FaceWord, FaceWords, MOODS, type Mood } from './faces.ts';
-export { Acts, CastAsks, CastChoice, CastingLock, AddedAssets, Taken, type Cutout } from './casting.ts';
+export { Acts, CastAsks, CastChoice, CastingLock, AddedAssets, Kept, KeptAssets, Taken, type Cutout } from './casting.ts';
 export { StorySource, StoryFacts, Scene, AssetNeed, NeedId, MustSeeId, SceneId, BeatId, type Beat, type MustSee } from './story-facts.ts';
 export { TimingLock, Voice, FPS, spoken, phrasesOf, lettersBy, secondOf } from './timing-lock.ts';
 export { ScenePlan, FrameSet, SceneState, Cut, CutDraft, entryOf, CutId, Mark, MusicDraft, VIEW, Look, Sound, Thing, Words, handedOn, stepShape, type Step } from './scene-plan.ts';
