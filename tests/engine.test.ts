@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { CutDraft, type Beat, type Taken } from '#contracts';
 import { facesAt, thingAt } from '../packages/engine/stage.ts';
-import { castSheetTool, framesDrawTool, type FrameJob, type Frames } from '#engine';
+import { castSheetTool, filmBeatTool, framesDrawTool, type FrameJob, type Frames } from '#engine';
 import { Theatre } from '../packages/engine/draw.ts';
 import { captionAt } from '../packages/engine/words.ts';
 import { momentsOf, standing, timed } from '#sketch';
@@ -170,4 +170,8 @@ test('a wrong name is said plainly', async () => {
 test('the sheet of a cast shows every pose and every face', async () => {
   const sheet = castSheetTool(files), sizes = await Promise.all((['pictures', 'faces'] as const).map(async show => ((await sheet.call({ asset: role, show })) as string[]).length));
   assert.deepEqual(sizes, [1, 1]);
+});
+
+test('looking at a scene does not wait for the film of another one', () => {
+  assert.notEqual(framesDrawTool(files).needs, filmBeatTool(files, ':memory:').needs);
 });

@@ -12,7 +12,7 @@ import { faded } from './fades.ts';
 import { around, reachOf, swell, type Running } from './layers.ts';
 import { looked } from './looks.ts';
 import { drawMark, drawSeeingStars } from './marks.ts';
-import { covered, softened } from './sheets.ts';
+import { covered, softly } from './sheets.ts';
 import { drawSpot } from './spots.ts';
 import { drawWhole } from './whole.ts';
 import { guides, lidsOf, sleepOf, type Lids, type Mask, type Sleep } from './lids.ts';
@@ -29,9 +29,11 @@ export class Theatre {
   readonly #files: Files;
   readonly #open = new Map<string, Image>();
   readonly #blinks: boolean;
-  /** By the picture of a face at rest, and of any face. */
+  /** By the faces they are made from and where those lie: people of one kind share pictures, not places. */
   readonly #sleep = new Map<string, Promise<Sleep | null>>();
   readonly #lids = new Map<string, Promise<Lids | null>>();
+  /** The place of the last frame, with its looks, once it is wanted a second time. */
+  #ground: { key: string | false; canvas: Canvas | null } = { key: false, canvas: null };
 
   /** `blinks` is for moving pictures: a still might be taken with the eyes shut. */
   constructor(files: Files, { blinks = false } = {}) {
@@ -41,19 +43,18 @@ export class Theatre {
 
   /** `beats` are the words to run along the bottom; none for a picture without captions. */
   async frame(film: Film, n: number, width: number, beats: readonly Pick<Beat, 'id' | 'quote'>[] = []): Promise<Canvas> {
-    const now = cutAt(film, n), scale = width / WIDE, canvas = createCanvas(width, Math.round((width * TALL) / WIDE)), ctx = canvas.getContext('2d');
-    const entering = entryOf(now.cut);
-    if (now.local < entering) await this.#enter(ctx, film, now, (now.local + 1) / (entering + 1), scale);
-    else ctx.drawImage(await this.#cut(film, now.cut, now.start, now.local, scale), 0, 0);
+    const now = cutAt(film, n), scale = width / WIDE, entering = entryOf(now.cut);
+    const canvas = now.local < entering ? await this.#enter(film, now, (now.local + 1) / (entering + 1), scale) : await this.#cut(film, now.cut, now.start, now.local, scale), ctx = canvas.getContext('2d');
     ctx.setTransform(scale * MORE, 0, 0, scale * MORE, 0, 0);
     const read = now.cut.caption ? readingAt(film, n, beats) : [];
     if (read.length) drawCaption(ctx, read);
     return canvas;
   }
 
-  async #enter(ctx: Context, film: Film, { index, cut, local, start }: ReturnType<typeof cutAt>, p: number, scale: number): Promise<void> {
-    const { width, height } = ctx.canvas, before = film.cuts[index - 1];
+  async #enter(film: Film, { index, cut, local, start }: ReturnType<typeof cutAt>, p: number, scale: number): Promise<Canvas> {
+    const width = Math.round(WIDE * scale), height = Math.round(TALL * scale), canvas = createCanvas(width, height), ctx = canvas.getContext('2d'), before = film.cuts[index - 1];
     const next = await this.#cut(film, cut, start, local, scale);
+    ctx.save();
     ctx.fillStyle = cut.enter === 'white' ? '#ffffff' : '#000000';
     ctx.fillRect(0, 0, width, height);
     const old = before && (await this.#cut(film, before, start - before.frames, before.frames - 1, scale));
@@ -72,7 +73,8 @@ export class Theatre {
       }
       ctx.drawImage(next, 0, 0);
     }
-    ctx.globalAlpha = 1;
+    ctx.restore();
+    return canvas;
   }
 
   /** One cut by itself: place, things, effects and bubbles. */
@@ -104,13 +106,17 @@ export class Theatre {
     scene();
     const toPlace = ctx.getTransform(), near = unit * view[0], inPlace = [toPlace.a, toPlace.b, toPlace.c, toPlace.d, toPlace.e, toPlace.f] as const;
     const plain = async (on: Context) => (on.transform(...placeMatrix(picture)), this.put(on, picture)), changed = running.filter(r => r.kind === 'look' && r.on.place);
-    let ground: Canvas | null = null;
-    if (changed.length) {
+    // Under a camera that holds still the place is the same in every frame, and takes longer to draw than all that stands in it.
+    const steady = changed.every(r => STEADY.has(r.effect.name)) && JSON.stringify([picture, inPlace, canvas.width, changed.map(r => [r.effect.name, r.effect.color, r.effect.strength * swell(r)])]);
+    const again = steady !== false && steady === this.#ground.key;
+    let ground = again ? this.#ground.canvas : null;
+    if (!ground && (changed.length || again)) {
       const own = layer(), on = own.getContext('2d');
       on.setTransform(toPlace);
       await plain(on);
       ground = looked(own, changed, near);
     }
+    this.#ground = { key: steady, canvas: ground };
     /** Under the transform of the place. */
     const drawPlace = async () => (ground ? flat(ctx, ground) : plain(ctx));
     await drawPlace();
@@ -152,7 +158,8 @@ export class Theatre {
         } else {
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.globalAlpha = there;
-          ctx.drawImage(around(shape, r, near), box[0], box[1]);
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(around(shape, r, near), ...box);
           ctx.globalAlpha = 1;
         }
       }
@@ -216,29 +223,32 @@ export class Theatre {
   #lidsOf(face: Cutout, set: Cutout[]): Promise<Lids | null> {
     const mask = async ({ picture, box }: Cutout): Promise<Mask> => ({ image: await this.#picture(picture), box });
     const once = <T>(all: Map<string, Promise<T>>, key: string, make: () => Promise<T>) => all.get(key) ?? all.set(key, make()).get(key)!;
-    return once(this.#lids, face.picture, async () => {
-      const { calm, shut } = guides(set);
-      const sleep = calm && (await once(this.#sleep, calm.picture, async () => sleepOf(await mask(calm), await Promise.all(shut.map(mask)))));
+    const { calm, shut } = guides(set), named = (some: Cutout[]) => JSON.stringify(some.map(f => [f.picture, f.box])), asleep = named(calm ? [calm, ...shut] : []);
+    return once(this.#lids, named([face]) + asleep, async () => {
+      const sleep = calm && (await once(this.#sleep, asleep, async () => sleepOf(await mask(calm), await Promise.all(shut.map(mask)))));
       return sleep ? lidsOf(await mask(face), sleep) : null;
     });
   }
 
   /** A thing, or its shape in one colour. */
-  async #sprite(ctx: Context, { parts, blink, matrix, opacity }: Shown, paint: string | null, strength: number): Promise<void> {
-    const alpha = opacity * strength;
+  async #sprite(ctx: Context, one: Shown, paint: string | null, strength: number): Promise<void> {
+    const { parts, blink, matrix, opacity } = one, alpha = opacity * strength;
     if (alpha <= 0.002) return;
-    ctx.transform(...matrix);
     if (!paint && alpha > 0.998) {
+      ctx.transform(...matrix);
       for (const part of parts) await this.#part(ctx, part, blink);
       return;
     }
     // Drawn aside in one piece, or the body would show through the face.
-    const aside = createCanvas(ctx.canvas.width, ctx.canvas.height), on = aside.getContext('2d');
-    on.setTransform(ctx.getTransform());
+    const { a, b, c, d, e, f } = ctx.getTransform(), box = boxAround([one], [a, b, c, d, e, f], 2, ctx.canvas);
+    if (!box) return;
+    const [left, top, wide, tall] = box, aside = createCanvas(wide, tall), on = aside.getContext('2d');
+    on.setTransform(a, b, c, d, e - left, f - top);
+    on.transform(...matrix);
     for (const part of parts) await this.#part(on, part, blink);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = alpha;
-    ctx.drawImage(paint ? covered(aside, paint, 1) : aside, 0, 0);
+    ctx.drawImage(paint ? covered(aside, paint, 1) : aside, left, top);
     ctx.globalAlpha = 1;
   }
 
@@ -285,6 +295,8 @@ interface Lying extends Running {
   on: ReturnType<typeof layersOf>;
 }
 
+/** Looks that depend on nothing but how strong they are at a frame. */
+const STEADY = new Set(['darken', 'brighten', 'gray', 'tint', 'negative', 'blur', 'memory', 'cold-memory']);
 const helpers = { Path2DCtor: Path2D };
 const MOODS = { tension: 'tension', danger: 'danger', memory: 'flashback', 'cold-memory': 'flashback-cold' } as const;
 const FRONT = { mist: 'mist-low', sunbeams: 'sunbeams', leaves: 'leaves-edge' } as const;
@@ -307,15 +319,17 @@ const AURA = [0.2, 0.13, 0.07, 0.03] as const;
 const auraBlur = (size: number, grow: number) => size * grow * 0.13 + 1;
 
 /** Light that licks up around a shape, which is given as the part of the picture it lies in. (x, y) is where it stands and `size` how tall it is, in pixels. */
-function aura(ctx: Context, shape: Canvas, [left, top]: Area, run: Running, [x, y]: readonly [number, number], size: number, there: number): void {
+function aura(ctx: Context, shape: Canvas, box: Area, run: Running, [x, y]: readonly [number, number], size: number, there: number): void {
   const strength = run.effect.strength * swell(run), beat = Math.floor(run.frame / 3) * 3;
   // Dark light would vanish if it were added to the picture.
   if (run.effect.color !== 'black') ctx.globalCompositeOperation = 'screen';
+  ctx.imageSmoothingQuality = 'high';
   for (const [i, grow] of AURA.entries()) {
+    const light = softly(shape, auraBlur(size, grow));
     const tall = 1 + grow * (1 + 0.35 * jitter(31 + i, beat)), wide = 1 + grow * 0.8;
     ctx.setTransform(wide, 0, 0.05 * jitter(47 + i, beat) * grow * 5, tall, x - wide * x - 0.05 * jitter(47 + i, beat) * grow * 5 * y, y - tall * y);
     ctx.globalAlpha = Math.min(1, strength * (0.4 + i * 0.16)) * there;
-    ctx.drawImage(softened(i ? covered(shape, brighter(HEX[run.effect.color], 1 + i * 0.25), 1) : shape, auraBlur(size, grow)), left, top);
+    ctx.drawImage(i ? covered(light, brighter(HEX[run.effect.color], 1 + i * 0.25), 1) : light, ...box);
   }
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';

@@ -1,6 +1,6 @@
 {
   "id": "film",
-  "version": 4,
+  "version": 5,
   "nodes": {
     "facts": { "block": "story.facts@4", "in": { "source": "$run.source" } },
     "asks": { "block": "casting.asks@4", "in": { "story": "facts.story", "kept": "$run.kept" } },
@@ -16,7 +16,7 @@
       "each": "facts.story.scenes",
       "nodes": {
         "pack": { "block": "scene.pack@5", "in": { "scene": "$each", "casting": "faces.casting", "timing": "timing[$key].timing" } },
-        "direct": { "block": "scene.direct@13", "in": { "pack": "pack.pack", "before": "$prev.direct.state" }, "sendBack": { "asset": "cast" }, "max": 2 },
+        "direct": { "block": "scene.direct@13", "in": { "pack": "pack.pack", "before": "$prev.direct.state | $run.before" }, "sendBack": { "asset": "cast" }, "max": 2 },
         "render": { "block": "scene.render@2", "in": { "pack": "pack.pack", "plan": "direct.plan" } },
         "okScene": { "block": "gate.approve@4", "in": { "item": "render.video", "plan": "direct.plan", "frames": "direct.frames", "brief": "pack.brief" }, "sendBack": { "scene": "direct", "asset": "cast" } }
       }

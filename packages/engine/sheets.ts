@@ -48,8 +48,17 @@ export function tinted(layer: Canvas, color: string, amount: number): Canvas {
   });
 }
 
-/** Blurred by `radius` pixels. A wide blur is made on a smaller canvas, where nobody can tell and it costs a fraction. */
-export function softened(layer: Canvas, radius: number): Canvas {
+/** Blurred by `radius` pixels. */
+export const softened = (layer: Canvas, radius: number): Canvas => {
+  const small = softly(layer, radius);
+  return sheet(layer, ctx => {
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(small, 0, 0, layer.width, layer.height);
+  });
+};
+
+/** Blurred by `radius` pixels and left on a smaller canvas, to be drawn as large as the layer was. Nobody can tell, and it costs a fraction. */
+export function softly(layer: Canvas, radius: number): Canvas {
   const { width, height } = layer, less = Math.max(1, Math.min(8, Math.floor(radius / 3))), w = Math.ceil(width / less), h = Math.ceil(height / less), edge = Math.ceil((radius / less) * 3);
   const small = createCanvas(w + 2 * edge, h + 2 * edge), on = small.getContext('2d');
   on.imageSmoothingQuality = 'medium';
@@ -59,8 +68,7 @@ export function softened(layer: Canvas, radius: number): Canvas {
     for (const [sy, sh, dy, dh] of [[0, 1, 0, edge], [0, height, edge, h], [height - 1, 1, edge + h, edge]] as const) if (dx !== edge || dy !== edge) on.drawImage(layer, sx, sy, sw, sh, dx, dy, dw, dh);
   }
   const blurred = filtered(small, `blur(${(radius / less).toFixed(2)}px)`);
-  return sheet(layer, ctx => {
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(blurred, edge, edge, w, h, 0, 0, width, height);
-  });
+  const inner = createCanvas(w, h);
+  inner.getContext('2d').drawImage(blurred, -edge, -edge);
+  return inner;
 }

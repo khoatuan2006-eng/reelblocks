@@ -68,7 +68,7 @@ test('the sketch comes nearer with the view, and never looks past the edge', () 
 });
 
 function studio() {
-  const desk = new WorkDesk('thử'), runner = new Runner({ store: new Store(':memory:'), tools: [framesDrawTool(files), castSheetTool(files)], limits: { render: 1 }, thinkerFor: () => desk });
+  const desk = new WorkDesk('thử'), runner = new Runner({ store: new Store(':memory:'), tools: [framesDrawTool(files), castSheetTool(files)], limits: { render: 1, look: 1 }, thinkerFor: () => desk });
   const open = async <T>(running: Promise<T>) => {
     running.catch(() => {});
     await new Promise(r => setImmediate(r));

@@ -67,5 +67,10 @@ function past(pack: ScenePack, before: SceneState | null): Part[] {
   const { cast } = pack, spots = Map.groupBy(knownMarks(pack, before), m => `${m.what} hình số ${numberOfMark(m, cast)}`);
   const known = (before?.places ?? []).filter(p => cast.some(c => c.need.id === p.place));
   const marked = [...spots].map(([where, all]) => `- ${where}: ${all.map(m => m.spot).join(', ')}`);
-  return [...known.map(p => ({ text: `Bố trí cuối ở ${p.place} (cảnh ${p.scene}), hãy bắt đầu từ đây:\n${p.things.map(t => JSON.stringify(numbered(t, cast, t.what))).join('\n')}` })), ...(marked.length ? [{ text: `Chỗ gắn đã đánh dấu từ cảnh trước, dùng lại được ngay:\n${marked.join('\n')}` }] : [])];
+  const things = (some: typeof known[number]['things']) => some.map(t => JSON.stringify(numbered(t, cast, t.what))).join('\n');
+  // S00 is how the episode before this one ended. Time may have passed since, and whoever is not in this scene has gone.
+  const told = known.map(p => p.scene === 'S00'
+    ? `Bố trí cuối tập trước ở ${p.place}. Chuyện đi tiếp ngay từ đó thì mở đầu đúng như vậy: ai ở bên nào, cầm gì, quay mặt về đâu. Đã sang lúc khác thì xếp theo chuyện:\n${things(p.things.filter(t => cast.some(c => c.need.id === t.what)))}`
+    : `Bố trí cuối ở ${p.place} (cảnh ${p.scene}), hãy bắt đầu từ đây:\n${things(p.things)}`);
+  return [...told.map(text => ({ text })), ...(marked.length ? [{ text: `Chỗ gắn đã đánh dấu từ cảnh trước, dùng lại được ngay:\n${marked.join('\n')}` }] : [])];
 }

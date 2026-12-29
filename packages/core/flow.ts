@@ -78,8 +78,10 @@ interface Place {
 const isGroup = (n: Node | Group): n is Group => 'nodes' in n;
 const MARK = /^(\$?[a-zA-Z]+)(\[\*\]|\[\$key\])?$/;
 
-/** A wire such as `cast[*].choice` or `$prev.direct.state`, taken apart. */
-function parse(wire: string): { head: string; pick: '' | '[*]' | '[$key]'; path: string[] } {
+/** A wire such as `cast[*].choice` or `$prev.direct.state`, taken apart. `$prev.direct.state | $run.before` has a `start`: what is given to the first item, which has none before it. */
+function parse(wire: string): { head: string; pick: '' | '[*]' | '[$key]'; path: string[]; start?: string } {
+  const begun = /^(\$prev\..+) \| \$run\.([a-zA-Z]+)$/.exec(wire);
+  if (begun) return { ...parse(begun[1]!), start: begun[2]! };
   const [first = '', ...path] = wire.split('.'), found = MARK.exec(first);
   if (!found || !path.every(p => /^[a-zA-Z]+$/.test(p))) throw Error(`không hiểu "${wire}"`);
   return { head: found[1]!, pick: (found[2] ?? '') as '' | '[*]' | '[$key]', path };
@@ -214,7 +216,9 @@ class Inspector {
     for (const [port, want] of Object.entries(block.input as Ports)) {
       const got = wires[port];
       if (got === undefined) throw Error(`thiếu đầu vào "${port}"`);
-      if (got === null) this.#want(node.in[port]!, want);
+      const { path, start } = parse(node.in[port]!);
+      if (start) this.#want(start, node.in[port]!, want);
+      if (got === null) this.#want(path[0]!, node.in[port]!, want);
       else if (got.schema !== want.schema && got.type !== want.type && `${got.type}?` !== want.type) throw Error(`"${port}" cần ${want.type}, nhưng "${node.in[port]}" là ${got.type ?? 'một phần của kiểu khác'}`);
     }
 
@@ -282,8 +286,8 @@ class Inspector {
     return dig(found, rest, wire);
   }
 
-  #want(wire: string, contract: Contract): void {
-    const name = parse(wire).path[0]!, before = this.#wanted.get(name);
+  #want(name: string, wire: string, contract: Contract): void {
+    const before = this.#wanted.get(name);
     if (before && before.type !== contract.type) throw Error(`"${wire}" vừa là ${before.type} vừa là ${contract.type}`);
     this.#wanted.set(name, contract);
   }
@@ -407,7 +411,7 @@ class Pass {
         this.#onStep(all);
       };
       try {
-        if (inGroup && place.before) await settled(Object.keys(place.nodes).map(n => this.#job(n, place.before!)));
+        if (inGroup && place.before) await settled(leading(place.nodes).map(n => this.#job(n, place.before!)));
         if (inGroup && this.#holds(place.prefix)) throw new Blocked('chờ giữa hai cảnh');
         await Promise.allSettled((node.after ?? []).map(first => this.#all(first)));
         const input = Object.fromEntries(await Promise.all(Object.entries(node.in).map(async ([port, wire]) => [port, await this.#value(wire, place)] as const)));
@@ -531,10 +535,10 @@ class Pass {
   }
 
   async #value(wire: string, place: Place): Promise<unknown> {
-    const { head, pick, path } = parse(wire), [next, ...rest] = path as [string, ...string[]];
+    const { head, pick, path, start } = parse(wire), [next, ...rest] = path as [string, ...string[]];
     if (head === '$run') return this.#given[next];
     if (head === '$each') return reach(place.item, path);
-    if (head === '$prev') return place.before ? reach((await this.#job(next, place.before)).outputs, rest) : null;
+    if (head === '$prev') return place.before ? reach((await this.#job(next, place.before)).outputs, rest) : start ? this.#given[start] : null;
     if (head in place.nodes && place !== this.#top) return reach((await this.#job(head, place)).outputs, path);
     if (!pick) return reach((await this.#job(head, this.#top)).outputs, path);
     const node = this.#top.nodes[head]!, places = await this.#placesOf(head);
@@ -544,6 +548,13 @@ class Pass {
     if (!mine) throw Error(`"${wire}": không có phần "${place.item!.id}"`);
     return one(mine);
   }
+}
+
+/** What the next scene waits for: that which it goes on from, and whoever may still send that back by themselves. A group that goes on from nothing waits for all. */
+function leading(nodes: Place['nodes']): string[] {
+  const all = Object.entries(nodes) as [string, Node][], from = new Set(all.flatMap(([, n]) => Object.values(n.in).map(parse).filter(w => w.head === '$prev').map(w => w.path[0]!)));
+  // Only an agent has a limit to how often it sends back. A user may speak up at any time, and nobody waits for that.
+  return from.size ? all.filter(([name, n]) => from.has(name) || (n.max !== undefined && Object.values(n.sendBack ?? {}).some(to => from.has(to)))).map(([name]) => name) : all.map(([name]) => name);
 }
 
 const reach = (from: unknown, path: string[]): unknown => path.reduce((at, name) => (at as Record<string, unknown> | null | undefined)?.[name], from);

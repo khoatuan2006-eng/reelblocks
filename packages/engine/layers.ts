@@ -1,8 +1,7 @@
 // What effects do to one layer by itself, before it joins the picture.
 import { createCanvas, type Canvas } from '@napi-rs/canvas';
 import type { Effect } from '#contracts';
-import { HEX } from './colors.ts';
-import { covered, sheet, softened } from './sheets.ts';
+import { covered, sheet, softly } from './sheets.ts';
 import { drawRays, drawSparks } from './shine.ts';
 import { jitter, type Matrix } from './stage.ts';
 
@@ -30,13 +29,13 @@ const LINE = 4, GLOW = 22;
 export const reachOf = ({ name, strength }: Effect, unit: number): number | null =>
   name === 'electric' || name === 'rays' ? null : 2 + (name === 'glow' ? (3 * GLOW) / 2 : LINE) * strength * unit;
 
-/** What these effects add around a shape, to be laid under it. */
+/** What these effects add around a shape, to be laid under it as large as the shape is. The shape has their colour. */
 export function around(shape: Canvas, run: Running, unit: number): Canvas {
-  const { name, color, strength } = run.effect, there = swell(run), flat = covered(shape, HEX[color], 1);
+  const { name, strength } = run.effect, there = swell(run);
   if (name === 'electric' || name === 'rays') return sheet(shape, ctx => (name === 'rays' ? drawRays : drawSparks)(ctx, shape, run, unit));
   if (name === 'glow') {
-    const light = softened(flat, (GLOW * strength * unit) / 2);
-    return sheet(shape, ctx => {
+    const light = softly(shape, (GLOW * strength * unit) / 2);
+    return sheet(light, ctx => {
       ctx.globalAlpha = 0.9 * there;
       ctx.drawImage(light, 0, 0);
       ctx.drawImage(light, 0, 0);
@@ -44,7 +43,7 @@ export function around(shape: Canvas, run: Running, unit: number): Canvas {
   }
   const far = LINE * strength * unit, steps = 16;
   const line = sheet(shape, ctx => {
-    for (let i = 0; i < steps; i++) ctx.drawImage(flat, far * Math.cos((2 * Math.PI * i) / steps), far * Math.sin((2 * Math.PI * i) / steps));
+    for (let i = 0; i < steps; i++) ctx.drawImage(shape, far * Math.cos((2 * Math.PI * i) / steps), far * Math.sin((2 * Math.PI * i) / steps));
   });
   return there >= 1 ? line : sheet(shape, ctx => ((ctx.globalAlpha = there), ctx.drawImage(line, 0, 0)));
 }

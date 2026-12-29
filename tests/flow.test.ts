@@ -56,6 +56,20 @@ test('a missing block is told once, not again by everything that hangs on it', (
   assert.throws(() => new Flow(film, rest), (e: Error) => /facts: chưa có block story.facts/.test(e.message) && /timing: chưa có block audio.timing/.test(e.message) && !/okStory|video/.test(e.message));
 });
 
+test('the first item may go on from something given, and every other from the one before it', async () => {
+  const f = lined(), given = { id: 'w0', text: 'xưa' }, heard: unknown[] = [];
+  f.nodes.verse.nodes.write.in.last = '$prev.write.line | $run.last';
+  const hearing = defineBlock({ ...write, brief: ({ last }) => (heard.push(last), []) }), { thinker } = player((block, nth) => (block === 'line.write' ? { text: `câu ${nth}` } : { good: true }));
+  const flow = new Flow(f, { ...all, 'line.write': hearing }), words = { words: [{ id: 'w1', text: 'a' }, { id: 'w2', text: 'b' }] }, go = (last: unknown) => flow.run(new Runner({ store: new Store(':memory:'), tools: [], limits: {}, thinkerFor: () => thinker }), { words, last });
+  await go(given);
+  assert.deepEqual([heard[0], (heard.at(-1) as { id: string }).id], [given, 'w1']);
+  heard.length = 0;
+  await go(null);
+  assert.equal(heard[0], null);
+  await assert.rejects(go({ id: 5 }), /cần "last" kiểu Line/);
+  for (const wire of ['$each | $run.last', '$prev.write.line | list.words', '$prev.write.line | $run.a.b']) assert.throws(() => (f.nodes.verse.nodes.write.in.last = wire, new Flow(f, all)), /không hiểu/);
+});
+
 test('a flow that could not work is refused when it is loaded', () => {
   const refused = (change: (nodes: Record<string, any>) => void, why: RegExp) => {
     const f = lined();
@@ -99,18 +113,15 @@ const words = { words: [{ id: 'w1', text: 'mưa' }, { id: 'w2', text: 'nắng' }
 const at = (steps: Step[], state: Step['state']) => steps.filter(s => s.state === state).map(s => s.at);
 const approve = (runner: Runner) => runner.waiting.forEach(p => runner.decide(p.key, { approve: null }));
 
-test('a flow stops at a gate, goes on after it, one scene after the other, and nothing is asked twice', async () => {
+test('a flow stops at a gate, goes on after it, and nothing is asked twice', async () => {
   const store = new Store(':memory:'), { thinker, asked } = player((block, n) => (block === 'line.write' ? { text: `câu ${n}` } : { good: true }));
   const flow = new Flow(lined(), all), open = () => new Runner({ store, tools: [], limits: {}, thinkerFor: () => thinker });
   let runner = open(), end = await flow.run(runner, { words });
-  assert.deepEqual([end.done, at(end.steps, 'done'), at(end.steps, 'waiting')], [false, ['list', 'verse/w1/write', 'verse/w1/judge'], ['verse/w1/ok']]);
-  assert.deepEqual(at(end.steps, 'blocked').sort(), ['poem', 'verse/w2/judge', 'verse/w2/ok', 'verse/w2/write'], 'cảnh sau chờ cảnh trước được duyệt');
+  assert.deepEqual([end.done, at(end.steps, 'done'), at(end.steps, 'waiting')], [false, ['list', 'verse/w1/write', 'verse/w1/judge', 'verse/w2/write', 'verse/w2/judge'], ['verse/w1/ok', 'verse/w2/ok']]);
+  assert.deepEqual(at(end.steps, 'blocked'), ['poem']);
   approve(runner);
   // As after closing the program: only the store is left.
   runner = open();
-  end = await flow.run(runner, { words });
-  assert.deepEqual([at(end.steps, 'waiting'), asked.length], [['verse/w2/ok'], 4]);
-  approve(runner);
   end = await flow.run(runner, { words });
   assert.deepEqual([end.done, (end.steps.find(s => s.at === 'poem')!.outputs as any).poem.text, asked.length], [true, 'câu 1/câu 2', 4]);
   await assert.rejects(flow.run(runner, {}), /cần "words" kiểu Words@1/);
@@ -227,7 +238,7 @@ test('an agent that cannot go on sends the right item back, is not asked the sam
     return { first, again, asked };
   };
   const good = await run('đẹp');
-  assert.deepEqual([at(good.first.steps, 'waiting'), good.asked.filter(a => a === 'word.pick').length], [['verse/w1/ok'], 3], 'chỉ từ của cảnh đầu phải chọn lại');
+  assert.deepEqual([at(good.first.steps, 'waiting'), good.asked.filter(a => a === 'word.pick').length], [['verse/w1/ok', 'verse/w2/ok'], 4], 'mỗi từ xấu được chọn lại đúng một lần');
   const bad = await run('vẫn xấu');
   assert.match(bad.again.steps.find(s => s.at === 'verse/w1/write')!.error!, /đã trả lại 1 lần mà vẫn chưa được.*không viết được với "vẫn xấu"/);
 });
@@ -302,6 +313,25 @@ test('a flow can be held between two scenes, never within one', async () => {
   const flow = new Flow(f, all), runner = new Runner({ store: new Store(':memory:'), tools: [], limits: {}, thinkerFor: () => thinker });
   const end = await flow.run(runner, { words }, s => { if (s.at === 'verse/w1/write') hold = true; }, { hold: () => hold });
   assert.deepEqual([end.done, at(end.steps, 'done')], [false, ['list', 'verse/w1/write', 'verse/w1/judge']]);
+});
+
+test('a scene begins as soon as what it goes on from is made and judged, while the one before it is still being filmed', async () => {
+  const { thinker } = player(name => (name === 'line.write' ? { text: 'câu' } : { good: true })), told: string[] = [];
+  let filmed = () => {};
+  const second = new Promise<void>(r => (filmed = r));
+  // The first film ends only once the second scene was written: waiting for one another would never end.
+  const film = defineBlock({ id: 'line.film', version: 1, kind: 'code', input: { line: Line }, output: { line: Line }, tools: [], run: async ({ line }) => (line.id === 'w1' && (await second), { line }) });
+  const f = lined();
+  f.nodes.verse.nodes.film = { block: 'line.film@1', in: { line: 'write.line' } };
+  delete f.nodes.verse.nodes.ok;
+  f.nodes.poem.in.lines = 'verse[*].film.line';
+  const runner = new Runner({ store: new Store(':memory:'), tools: [], limits: {}, thinkerFor: () => thinker });
+  const run = new Flow(f, { ...all, 'line.film': film }).run(runner, { words }, s => { told.push(`${s.at} ${s.state}`); if (s.at === 'verse/w2/write' && s.state === 'done') filmed(); });
+  const late = setTimeout(() => (told.push('cảnh sau đứng chờ'), filmed()), 3000);
+  assert.equal((await run).done, true);
+  clearTimeout(late);
+  assert.ok(!told.includes('cảnh sau đứng chờ'));
+  assert.ok(told.indexOf('verse/w1/judge done') < told.indexOf('verse/w2/write running'), 'người chấm còn có thể trả bài lại');
 });
 
 test('a judge hears what it found the time before, and a replaced thing keeps the work made around it', async () => {

@@ -5,11 +5,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Files, hashOf, limitersOf, ModelThinker, Purse, Runner, Store, WorkDesk, type Thinker } from '#core';
 import { assetsReferenceTool, assetsCardTool, assetsCompareTool, assetsCutTool, assetsViewTool, openLibrary, picturesColoursTool, picturesEditTool, picturesTileTool, psdDrawnTool, psdDrawTool, psdReadTool, PsdWorkers, soundTools, type Library, type LibraryGroup } from '#assets';
-import { edge, voiceTool } from '#audio';
+import { capcut, edge, voiceTool } from '#audio';
 import { picturesGenerateTool, castSheetTool, castSpotsTool, filmBeatTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
 import { AssetShelf, FaceBook, facesWantingTool, facesWordsTool, assetsSearchTool, chosenTool, currentSheets, Gallery, galleryTool, LibraryNames, Meanings } from '#knowledge';
 import { fetchEmbedder, LocalEmbedder, Siglip, siglip, openModels, type ModelsConfig } from '#models';
-import { CalledIde, openAntigravity } from './antigravity.ts';
+import { openAntigravity } from './antigravity.ts';
+import { CalledIde, type Caller } from './called-ide.ts';
+import { openClaude } from './claude-code.ts';
 import { serveWork } from './work-server.ts';
 
 const fromRoot = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
@@ -51,20 +53,20 @@ export interface ServiceOptions {
   usd?: number;
   /** Hand agent jobs to the IDE model of this name instead of the API. */
   ide?: string;
-  /** Call Antigravity for those jobs, with that model, instead of waiting for the user to open an IDE. */
-  called?: boolean;
+  /** Call this one for those jobs, with that model, instead of waiting for the user to open an IDE. */
+  called?: Caller;
   /** With both an IDE and money: the blocks that ask the API. Left out, config/models.json tells which ones are for the IDE. */
   api?: string[];
 }
 
-/** `--usd`, `--ide`, `--agy` and `--api` of a command. */
-export const thinkingOptions = { usd: { type: 'string' }, ide: { type: 'string' }, agy: { type: 'string' }, api: { type: 'string' } } as const;
-export function thinkingFrom(values: { usd?: string; ide?: string; agy?: string; api?: string }): Pick<ServiceOptions, 'usd' | 'ide' | 'called' | 'api'> {
-  if (values.ide !== undefined && values.agy !== undefined) throw Error('Chọn một: --ide=<model> chờ bạn mở IDE, --agy=<model> tự gọi Antigravity');
-  const ide = values.ide ?? values.agy;
-  if (values.api !== undefined && (values.usd === undefined || ide === undefined)) throw Error('--api=<block,block> chỉ dùng khi có cả --usd và --ide hay --agy: các block đó gọi model API, còn lại do IDE làm');
+/** `--usd`, `--ide`, `--agy`, `--claude` and `--api` of a command. */
+export const thinkingOptions = { usd: { type: 'string' }, ide: { type: 'string' }, agy: { type: 'string' }, claude: { type: 'string' }, api: { type: 'string' } } as const;
+export function thinkingFrom(values: { usd?: string; ide?: string; agy?: string; claude?: string; api?: string }): Pick<ServiceOptions, 'usd' | 'ide' | 'called' | 'api'> {
+  if ([values.ide, values.agy, values.claude].filter(v => v !== undefined).length > 1) throw Error('Chọn một: --ide=<model> chờ bạn mở IDE, --agy=<model> tự gọi Antigravity, --claude=<model> tự gọi Claude');
+  const ide = values.ide ?? values.agy ?? values.claude, called = values.agy !== undefined ? 'Antigravity' : values.claude !== undefined ? 'Claude' : undefined;
+  if (values.api !== undefined && (values.usd === undefined || ide === undefined)) throw Error('--api=<block,block> chỉ dùng khi có cả --usd và --ide, --agy hay --claude: các block đó gọi model API, còn lại do IDE làm');
   if (values.usd !== undefined && !(Number(values.usd) >= 0)) throw Error(`--usd phải là số tiền, nhận "${values.usd}"`);
-  return { usd: values.usd === undefined ? undefined : Number(values.usd), ide, called: values.agy !== undefined, api: values.api?.split(',').map(id => id.trim()) };
+  return { usd: values.usd === undefined ? undefined : Number(values.usd), ide, called, api: values.api?.split(',').map(id => id.trim()) };
 }
 
 /** The shelf of what the site uploaded with other things, so that nothing is out of reach. */
@@ -84,13 +86,13 @@ export async function openServices({ fresh = false, redraw = false, ...thinking 
   const { usd = 0, ide, called, api } = thinking, unknown = [...models.ide, ...(api ?? [])].filter(id => !models.blocks[id]);
   if (unknown.length) throw Error(`Không có block agent nào tên ${unknown.join(', ')}. Có: ${Object.keys(models.blocks).join(', ')}`);
   // First of all, because it may say no.
-  const call = ide !== undefined && called ? await openAntigravity(ide, fromRoot('ide-workspace')) : undefined;
+  const call = ide !== undefined && called ? await (called === 'Claude' ? openClaude : openAntigravity)(ide, fromRoot('ide-workspace')) : undefined;
   const library = openLibrary(paths.psdLibrary, groups);
   const store = new Store(saved('reelblocks.sqlite'));
   const folder = fresh ? mkdtempSync(join(tmpdir(), 'reelblocks-')) : fromRoot('data/files'), files = new Files(folder);
   const workers = new PsdWorkers(limits.psd, paths.python);
   const psdRead = psdReadTool({ library, workers, cachePath: saved('psd-trees.sqlite') });
-  const voices = voiceTool({ services: { edge: edge(paths.python) }, files, cachePath: saved('voices.sqlite') });
+  const voices = voiceTool({ services: { capcut: capcut(paths.python), edge: edge(paths.python) }, files, cachePath: saved('voices.sqlite') });
   const beatFilms = filmBeatTool(files, redraw ? ':memory:' : saved('beats.sqlite'));
   const embedder = new LocalEmbedder(models.embedder, fromRoot('data/models'), paths.python), meanings = new Meanings(embedder, saved('meanings.sqlite'));
   const shelf = new AssetShelf(store, meanings), names = new LibraryNames(library.files, shelf, meanings), faces = new FaceBook(store, id => shelf.index(id));
@@ -113,7 +115,7 @@ export async function openServices({ fresh = false, redraw = false, ...thinking 
   const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files, thinking.workPort));
   const address = server?.address();
   if (address && typeof address !== 'string') thinking.onWorkPort?.(address.port);
-  const agy = desk && call && new CalledIde(desk, call), forIde = agy ?? desk;
+  const caller = desk && call && new CalledIde(desk, call, called!), forIde = caller ?? desk;
   const thinkerFor = (block: { id: string }): Thinker => (forIde && isForIde(block.id, thinking, models.ide) ? forIde : new ModelThinker(modelFor(block.id), purse));
   runner = new Runner({ store, tools, limits: counters, thinkerFor });
   return {
@@ -128,7 +130,7 @@ export async function openServices({ fresh = false, redraw = false, ...thinking 
     runner,
     forgetfulRunner: () => new Runner({ store: new Store(':memory:'), tools, limits: counters, thinkerFor }),
     close() {
-      agy?.close();
+      caller?.close();
       server?.close();
       workers.close();
       psdRead.close();

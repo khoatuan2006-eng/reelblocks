@@ -110,7 +110,13 @@ test('blurring softens an outline and never the edge of the picture', () => {
 });
 
 test('an outline hugs the shape and a glow fades away from it', () => {
-  const line = around(square('#ffffff'), run({ name: 'outline', color: 'red' }), 1), glow = around(square('#ffffff'), run({ name: 'glow', color: 'red' }), 1);
+  // Laid under the shape as large as it is, whatever size they were made in.
+  const laid = (name: string) => {
+    const canvas = createCanvas(200, 200);
+    canvas.getContext('2d').drawImage(around(square('#ef4444'), run({ name, color: 'red' }), 1), 0, 0, 200, 200);
+    return canvas;
+  };
+  const line = laid('outline'), glow = laid('glow');
   assert.deepEqual([pixel(line, 48, 100), pixel(line, 10, 100)[3]], [[239, 68, 68, 255], 0]);
   const [near, far] = [pixel(glow, 44, 100)[3]!, pixel(glow, 34, 100)[3]!];
   assert.ok(near > far && far > 0 && near < 255, `${near} ${far}`);

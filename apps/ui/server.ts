@@ -44,7 +44,7 @@ export interface RoomOptions {
   store: Store;
   port?: number;
   /** A film at work. Without it the room only shows films of before, and nothing can be decided. */
-  now?: { runner: Pick<Runner, 'decide'>; film: string; title: string; drawn: Drawn[]; desk?: Pick<WorkDesk, 'presence'>; called?: boolean; pictures?: OwnPictures };
+  now?: { runner: Pick<Runner, 'decide'>; film: string; title: string; drawn: Drawn[]; desk?: Pick<WorkDesk, 'presence'>; called?: string; pictures?: OwnPictures };
   past?: Past;
 }
 

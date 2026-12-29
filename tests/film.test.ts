@@ -13,6 +13,7 @@ import sceneRender from '../blocks/scene.render/block.ts';
 import videoRender from '../blocks/video.render/block.ts';
 import { timed } from '#sketch';
 import { Theatre } from '../packages/engine/draw.ts';
+import { Crew, piecesOf } from '../packages/engine/crew.ts';
 import { loudness, mixed, RATE, type Mix, type Sound } from '../packages/engine/sound.ts';
 import { cut, files, pack } from './helpers/stage.ts';
 
@@ -61,7 +62,7 @@ test('nothing is ever too loud to fit', () => {
 });
 
 const noThinker = () => ({}) as Thinker;
-const runner = () => new Runner({ store: new Store(':memory:'), tools: [filmBeatTool(files, ':memory:'), filmSceneTool(files), filmJoinTool(files)], limits: { render: 1 }, thinkerFor: noThinker });
+const runner = () => new Runner({ store: new Store(':memory:'), tools: [filmBeatTool(files, ':memory:'), filmSceneTool(files), filmJoinTool(files)], limits: { render: 1, look: 1 }, thinkerFor: noThinker });
 const voiced = (seconds: number): ScenePack => ({ ...pack, timing: { ...pack.timing, beats: pack.timing.beats.map(b => ({ ...b, file: files.put(hum(seconds), 'wav') })) } });
 const plan = (more: object = {}): ScenePlan => ({
   scene: 'S01',
@@ -127,7 +128,7 @@ test('a film is not made of nothing, nor of the same scene twice', async () => {
 test('only the beats whose pictures changed are drawn again, and a beat that comes in softly goes by the one before it', async () => {
   const beat = filmBeatTool(files, ':memory:'), drawn: string[] = [];
   const watched: Tool = { ...beat, call: async input => { const made = await beat.call(input) as BeatFilm; if (!made.reused) drawn.push(input.beat); return made; } };
-  const run = new Runner({ store: new Store(':memory:'), tools: [watched, filmSceneTool(files)], limits: { render: 1 }, thinkerFor: noThinker }), talk = voiced(0.8);
+  const run = new Runner({ store: new Store(':memory:'), tools: [watched, filmSceneTool(files)], limits: { render: 1, look: 1 }, thinkerFor: noThinker }), talk = voiced(0.8);
   const redrawn = async (plan: ScenePlan) => { drawn.length = 0; await run.run(sceneRender, { pack: talk, plan }); return [...drawn]; };
   const alter = (from: ScenePlan, beat: string, change: object): ScenePlan => ({ ...from, cuts: from.cuts.map(c => (c.beat === beat ? { ...c, ...change } : c)) });
   const first = plan(), look = { camera: { from: { x: 600, y: 360, zoom: 1.2 }, to: null, how: 'ease' } }, soft = alter(first, 'b2', { enter: 'dissolve' });
@@ -149,4 +150,46 @@ test('a beat by itself is drawn exactly as within its scene', async () => {
     for (const n of frames) assert.ok(Buffer.from((await stage.frame(film, n, 480, beats)).data()).equals(Buffer.from((await stage.frame(part, n, 480, beats)).data())), `${beat}, khung ${n}`);
   }
   assert.deepEqual(partOf({ ...film, cuts: cuts.map(c => ({ ...c, enter: 'cut' })) }, 'b2').film.cuts.map(c => c.id).includes('b1.1'), false, 'không chuyển mờ thì không dính tới beat trước');
+});
+
+test('a place that is kept for the next frame looks as if it were drawn anew', async () => {
+  const tint = { name: 'tint', color: 'red', over: 'place', at: 0.3, until: 1 }, turn = { from: { x: 600, y: 360, zoom: 1.2 }, to: { x: 640, y: 360, zoom: 1.4 }, how: 'ease' };
+  const film = (more: object): Film => ({ cuts: plan(more).cuts.map(({ sounds: _, ...c }) => c), marks: [], timing: pack.timing, cast: Object.fromEntries(pack.cast.map(c => [c.need.id, c.asset])) });
+  const drawn = async (stage: Theatre, some: Film, n: number) => Buffer.from((await stage.frame(some, n, 480)).data()), kept = new Theatre(files);
+  // Before the colour, while it comes, and when it is all there; then the same under a camera that moves, and back.
+  for (const [some, frames] of [[film({ effects: [tint] }), [61, 62, 63, 73, 74, 75, 95, 96, 97]], [film({ effects: [tint], camera: turn }), [95, 96]], [film({}), [96, 97, 98]]] as const) {
+    for (const n of frames) assert.ok((await drawn(kept, some, n)).equals(await drawn(new Theatre(files), some, n)), `khung ${n}`);
+  }
+  assert.ok(!(await drawn(kept, film({ effects: [tint] }), 62)).equals(await drawn(kept, film({ effects: [tint] }), 96)), 'có đổi màu');
+});
+
+test('the pieces of a beat are cut small enough to share out, and none is left out', () => {
+  assert.deepEqual(piecesOf(10, 20, 3), [[10, 20]]);
+  assert.deepEqual(piecesOf(0, 100, 3), [[0, 17], [17, 34], [34, 51], [51, 68], [68, 85], [85, 100]]);
+  const long = piecesOf(5, 905, 3);
+  assert.ok(long.every(([from, until], i) => until - from <= 60 && from === (i ? long[i - 1]![1] : 5)) && long.at(-1)![1] === 905);
+});
+
+test('the painters stay for the next beat, also after one that could not be drawn, and leave when nothing comes', async () => {
+  const good = plan(), film: Film = { cuts: good.cuts, marks: [], timing: pack.timing, cast: Object.fromEntries(pack.cast.map(c => [c.need.id, c.asset])) };
+  const crew = new Crew(files.folder, { idle: 300, size: 2 }), out = (n: number) => join(own, `doan-${n}.mp4`), job = { film, beats: [], from: 0, until: 40 };
+  const parts = await crew.film(job, n => out(n)), first = crew.painters;
+  assert.ok(parts.length > 1 && first.length === 2);
+  const lost = { ...film, cuts: film.cuts.map(c => ({ ...c, things: [{ ...film.cuts[0]!.things[0]!, picture: 'bay' }] })) };
+  await assert.rejects(crew.film({ ...job, film: lost }, n => out(n + 10)), /^Error: khung \d+: .*bay/);
+  await crew.film(job, n => out(n + 20));
+  assert.deepEqual(crew.painters, first);
+  await new Promise(r => setTimeout(r, 1500));
+  assert.deepEqual(crew.painters, []);
+  // Called back when there is work again.
+  await crew.film(job, n => out(n + 30));
+  assert.equal(crew.painters.length, 2);
+  // One that died while it had nothing to do is not given work.
+  const [gone] = crew.painters;
+  process.kill(gone!);
+  await new Promise(r => setTimeout(r, 200));
+  await crew.film(job, n => out(n + 40));
+  assert.ok(!crew.painters.includes(gone!));
+  crew.close();
+  assert.deepEqual(crew.painters, []);
 });

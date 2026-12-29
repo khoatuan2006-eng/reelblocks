@@ -6,10 +6,10 @@ import { test } from 'node:test';
 import { z } from 'zod';
 import { voiceTool } from '#audio';
 import { Flow, Runner, Store, type AgentJob, type Part, type Ports, type Step, type Thinker, type Tool } from '#core';
-import type { CastingLock, LibraryFile, StorySource, Taken, TimingLock, Video, Voice } from '#contracts';
+import type { CastingLock, LibraryFile, SceneState, StorySource, Taken, TimingLock, Video, Voice } from '#contracts';
 import { castSheetTool, castSpotsTool, filmBeatTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
 import { hum } from '../apps/cli/example.ts';
-import { keptAfter, knownOf } from '../apps/cli/series.ts';
+import { endingBefore, endingOf, endingsAfter, keptAfter, knownOf } from '../apps/cli/series.ts';
 import { shelf } from '../apps/cli/shelf.ts';
 import { files, lanHere, prop, role, room, stage, view } from './helpers/stage.ts';
 
@@ -96,12 +96,12 @@ function studio(lacks: string[] = []) {
     },
   };
   const store = new Store(':memory:');
-  return { thought, spoken, store, open: () => new Runner({ store, tools, limits: { render: 1, tts: 2 }, thinkerFor: () => thinker }) };
+  return { thought, spoken, store, open: () => new Runner({ store, tools, limits: { render: 1, look: 1, tts: 2 }, thinkerFor: () => thinker }) };
 }
 
 test('a story in plain text becomes a film, and nobody is asked anything on the way', async () => {
   const flow = new Flow(JSON.parse(readFileSync(new URL('../flows/film.flow.json', import.meta.url), 'utf8')), shelf), { thought, spoken, open } = studio();
-  const runner = open(), end = await flow.run(runner, { source, voice, added: [], kept: [] });
+  const runner = open(), end = await flow.run(runner, { source, voice, added: [], kept: [], before: null });
   assert.deepEqual(end.steps.flatMap(s => (s.error ? [`${s.at}: ${s.error}`] : [])), [], 'phim không lập lại chỉ mục PSD');
   assert.deepEqual([end.done, runner.waiting], [true, []]);
   assert.deepEqual(end.steps.map(s => s.at), [
@@ -118,12 +118,19 @@ test('a story in plain text becomes a film, and nobody is asked anything on the 
   assert.equal(video.frames, locks[0]!.frames + locks[1]!.frames);
   assert.equal(locks[1]!.beats[0]!.after, 10, 'câu cuối bỏ lửng nên được nghỉ thêm');
   assert.ok(video.loudness > -20, String(video.loudness));
+
+  // What the next episode goes on from: where they stood last, as before its first scene, and not what was left behind earlier.
+  const { state } = outputs('scene/S02/direct') as { state: SceneState }, far = { place: 'nha-cu', scene: 'S01', things: [] };
+  const ending = endingOf(end.steps.map(s => (s.at === 'scene/S02/direct' ? { ...s, outputs: { ...s.outputs, state: { ...state, places: [far, ...state.places] } } } : s)))!;
+  assert.deepEqual(ending.places.map(p => [p.place, p.scene, p.things.map(t => t.name)]), [['phong', 'S00', ['lan']]]);
+  assert.deepEqual(ending.marks, state.marks);
+  assert.equal(endingOf(end.steps.filter(s => !s.at.startsWith('scene/'))), null);
 });
 
 test('a picture the user adds goes into the scene that lacked it, without a word from the caster, and no other scene is touched', async () => {
   const flow = new Flow(JSON.parse(readFileSync(new URL('../flows/film.flow.json', import.meta.url), 'utf8')), shelf), { thought, store, open } = studio(['thu']), memory = store.memoryOf('phim');
   const go = async (added: { need: string; asset: Taken }[]) => {
-    const from = thought.length, { done, steps } = await flow.run(open(), { source, voice, added, kept: [] }, () => {}, { memory });
+    const from = thought.length, { done, steps } = await flow.run(open(), { source, voice, added, kept: [], before: null }, () => {}, { memory });
     assert.deepEqual([done, steps.flatMap(s => s.error ?? [])], [true, []]);
     return { asked: thought.slice(from), film: (steps.find(s => s.at === 'video')!.outputs as { video: Video }).video.file };
   };
@@ -137,7 +144,7 @@ test('a later episode plays with what the one before it was cast with, and only 
   // As far as the casting goes. Nothing is drawn.
   const file = JSON.parse(readFileSync(new URL('../flows/film.flow.json', import.meta.url), 'utf8')), { facts, asks, cast, join, okCasting } = file.nodes;
   const flow = new Flow({ ...file, nodes: { facts, asks, cast, join, okCasting } }, shelf), { thought, open } = studio();
-  const first = await flow.run(studio().open(), { source, voice, added: [], kept: [] }), kept = keptAfter([], castingOf(first.steps)).filter(k => k.need !== 'thu');
+  const first = await flow.run(studio().open(), { source, voice, added: [], kept: [], before: null }), kept = keptAfter([], castingOf(first.steps)).filter(k => k.need !== 'thu');
   assert.deepEqual(kept.map(k => [k.need, k.kind, k.name, k.asset.card.id]), [['lan', 'role', 'Lan', role.card.id], ['phong', 'place', 'Căn phòng', room.card.id]]);
   const next = { ...source, title: 'Bức thư 2', known: knownOf(kept) }, runner = open(), given = { source: next, voice, added: [], kept };
   const second = await flow.run(runner, given), { choices } = castingOf(second.steps);
@@ -157,4 +164,12 @@ test('what a series is cast with is kept by the last episode that used it, and w
   const one = keptAfter([], casting(choice('kiem', prop), choice('ngoc', null))), two = keptAfter(one, casting(choice('kiem', role), choice('ao', prop)));
   assert.deepEqual(one.map(k => k.need), ['kiem']);
   assert.deepEqual(two.map(k => [k.need, k.asset.card.id]), [['kiem', role.card.id], ['ao', prop.card.id]]);
+});
+
+test('an episode goes on from the one before it, also when an earlier one is made again', () => {
+  const at = (x: number): SceneState => ({ marks: [], places: [{ place: 'phong', scene: 'S00', things: [{ name: 'lan', what: 'lan', picture: 'đứng', face: null, x, y: 1, size: 9, mirror: false, tilt: 0, on: null, spot: null, grip: null, behind: false }] }] });
+  const two = endingsAfter(endingsAfter([], 'Tập 1', at(1)), 'Tập 2', at(2)), again = endingsAfter(two, 'Tập 1', at(5));
+  assert.equal(endingBefore([], 'Tập 1'), null);
+  assert.deepEqual(endingBefore(again, 'Tập 3'), at(2));
+  assert.deepEqual([endingBefore(again, 'Tập 2'), endingBefore(again, 'Tập 1')], [at(5), null], 'sửa chữ trong truyện rồi làm lại thì không nối vào chính nó');
 });

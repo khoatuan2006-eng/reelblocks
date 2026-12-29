@@ -28,7 +28,7 @@ function studio() {
     { name: 'sounds.take', version: 1, call: async ({ name }) => fileOf(name) },
     framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files),
   ];
-  const runner = new Runner({ store: new Store(':memory:'), tools, limits: { render: 1 }, thinkerFor: () => desk });
+  const runner = new Runner({ store: new Store(':memory:'), tools, limits: { render: 1, look: 1 }, thinkerFor: () => desk });
   return async (before: SceneState | null = null, redo?: { notes: { by: 'user'; about: string | null; text: string }[]; draft: unknown }, given = pack) => {
     const running = runner.run(direct, { pack: given, before }, redo);
     running.catch(() => {});
@@ -113,7 +113,11 @@ test('the director chooses by number, and is never told a name that says somethi
     ['action.put', { actions: [{ id: 'gio', who: 'lan', start: { beat: 'b1' }, picture: 2, face: null }] }], ['cut.put', { cuts: [view('b1.1')] }], ['plan.view', { cut: 'b1.1', moment: 1 }], ['plan.read', {}],
   ] as const) heard.push((await ok(tool, input)).text);
   assert.doesNotMatch(heard.join('\n'), /đứng|giơ tay|cười/);
-  assert.match(said, /Dáng: số 1–2\nMặt: chỉ có số 1[^]*Bố trí cuối ở phong[^]*"picture":2,"face":1/);
+  assert.match(said, /Dáng: số 1–2\nMặt: chỉ có số 1[^]*Bố trí cuối tập trước ở phong[^]*"picture":2,"face":1/);
+  // Whoever is not in this scene has no picture here, so there is no number to tell.
+  const crowd = { ...before, places: [{ ...before.places[0]!, things: [...before.places[0]!.things, { ...before.places[0]!.things[0]!, name: 'minh', what: 'minh' }] }] };
+  assert.doesNotMatch((await studio()(crowd)).said, /minh/);
+  assert.match((await studio()({ ...before, places: [{ ...before.places[0]!, scene: 'S01' }] })).said, /Bố trí cuối ở phong \(cảnh S01\), hãy bắt đầu từ đây:/);
   assert.match(heard.at(-1)!, /Hành động: \{.*"id":"gio","who":"lan",.*"picture":2,"face":null,"start":\{"beat":"b1"\}\}/);
   await no('stage.put', stage([{ ...lanHere, picture: 3 }]), /"lan": không có hình số 3/);
 });

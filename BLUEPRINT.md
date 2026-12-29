@@ -131,7 +131,7 @@ reelblocks/
 | Hiệu ứng viết sẵn cho card đồ họa | `gl` | Chạy shader của người khác trên từng layer, không cần trình duyệt. Không nạp được ở luồng phụ, nên cảnh được vẽ bằng nhiều tiến trình |
 | Tìm theo nghĩa | `multilingual-e5-small` qua `onnxruntime` trong một tiến trình Python | Hiểu Việt và Trung, chạy tại máy, 118 MB (mục 11) |
 | Tiếng, video | `ffmpeg` và `ffprobe` trong PATH | Đọc file tiếng, nén video. Phần trộn tiếng viết bằng TypeScript để đo và thử được |
-| PSD, giọng đọc | Python: `psd_tools`, `edge_tts` | Giọng CapCut dùng ở repo cũ **chưa nối**: gói của nó cài từ thư mục của repo cũ, máy khác không cài được |
+| PSD, giọng đọc | Python: `psd_tools`, `capcut_tts_api`, `edge_tts` | Gói CapCut cài từ GitHub, ghim đúng một commit |
 
 Bộ chạy tự viết và giữ nhỏ. Nếu phần `core` vượt khoảng 2.000 dòng, hãy xem lại Mastra hoặc LangGraph trước khi viết tiếp.
 
@@ -162,7 +162,7 @@ export default defineBlock({
 });
 ```
 
-Đề thi nằm ở `exam/exam.ts` cạnh block. Tài nguyên máy đi theo **công cụ**: công cụ khai nó cần `network`, `psd` hay `render`. Block không khai lại.
+Đề thi nằm ở `exam/exam.ts` cạnh block. Tài nguyên máy đi theo **công cụ**: công cụ khai nó cần `network`, `psd`, `look` hay `render`. Block không khai lại.
 
 Một công cụ có mục `offer` thì người làm gọi được. Không có mục đó thì chỉ code của block (`check`, `finish`) dùng.
 
@@ -254,15 +254,18 @@ Các bảng: `jobs`, `artifacts`, `approvals`, `events`. Tiền đã tiêu tính
 |---|---|---|
 | `network` | 5 | Gọi model |
 | `tts` | 3 | Tạo giọng đọc. CapCut báo quá hạn mức khi gọi dồn, code cũ cũng dừng ở 3 |
-| `render` | 1 | Vẽ khung hình, xuất video |
+| `render` | 1 | Xuất video |
+| `look` | 1 | Vẽ ảnh cho đạo diễn xem. Tách khỏi `render` để đạo diễn cảnh sau không phải đợi cảnh trước xuất xong một đoạn |
 | `psd` | 2 | Mở và trích PSD |
 | `human` | không giới hạn | Chờ duyệt |
 
-Giữ chỗ theo **từng lần gọi**, không giữ suốt cả việc. `scene.direct` cần cả `network` lẫn `render`, nhưng lúc nó chờ model thì chỗ `render` phải trống cho việc khác.
+Giữ chỗ theo **từng lần gọi**, không giữ suốt cả việc. `scene.direct` cần cả `network` lẫn `look`, nhưng lúc nó chờ model thì chỗ `look` phải trống cho việc khác.
 
 Trong hai lượt API có chụp ảnh ở repo cũ, chờ model chiếm 82% và 56% thời gian **[đo, mẫu nhỏ]**. Vì vậy song song hóa phần `network` là chỗ lợi nhất.
 
-**Cảnh phim chạy lần lượt theo mặc định.** Cảnh sau nhận bố trí cuối của cảnh trước.
+**Đạo diễn làm từng cảnh một, render chạy gối đầu.** Cảnh sau nhận bố trí cuối của cảnh trước nên phải chờ đạo diễn của cảnh trước, nhưng không chờ cảnh trước render.
+
+**Đo trên hai tập phim, 2026-12-29 [đo]:** tập 5 dài 158 giây, 7 cảnh, làm hết 47 phút. Render 960 giây thì khoảng 890 giây nằm gọn trong lúc đạo diễn cảnh sau. Cùng lượt đó có thử tách cảnh dài quá 40 giây và đã bỏ: đạo diễn mất 254 tới 473 giây mỗi cảnh dù cảnh chỉ khoảng 20 giây, nên 7 cảnh hết 2.371 giây, còn tập 4 dài 147 giây chia 3 cảnh hết 1.059 giây. **Đừng chia cảnh ngắn để chạy nhanh hơn.**
 
 ### 5.4 Ngân sách
 
@@ -318,7 +321,7 @@ Cùng block, cùng công cụ, cùng kiểm tra. Chỉ khác người suy nghĩ.
 | `work_submit` | Nộp bài. Bộ chạy tự gọi `check` và `finish`, gồm cả render |
 | `work_status` | Xem tiến độ và lý do bị trả lại |
 
-`WorkDesk` trong `core` giữ các việc đang chờ, và lệnh đang chạy mở một cổng chỉ dùng được trên máy này (`127.0.0.1:4310`). Lệnh nào cần người suy nghĩ thì nhận `--usd=<trần>` để dùng model API, hoặc `--ide=<tên model>` để chờ IDE. `--agy=<model>` thì lệnh tự gọi Antigravity bản dòng lệnh thay vì chờ. Ghi cả tiền lẫn IDE thì IDE làm các block ở mục `ide` của `config/models.json`, còn lại gọi API. `apps/mcp/server.ts` bọc bốn công cụ trên quanh cổng đó. IDE tự bật nó theo `ide-workspace/.mcp.json`, và ảnh được gửi thẳng vào khung nhìn của model.
+`WorkDesk` trong `core` giữ các việc đang chờ, và lệnh đang chạy mở một cổng chỉ dùng được trên máy này (`127.0.0.1:4310`). Lệnh nào cần người suy nghĩ thì nhận `--usd=<trần>` để dùng model API, hoặc `--ide=<tên model>` để chờ IDE. `--agy=<model>` thì lệnh tự gọi Antigravity bản dòng lệnh thay vì chờ, `--claude=<model>` thì gọi Claude Code bản dòng lệnh. Ghi cả tiền lẫn IDE thì IDE làm các block ở mục `ide` của `config/models.json`, còn lại gọi API. `apps/mcp/server.ts` bọc bốn công cụ trên quanh cổng đó. IDE tự bật nó theo `ide-workspace/.mcp.json`, và ảnh được gửi thẳng vào khung nhìn của model.
 
 Ba lớp chống đi tắt:
 
@@ -338,7 +341,9 @@ Antigravity đọc `ide-workspace/.agents/`: `mcp_config.json` khai cửa MCP, `
 
 **Dựng và nhìn trong cùng một lượt.** Mở file ảnh tốn riêng một lượt, và mỗi lượt là đọc lại cả cuộc trò chuyện: trước đây khoảng bốn trên mười lượt của đạo diễn chỉ để mở ảnh **[đo 2026-12-26]**. Antigravity không cho cách nào đưa ảnh thẳng tới model: thử bốn kiểu nội dung MCP, cả bốn đều không tới **[đo với `agy` 1.6.4]**. Nhưng trong một lượt nó chạy xong mọi công cụ MCP rồi mới mở file. Vì vậy `work_next` và `work_tool` nhận thêm `look`, một cái tên do người gọi đặt trước: ảnh nằm ở `ide-workspace/anh/<mã việc>/<look>-1.jpg`, đề bài ở `<look>.txt`, nên gọi công cụ và mở ảnh đi chung một lượt. Tên dùng lại thì chỗ cũ được dọn trước. `box.mjs` cho mở đúng các file đó. Lệnh tự gọi Antigravity dặn cách làm này và dọn thư mục khi xong việc. Claude Code nhận ảnh thẳng nên không dùng `look`. So trên năm câu thi của `scene.direct`, trước và sau **[đo 2026-12-26, mỗi câu một lần]**: 64 lượt còn 37, token đọc lại 3,2 triệu còn 1,6 triệu, thời gian cả đề 669 giây còn 514.
 
-**Lệnh tự gọi Antigravity** (`apps/cli/antigravity.ts`): mỗi việc một lượt gọi mới, nên người soát không biết gì về lúc dựng. Lượt gọi được báo sẵn mã việc, việc đó không ai khác nhận được. Dừng giữa chừng thì được gọi thêm một lần trên bài đang dở, vẫn không nộp thì việc hỏng kèm lời cuối của nó. Rớt kết nối thì khác: model chưa nhận được việc, nên lệnh chờ 5, 10, 20 rồi 30 giây một lần và gọi lại tới hết giờ của việc, không tính vào hai lần gọi. Trước đây máy chủ ngắt khoảng 10 giây là hỏng ba món và dừng cả phim **[đo 2026-12-28]**. Cùng lúc nhiều nhất hai lượt (`agy` trong `config/limits.json`), mỗi việc không quá số phút ghi trong `budget` của block, tính chung mọi lần gọi. Hết giờ thì bản đang nằm trên bàn được nộp nếu dùng được. Bạn dừng lệnh giữa chừng thì không nộp gì, vì đó là bản dở. Lệnh cấm thêm terminal, ghi file và mạng bằng quyền của chính Antigravity, vì một hook trả lời quá chậm cũng bị coi là đồng ý.
+**Lệnh tự gọi Claude** (`apps/cli/claude-code.ts`) theo đúng các luật ở đoạn sau, chỉ khác cách gọi: `claude -p` tại `ide-workspace/`, bỏ hết công cụ có sẵn, chỉ nhận cửa MCP và cấu hình của thư mục đó. Nó đăng nhập bằng gói của người dùng, nên mọi biến `ANTHROPIC_*` và `CLAUDE*` bị gỡ trước khi gọi: một `ANTHROPIC_BASE_URL` trỏ sang cổng trung gian sẽ gửi phiên đăng nhập của người dùng tới đó. Tập 6 "Kẻ quét sân" với `claude-sonnet-5-6`, làm một lần **[đo 2026-12-29]**: 129 giây phim trong 1.114 giây, đạo diễn 357 giây cho hai cảnh. Tập 5 với `gemini-4-neon-medium`: 158,5 giây phim trong 2.835 giây, đạo diễn 2.371 giây cho bảy cảnh. Hai truyện khác nhau nên chỉ so được cỡ chừng. Ở tập 6, giọng đọc bắt đạo diễn cảnh đầu chờ khoảng 5 phút.
+
+**Lệnh tự gọi Antigravity** (`apps/cli/called-ide.ts`, `apps/cli/antigravity.ts`): mỗi việc một lượt gọi mới, nên người soát không biết gì về lúc dựng. Lượt gọi được báo sẵn mã việc, việc đó không ai khác nhận được. Dừng giữa chừng thì được gọi thêm một lần trên bài đang dở, vẫn không nộp thì việc hỏng kèm lời cuối của nó. Rớt kết nối thì khác: model chưa nhận được việc, nên lệnh chờ 5, 10, 20 rồi 30 giây một lần và gọi lại tới hết giờ của việc, không tính vào hai lần gọi. Trước đây máy chủ ngắt khoảng 10 giây là hỏng ba món và dừng cả phim **[đo 2026-12-28]**. Cùng lúc nhiều nhất hai lượt (`called` trong `config/limits.json`), mỗi việc không quá số phút ghi trong `budget` của block, tính chung mọi lần gọi. Hết giờ thì bản đang nằm trên bàn được nộp nếu dùng được. Bạn dừng lệnh giữa chừng thì không nộp gì, vì đó là bản dở. Lệnh cấm thêm terminal, ghi file và mạng bằng quyền của chính Antigravity, vì một hook trả lời quá chậm cũng bị coi là đồng ý.
 
 IDE khác phải tự khóa bằng cấu hình của nó.
 
@@ -466,7 +471,8 @@ Mỗi cảnh cũng có `context`, tức **bối cảnh truyện**: chuyện đã
 **Tập sau dùng lại tranh của tập trước (người dùng chốt 2026-12-29).** Chạy phim với `--series=<tên>` thì mọi món đã có tranh, kể cả ảnh bạn thêm, được nhớ khi phim xong (`apps/cli/series.ts`, bảng `films`). Tập sau của loạt đó:
 - `story.facts` được cho biết mã, tên và ngoại hình các món đã có (`StorySource.known`), nên gọi đúng mã cũ dù truyện gọi bằng tên khác.
 - `casting.asks` đính tranh cũ vào câu hỏi (`$run.kept`), và `asset.cast` trả lại ngay, không gọi AI. Bạn góp ý đòi người khác thì nó vẫn đi tìm.
-- Danh sách tập trước được chụp lại ở lần chạy đầu của mỗi tập, nên làm thêm tập sau không làm tập cũ phải dựng lại.
+- **Cảnh đầu nối từ cuối tập trước (người dùng chốt 2026-12-29).** Loạt phim nhớ bố trí lúc cảnh cuối của mỗi tập kết thúc: ai ở đâu, dáng nào, cầm gì, kèm các chỗ gắn đã đánh dấu (`endingOf`, `endingsAfter`). Chỉ nhớ nơi chốn của cảnh cuối, vì người ở nơi khác đã đi từ lâu. `scene.direct` nhận nó như một cảnh `S00`; chuyện đi tiếp ngay thì mở đầu đúng như vậy, đã sang lúc khác thì xếp theo chuyện. Ánh sáng và hiệu ứng chưa được nhớ. Trước đó tập 9 của "Kẻ quét sân" cho tông chủ ngồi bên trái Lâm Dạ, dù cuối tập 8 ông ở bên phải **[đo 2026-12-29]**.
+- Tranh và bố trí của tập trước được chụp lại ở lần chạy đầu của mỗi tập, nên làm thêm hay sửa tập khác không làm tập cũ phải dựng lại.
 
 Trước đó mỗi tập chọn lại từ đầu: tập 2 của "Kẻ quét sân" đổi thanh kiếm, tập 3 đổi Lâm Dạ thành người khác và cho kiếm linh dùng chung tranh với tông chủ **[đo 2026-12-29]**.
 
@@ -601,7 +607,7 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
       "each": "facts.story.scenes",
       "nodes": {
         "pack":    { "block": "scene.pack@5",   "in": { "scene": "$each", "casting": "faces.casting", "timing": "timing[$key].timing" } },
-        "direct":  { "block": "scene.direct@13", "in": { "pack": "pack.pack", "before": "$prev.direct.state" }, "sendBack": { "asset": "cast" }, "max": 2 },
+        "direct":  { "block": "scene.direct@13", "in": { "pack": "pack.pack", "before": "$prev.direct.state | $run.before" }, "sendBack": { "asset": "cast" }, "max": 2 },
         "render":  { "block": "scene.render@2", "in": { "pack": "pack.pack", "plan": "direct.plan" } },
         "okScene": { "block": "gate.approve@4", "in": { "item": "render.video", "plan": "direct.plan", "frames": "direct.frames", "brief": "pack.brief" }, "sendBack": { "scene": "direct", "asset": "cast" } }
       }
@@ -614,11 +620,11 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
 Cách đọc:
 
 - `each` tạo một việc cho mỗi phần tử. Phần tử phải có `id`. `$each` là phần tử, `$key` là `id` của nó, `cast[*]` gom kết quả của mọi phần tử theo thứ tự.
-- `scene` là một **nhóm**: các node bên trong chạy lại cho từng cảnh, luôn lần lượt. Cảnh sau chỉ bắt đầu khi cảnh trước đã xuất xong.
+- `scene` là một **nhóm**: các node bên trong chạy lại cho từng cảnh. Cảnh sau bắt đầu khi các node mà `$prev` nhắc tới của cảnh trước đã xong, cùng mọi agent còn có thể trả bài về các node đó. Nhóm không dùng `$prev` thì chờ cả cảnh trước.
 - **`render` chạy trước cổng, và thứ bạn ký là video của cảnh.** Bạn xem đúng thứ sẽ vào phim, có tiếng. Bản bị trả lại cũng tốn một lần xuất, tuy không tốn tiền model.
 - `gate.approve` nhận `item` và bất kỳ đầu vào nào khác. Mọi thứ nối vào đều hiện ra và đều được ký.
 - **`after` chỉ đợi, không lấy dữ liệu.** `cast` đợi mọi file được tả xong rồi mới tìm trong kho thẻ. Một file hỏng không làm dừng phim: node phía sau vẫn chạy khi các node nó đợi đã kết thúc, dù đạt hay hỏng, và lỗi được kể ra ở báo cáo.
-- `$prev` là kết quả của cảnh ngay trước. Ở cảnh đầu nó trống, nên đầu vào `before` phải là tùy chọn.
+- `$prev` là kết quả của cảnh ngay trước. Ở cảnh đầu nó trống, nên đầu vào `before` phải là tùy chọn. Viết `$prev.… | $run.tên` thì cảnh đầu nhận thứ đưa từ ngoài vào, ở đây là cuối tập trước (mục 7.3).
 - `sendBack` nối mỗi hướng trả lại với một node `agent` (mục 5.5). `max` là số lần một agent được trả lại.
 
 Bộ chạy từ chối flow ngay khi nạp, trước khi tốn tiền, nếu: đầu nối sai kiểu, node trỏ tới thứ không tồn tại, thiếu đầu vào bắt buộc, có vòng lặp ngoài `sendBack`, hoặc block `agent` có `sendBack` mà thiếu `max`. Lỗi của một node chỉ kể một lần, không kể lại ở mọi node phía sau.
@@ -1203,7 +1209,8 @@ Cách làm việc: mục 9.1.
 - **Các bước:** đọc từng beat bằng `voice.speak` → đo độ dài file thật → số khung = nghỉ trước + tiếng + đệm + nghỉ sau.
 - **Mốc đọc từng từ:** `marks` ghi chữ cái thứ mấy được đọc ở giây thứ mấy, do dịch vụ giọng trả về. Phụ đề, đạo diễn và reviewer cùng dùng mốc này để biết cut nào nghe câu nào. So với tiếng thật, lệch khoảng 0,1 giây, chỗ lệch nhất 0,24. Chia đều theo số chữ như trước thì lệch tới 0,95 giây **[đo 2026-12-24]**. Dịch vụ không cho mốc thì chia đều.
 - **Nghỉ:** trước beat đầu cảnh 6 khung. Sau lời bỏ lửng (`...`, `…`) 10 khung, sau lời thoại kết thúc bằng `!` 4 khung. Khoảng đệm sau mọi beat là 10 khung, do lệnh `film` đặt.
-- **Công cụ `voice.speak`** (`packages/audio/`): giọng ghi là `<dịch vụ>.<người đọc>`, ví dụ `edge.vi-VN-HoaiMyNeural`. Mỗi dịch vụ là một file riêng gắn vào bằng tên. Hiện có `edge`.
+- **Công cụ `voice.speak`** (`packages/audio/`): giọng ghi là `<dịch vụ>.<người đọc>`, ví dụ `capcut.mai`. Mỗi dịch vụ là một file riêng gắn vào bằng tên. Hiện có `capcut` và `edge`.
+  - **CapCut** (`capcut.ts`) là giọng nên dùng từ 2026-12-29. Bốn giọng: `mai`, `nam-tram`, `alex-dai-de`, `review-phim-4`. Đây không phải cửa chính thức: gói của bên thứ ba gọi như ứng dụng CapCut, nên có thể bị chặn bất cứ lúc nào. Nó trả từ đã đọc chứ không phải từ đã viết (chữ thường, số đọc thành chữ, xen dấu nghỉ), nên `inTheText` dò lại theo văn bản. Giọng `mai` đọc cả tập 7 "Kẻ quét sân", 18 đoạn, trong 65 giây, không hỏng đoạn nào, đủ mốc cho mọi từ **[đo 2026-12-29]**. Cùng truyện đó Edge mất 14 phút.
   - **Khoảng lặng ở hai đầu file bị cắt bỏ.** Edge thêm 0,2–0,3 giây trước và 0,8–1,5 giây sau mỗi câu **[đo]**. Để nguyên thì phim khựng lại sau mỗi beat.
   - **Lưu theo lời đọc, giọng và tốc độ,** trong `data/voices.sqlite`. Sửa điều phải thấy không đọc lại. Đổi tốc độ thì `ffmpeg` làm từ bản tốc độ 1, không gọi lại dịch vụ.
   - **Lỗi tạm thì chờ lâu dần rồi thử lại, tối đa 20 lần,** mỗi lần cách nhau không quá 10 giây, tổng cộng tới khoảng 7 phút một câu. Edge nhận lời rồi ngắt trước khi gửi tiếng: gọi trần chỉ được 4 trên 31 lượt, thư viện tự gọi 3 lượt một lần thử nên mỗi lần thử được khoảng một phần ba, hỏi từng câu hay ba câu một lúc cũng vậy **[đo 2026-12-25]**. Với 8 lần thử, khoảng 1 trên 30 câu vẫn hỏng, và một câu hỏng là phim dừng. Hết lượt thì báo lỗi, không tự đổi sang giọng khác.
@@ -1244,7 +1251,7 @@ Cách làm việc: mục 9.2.
 - **Chặn khi:** dùng tài nguyên, dáng, mặt, tiếng ngoài danh sách; vật gắn vào nhau thành vòng; vật ở một chỗ gắn mà dáng đang dùng chưa đánh dấu; bong bóng ghi lời không có trong truyện; chữ bị mép khung cắt; còn beat chưa có cut.
 - **Trả lại:** `asset`, khi tài nguyên đã chọn không dùng được.
 - **Tự xem lại:** tối đa ba vòng, xem mục 9.2.
-- **Máy và ngân sách:** `network`, `render`. 40 lần gọi, 1,20 USD, 20 phút.
+- **Máy và ngân sách:** `network`, `look`. 40 lần gọi, 1,20 USD, 20 phút.
 - **Dựng thử bản 10** trên cảnh 1 phim "Con mèo đêm giao thừa", cùng gói cảnh với một lần dựng mới của bản 9, Antigravity `gemini-4-neon-medium`, mỗi bản một lần **[đo 2026-12-28]**: AI viết 12.033 chữ cái so với 25.750, 40 lần gọi so với 51, bị từ chối 2 so với 1, 6,4 phút so với 5,9 phút. Tốn 4% hạn mức 5 giờ. Một lần dựng nên chênh lệch thời gian chưa nói lên gì.
 - **Không có đề thi.** Người dùng bỏ đề thi ngày 2026-12-28 và chọn giữ bản 10 sau khi xem hai video cạnh nhau. Đánh giá bằng cách dựng truyện thật rồi nhìn kết quả; phần code có `tests/direct.test.ts` và `tests/sketch.test.ts`.
 - **Thư viện khai báo (`packages/sketch`):**
@@ -1277,16 +1284,21 @@ Cách làm việc: mục 9.3.
 - **Chớp mắt** (`packages/engine/lids.ts`): 5 khung một lần, cách nhau 1,2 tới 5 giây, mỗi người một nhịp. Khi đổi mặt, mặt mới hiện ra sau mí mắt khép, đúng khung đạo diễn đã ghi. Thứ có `life: still` thì không tự chớp: đó có thể là người ngất hay bức tượng.
 - **Ảnh tĩnh không bao giờ rơi vào lúc chớp,** nếu không đạo diễn và reviewer sẽ thấy nhân vật nhắm mắt. Vì vậy `frames.draw` không đổi, việc họ đã làm vẫn dùng lại được. Chỉ công cụ xuất phim tăng phiên bản, nên cảnh đã xuất phải xuất và duyệt lại.
 - **Mắt nhắm lấy từ tranh của họa sĩ:** 3.536 trên 3.537 bộ mặt có mặt tên bắt đầu bằng `闭眼` **[đo 2026-12-25]**. Tên chỉ để gợi ý, code xem nét vẽ có đúng là nhắm không. Mặt được tách thành từng nét rời nhau, rồi thay nét mắt.
+- **Mắt nhắm nhớ theo tranh mặt và chỗ đặt nó.** Hai nhân vật cùng mẫu hay dùng chung tranh mặt nhưng đặt ở chỗ khác nhau; nhớ theo tranh thôi thì người vẽ sau không chớp (Lâm Dạ và tông chủ ở tập 8) **[đo 2026-12-29]**.
 - **Không chắc thì đứng yên:** mắt vốn đã nhắm, mắt "> <", đeo kính, có mảng tối phủ qua, hay lông mày dính vào mắt. Trong 974 mặt của mười mẫu phổ biến nhất có khoảng 300 mặt chớp được; trong 135 lần đạo diễn chọn mặt ở cảnh tiệm sách mẫu có 123 lần chớp được **[đo 2026-12-25]**. Mặt vẽ liền vào dáng thì không chớp.
 - **Tiếng:** mọi lời đọc được đưa về cùng độ to, −15 LUFS. Nhạc nền ở −25, lùi về −31 khi có lời và không nhấp nhô ở quãng lấy hơi. Tiếng nền ở −29 và −34, tiếng động ở −17 và −21.
 - **Mỗi cảnh có khóa dùng lại riêng.** Sửa một cảnh thì chỉ xuất lại cảnh đó.
 - **Bản 2 xuất hình theo từng beat:** `film.beat` vẽ một beat thành file không tiếng, `film.scene` ghép các file đó không nén lại rồi trộn tiếng một lần cho cả cảnh. File của beat giữ trong `data/beats.sqlite`, khóa là đúng những gì hình của nó dùng tới (`partOf` trong `packages/engine/film.ts`): cut, tranh, chỗ cầm, phụ đề và vị trí của beat trong cảnh. Bộ vẽ chỉ nhận chừng đó, nên không thể dùng nhầm hình cũ. Sửa cách vẽ thì tăng `DRAWN`.
 - **Lá, tia nắng, sương thấp: làm mờ một lần rồi giữ lại** (`packages/engine/effects/foreground.mjs`). Mỗi khung chỉ dời, xoay và đổi độ đậm của hình đã mờ. Trước đó mỗi khung làm mờ lại từng chiếc lá: 922 ms một khung, giờ 8 ms, màu lệch nhiều nhất 6/255 **[đo 2026-12-29]**. Hiệu ứng mới có hình mờ không đổi thì làm như vậy; hình mờ có đổi thì dùng `softened`. Phiên bản của `frames.draw` giữ nguyên, để đạo diễn không phải dựng lại vì một khác biệt không nhìn ra.
 - **Ánh sáng quanh vật (`aura`, `glow`, `outline`) chỉ vẽ trên ô vừa khít quanh vật** (`boxAround` trong `packages/engine/stage.ts`), và làm mờ trên ảnh thu nhỏ. Vật ngoài khung thì bỏ qua. Trước đó một bông hoa nhỏ cũng làm mờ bốn lần cả khung 1920×1080: khoảng 700 ms một khung **[đo 2026-12-29]**.
+- **Các tiến trình vẽ tự nén phần của mình** (`packages/engine/crew.ts`, `painter.ts`): mỗi beat chia thành đoạn 15 tới 60 khung, mỗi tiến trình nhận một đoạn, vẽ rồi nén thành file, xong ghép lại không nén nữa. Tiến trình ở lại cho beat sau và nghỉ sau 30 giây không có việc. Trước đó mỗi beat mở tiến trình mới, mất 3–5 giây, và mọi khung 8 MB phải gửi về một chỗ, 30 ms một khung.
+- **Đo trên tập 8** **[đo 2026-12-29]**: cảnh 2 (42 giây phim, ít hiệu ứng) 150 giây còn 102–114 giây; cảnh 1 (59 giây phim, nhiều hào quang) 257 giây còn 228 giây, và còn 192 giây sau khi vẽ hiệu ứng nhẹ hơn (hai mục dưới). Tiếng của cảnh 2 giống hệt, hình lệch ít nhất 42 dB trừ chỗ chớp mắt đã sửa, file lớn hơn 12–15%. Ba phần tư công của các tiến trình giờ là vẽ.
+- **Phông nền giữ lại khi máy quay đứng yên** (`#ground` trong `draw.ts`), kể cả khi phông có màu phủ không đổi. Vẽ một phông mất 27 ms trong khoảng 45 ms của một khung thường; máy quay đứng yên ở 38% số khung của các phim đã làm **[đo 2026-12-29]**. Hiệu ứng nền chỉ phụ thuộc độ đậm thì ghi vào `STEADY`; hiệu ứng tự chuyển động thì không.
+- **Ánh sáng nhòe để nguyên ở cỡ nhỏ tới lúc đặt vào hình** (`softly` trong `sheets.ts`): khung có `aura` từ 427–441 ms còn 123–237 ms. Bóng mờ của `trail` và vật trong suốt chỉ vẽ trong ô quanh vật: 127 ms còn 56 ms. Hình lệch ít nhất 46 dB so với trước **[đo 2026-12-29]**.
 - **Beat nào phải vẽ lại:** beat có hình đổi; beat mở đầu bằng chuyển mờ khi cut cuối của beat trước đổi; các beat đứng sau một beat đổi độ dài, vì nhịp thở và chớp mắt đếm theo cả cảnh. Chỉ đổi nhạc hay tiếng động thì không vẽ lại gì.
-- **Đo bản 2** trên hai beat cuối của một cảnh thật, 9,1 giây phim **[đo 2026-12-28]**: xuất mới 48–49 giây, cách cũ 38–45 giây, vì mỗi beat phải mở lại các tiến trình vẽ. Sửa một beat 3,1 giây còn 23 giây. So với cách cũ, tiếng giống hệt, khung lệch nhất 49 dB.
+- **Đo bản 2** trên hai beat cuối của một cảnh thật, 9,1 giây phim **[đo 2026-12-28]**: xuất mới 48–49 giây, cách cũ 38–45 giây, vì lúc đó mỗi beat phải mở lại các tiến trình vẽ. Sửa một beat 3,1 giây còn 23 giây. So với cách cũ, tiếng giống hệt, khung lệch nhất 49 dB.
 - **Chặn khi:** kế hoạch là của cảnh khác; hình không dài bằng lời đọc; video ra thiếu khung hoặc không có tiếng.
-- **Máy:** `render`. Cảnh 13,9 giây mất khoảng 35 giây **[đo]**, tức khoảng 2,5 giây máy cho một giây phim. Chỗ chậm là nén video, không phải vẽ.
+- **Máy:** `render`. Khoảng 2,5–4 giây máy cho một giây phim, tùy hiệu ứng **[đo 2026-12-29]**. Chỗ chậm là vẽ hiệu ứng, không còn là nén video.
 - **Đề thi:** 2 câu, bản 2 đạt 2/2 **[đo 2026-12-28]**. Trước đó cũng đạt 2/2 sau khi gộp hiệu ứng và vật cầm tay **[đo 2026-12-25]**. Vẽ bằng tiến trình thay cho luồng phụ làm đề thi dài từ 34–35 giây lên 42 giây. Độ to được so với bộ lọc `ebur128` của ffmpeg và khớp. Hình trong video được so với đúng khung đã duyệt (`apps/cli/astray.ts`): khung đúng lệch 2–2,5, chậm một khung ở chỗ chuyển cut lệch 47, ngưỡng là 5 **[đo 2026-12-24]**. Chưa có người nghe thử.
 
 ### 19.13 `video.render` · code · mốc 4 · đã viết
@@ -1342,7 +1354,7 @@ Kiểm tra kiểu đạt. 58/58 bài kiểm thử liên quan đạt, gồm ranh 
 - **Ảnh phác:** vẽ bằng `frames.draw`. Góc máy do code tính từ cỡ cảnh và người được nhìn, chỉ dùng cho ảnh phác. Mặt là mặt tạm.
 - **Chặn khi:** beat chưa có cut; cut đầu không bắt đầu ở từ 1 hay thứ tự từ bị ngược; tên, nơi chốn, hình không có thật; vật gắn thành vòng; cut không còn khung nào.
 - **Việc còn nợ:** sửa mà chưa xem lại ảnh phác thì chưa nộp được. Nhiều nhất hai vòng sửa.
-- **Máy và ngân sách:** `network`, `render`. 20 lần gọi, 0,40 USD, 10 phút **[ước]**.
+- **Máy và ngân sách:** `network`, `look`. 20 lần gọi, 0,40 USD, 10 phút **[ước]**.
 - **Đề thi:** 3 câu trên hai cảnh mẫu. Chính cái đề được thử trong `tests/board.test.ts`.
 
 ### 19.18 `scene.watch` · agent · mốc 3 · đã viết, chưa nối vào phim, đề thi mới đạt 3/4

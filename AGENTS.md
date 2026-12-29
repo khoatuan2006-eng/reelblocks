@@ -45,7 +45,7 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 | `npm test` | Test, không cần kho PSD |
 | `npm run exam -- <block>` | Đề thi của một block, ví dụ `asset.index`. Cần kho PSD, riêng `audio.timing` cần mạng. Block agent cần thêm `--usd` hoặc `--ide` |
 | `npm run film -- --example` | Dựng cảnh mẫu từ gói cảnh tới video. Cần `--usd` hoặc `--ide` |
-| `npm run film -- <truyện.txt> --voice=edge.vi-VN-HoaiMyNeural [--speed=1] [--series=<tên>]` | Làm cả phim từ file truyện UTF-8, chạy một mạch tới video. Muốn sửa cảnh nào thì bấm vào cảnh đó trên trang. Các tập của một loạt thì ghi cùng `--series`, tập sau dùng lại tranh của tập trước. Cần `--usd` hoặc `--ide` |
+| `npm run film -- <truyện.txt> --voice=capcut.mai [--speed=1] [--series=<tên>]` | Làm cả phim từ file truyện UTF-8, chạy một mạch tới video. Muốn sửa cảnh nào thì bấm vào cảnh đó trên trang. Các tập của một loạt thì ghi cùng `--series`, tập sau dùng lại tranh của tập trước. Cần `--usd` hoặc `--ide` |
 | `npm run monitor` | Xem lại các phim đã làm: từng block nhận gì, trả gì, AI đã làm gì. Chỉ xem, không chạy gì |
 | `npm run library -- index` | Lập chỉ mục kho. File đã đọc thì bỏ qua |
 | `npm run library -- broken` | Liệt kê file PSD hỏng và lý do |
@@ -61,5 +61,6 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 - `--usd=0.5`: dùng model API ghi trong `config/models.json`, dừng trước khi vượt 0,5 USD. Khóa Gemini nằm ở biến môi trường `GEMINI_API_KEY`, nhiều khóa thì cách nhau bằng dấu phẩy. Khóa hỏng thì tự chuyển sang khóa kế tiếp. Hết hạn mức thì chờ, không đổi khóa (BLUEPRINT 14).
 - `--ide=<tên model>`: lệnh chờ một IDE trên cùng máy nhận việc. Mở IDE tại `ide-workspace/`, ở đó đã khai sẵn cửa MCP và Claude Code hay Antigravity chỉ còn dùng được cửa đó. Giữ nguyên tên model giữa các lần chạy, vì đổi tên là làm lại từ đầu.
 - `--agy=<model>`: như `--ide`, nhưng lệnh tự gọi Antigravity bản dòng lệnh (`agy`) cho từng việc, không phải mở IDE nào. Cần cài `agy` và đăng nhập trước. Dùng hạn mức của tài khoản Antigravity, không tốn tiền API. Tên model lấy từ lệnh `agy models`, ví dụ `gemini-4-neon-medium`.
+- `--claude=<model>`: như `--agy`, nhưng gọi Claude Code bản dòng lệnh, ví dụ `--claude=claude-sonnet-5-6`. Cần cài `claude` và đăng nhập trước. Dùng hạn mức gói Claude của tài khoản, chung với các phiên Claude khác đang mở.
 - `--agy=<model> --usd=0.5` (hoặc `--ide=<tên> --usd=0.5`): **cách nên dùng lúc này.** IDE làm các block ghi ở mục `ide` trong `config/models.json` (phần dựng cảnh), các block còn lại gọi model API.
 - Thêm `--api=<block,block>` thì bỏ qua mục `ide`: đúng các block đó gọi API, còn lại IDE làm hết. Ví dụ `--api=scene.direct`.

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { edge, Unspeakable, voiceTool, type Service } from '#audio';
+import { capcut, edge, inTheText, Unspeakable, voiceTool, type Service } from '#audio';
 import { Files, Runner, Store } from '#core';
 import { lettersBy, phrasesOf, secondOf, type Scene, type TimingLock, type Voice } from '#contracts';
 import timing from '../blocks/audio.timing/block.ts';
@@ -106,6 +106,20 @@ test('the Edge door tells what cannot be helped from what may pass', async () =>
   const tool = voiceTool({ services: { edge: edge() }, files, cachePath: ':memory:', sleep: async () => {} });
   await assert.rejects(tool.call({ ...say, voice: 'edge.bậy' }), (e: Error) => /edge\.bậy không đọc được/.test(e.message) && !/đã thử/.test(e.message));
   tool.close();
+});
+
+test('words heard in small letters, with their pauses, are found again in the text, and a number read out loses no word after it', () => {
+  // The shape of a real answer of CapCut's Mai.
+  const heard: [string, number][] = [['năm', 0.01], ['ba', 0.2], ['trăm', 0.4], ['，', 0.6], ['ông', 0.7], ['ta', 0.9], ['sp', 1.1], ['là', 1.3], ['ba', 1.5]];
+  assert.deepEqual(inTheText('Năm 300, Ông ta... "Là ba!"', heard), [['Năm', 0.01], ['Ông', 0.7], ['ta', 0.9], ['Là', 1.3], ['ba', 1.5]]);
+  // The first sound is where the text begins, also when it is a number.
+  assert.deepEqual(inTheText('300 năm', [['ba', 0.1], ['trăm', 0.3], ['năm', 0.5]]), [['', 0.1], ['năm', 0.5]]);
+  assert.deepEqual(inTheText('Đi thôi', []), []);
+});
+
+test('the CapCut door knows its voices by name, and tells what cannot be helped', async () => {
+  await assert.rejects(capcut()('Xin chào.', 'khong-co'), (e: Error) => e instanceof Unspeakable && /không có giọng khong-co\. Có: mai/.test(e.message));
+  await assert.rejects(capcut('khong-co-python')('Xin chào.', 'mai'), (e: Error) => e instanceof Unspeakable && /Không chạy được/.test(e.message));
 });
 
 const beat = (n: number, quote: string, speaker: string | null = null): Scene['beats'][number] => ({ id: `b${n}`, quote, speaker, mustSee: [{ id: `b${n}.m1`, kind: 'action', what: 'Mưa rơi', uses: [], level: 'must' }] });

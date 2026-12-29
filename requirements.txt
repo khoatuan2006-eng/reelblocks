@@ -1,6 +1,7 @@
 psd-tools==1.18.0
 Pillow==12.3.0
 edge-tts==7.4.2
+capcut-tts-api @ https://github.com/K07VN/capcut-tts-api/archive/e06da1f4e0c0010354f4e7702f02c18cbdd419a2.zip
 numpy==2.5.5
 onnxruntime==1.32.0
 tokenizers==1.0.0

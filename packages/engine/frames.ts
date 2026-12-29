@@ -31,7 +31,7 @@ export const framesDrawTool = (files: Files): Tool => {
   return {
     name: 'frames.draw',
     version: 5,
-    needs: 'render',
+    needs: 'look',
     async call({ film, beats, shots, sheet }: FrameJob): Promise<Frames> {
       const across = !sheet ? 1 : shots.length <= 1 ? 1 : shots.length <= 4 ? 2 : shots.length <= 9 ? 3 : 4, width = VIEW.width / across, height = VIEW.height / across;
       const canvas = sheet ? createCanvas(VIEW.width, height * Math.ceil(shots.length / across)) : null, pictures: string[] = [], faces: Frames['faces'] = [];
@@ -104,7 +104,7 @@ export const castSheetTool = (files: Files): Tool => {
   return {
     name: 'cast.sheet',
     version: 3,
-    needs: 'render',
+    needs: 'look',
     async call({ asset, show }: { asset: Taken; show: 'pictures' | 'faces' }): Promise<string[]> {
       const cells = asset[show], faces = show === 'faces', columns = faces ? 8 : cells.length <= 4 ? cells.length : cells.length <= 10 ? 5 : 7, rows = faces ? 5 : 4;
       const w = VIEW.width / columns, h = cells.length <= 4 ? 560 : faces ? 155 : 262, sheets: string[] = [];
@@ -146,7 +146,7 @@ export const castSpotsTool = (files: Files): Tool => {
   return {
     name: 'cast.spots',
     version: 1,
-    needs: 'render',
+    needs: 'look',
     async call({ asset, picture, spots }: { asset: Taken; picture: string; spots: Spot[] }): Promise<string> {
       const canvas = createCanvas(VIEW.width, VIEW.height), ctx = canvas.getContext('2d'), pose = asset.pictures.find(p => p.name === picture)!, [left, top, right, bottom] = pose.box;
       const scale = Math.min((VIEW.width * 0.9) / (right - left), (VIEW.height * 0.9) / (bottom - top)), dx = VIEW.width / 2 - ((left + right) / 2) * scale, dy = VIEW.height / 2 - ((top + bottom) / 2) * scale;

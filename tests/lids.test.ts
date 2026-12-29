@@ -99,3 +99,13 @@ test('a video shows the blink, a still picture never does', async () => {
   const [still, moving] = [new Theatre(files), new Theatre(files, { blinks: true })];
   assert.deepEqual([await at(still, change), await at(moving, change), await at(moving, change + 5)], ['64,128,255', '0,0,255', '64,128,255'], 'tròng mắt, da mặt, tròng mắt');
 });
+
+test('two people drawn with the same face each blink, though it lies elsewhere on them', async () => {
+  const f = film({ steps: [{ at: 0.5, until: 0.5, face: '生气' }] }), change = Math.ceil(0.5 * (f.cuts[0]!.frames - 1));
+  const moved = { ...lan, faces: lan.faces.map(m => ({ ...m, box: [m.box[0] + 40, m.box[1] + 60, m.box[2] + 40, m.box[3] + 60] as Box })) }, other: Film = { ...f, cast: { ...f.cast, lan: moved } };
+  const drawn = async (stage: Theatre, some: Film) => Buffer.from((await stage.frame(some, change, 480)).data()), one = new Theatre(files, { blinks: true });
+  await drawn(one, f);
+  const alone = await drawn(new Theatre(files, { blinks: true }), other);
+  assert.ok(!alone.equals(await drawn(new Theatre(files), other)), 'có chớp');
+  assert.ok((await drawn(one, other)).equals(alone));
+});

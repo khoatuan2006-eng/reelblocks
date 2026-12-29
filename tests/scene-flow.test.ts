@@ -49,7 +49,7 @@ const flow = new Flow(JSON.parse(readFileSync(new URL('../flows/scene.flow.json'
 const at = (steps: Step[], name: string) => steps.find(s => s.at === name)!;
 
 test('a scene goes from its words to a video, and waits for nobody: it is mended only when the user says so', async () => {
-  const store = new Store(':memory:'), { told, thinker } = crew(), open = () => new Runner({ store, tools, limits: { render: 1 }, thinkerFor: () => thinker });
+  const store = new Store(':memory:'), { told, thinker } = crew(), open = () => new Runner({ store, tools, limits: { render: 1, look: 1 }, thinkerFor: () => thinker });
   let runner = open(), end = await flow.run(runner, given);
   assert.deepEqual(end.steps.flatMap(s => s.error ?? []), []);
   assert.deepEqual([told.length, at(end.steps, 'okScene').state, at(end.steps, 'render').state], [1, 'done', 'done'], 'dựng một lần là xong');

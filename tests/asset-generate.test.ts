@@ -21,7 +21,7 @@ test('generate only handles missing props and keeps the vector used for the prev
   const files = new Files(dir), desk = new WorkDesk('test');
   const tools: Tool[] = [picturesGenerateTool(files), castSheetTool(files),
     ...['assets.search', 'assets.reference'].map(name => ({ name, version: 1, offer: { about: name, input: z.object({}) }, call: async () => [{ text: 'psd_12345678901234567890' }] }))];
-  const runner = new Runner({ store: new Store(':memory:'), tools, limits: { render: 1 }, thinkerFor: () => desk });
+  const runner = new Runner({ store: new Store(':memory:'), tools, limits: { render: 1, look: 1 }, thinkerFor: () => desk });
   const q = exam()[0]!, { choice } = q.input;
   const other = { ...choice, need: { ...choice.need, kind: 'role' as const } };
   assert.deepEqual((await runner.run(generate, { choice: other })).outputs.choice, other);

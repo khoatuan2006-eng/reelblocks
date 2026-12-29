@@ -47,9 +47,9 @@ function news(nodes) {
   $('follow').hidden = model.past || !busy.length;
   $('ide').hidden = !model.ide;
   if (model.ide) {
-    const { state, heard, called } = model.ide, [look, words] = called && state === 'nobody' ? ['', 'Antigravity sẽ được gọi khi có việc'] : called && state === 'free' ? ['', 'Antigravity đang rảnh'] : IDE[state];
+    const { state, heard, called } = model.ide, [look, words] = called && state === 'nobody' ? ['', `${called} sẽ được gọi khi có việc`] : called && state === 'free' ? ['', `${called} đang rảnh`] : IDE[state];
     $('ide').className = look;
-    $('ide').textContent = (called ? words.replace('IDE', 'Antigravity') : words) + (heard && state !== 'busy' ? `, lần cuối cách đây ${clock(Date.now() - heard)}` : '');
+    $('ide').textContent = (called ? words.replace('IDE', called) : words) + (heard && state !== 'busy' ? `, lần cuối cách đây ${clock(Date.now() - heard)}` : '');
   }
 }
 
