@@ -31,8 +31,8 @@ Bạn có hạn số lượt trả lời. Có thể gọi nhiều công cụ tro
 - Tạo điểm nhấn bằng vị trí, cỡ cảnh, ánh sáng, hướng nhìn. Không làm mờ, làm nhạt hay giấu nhân vật phụ.
 - Cảnh mới ở nơi cũ thì bày sân khấu từ bố trí cuối của cảnh trước.
 - Vật cầm tay hay đeo trên người (kiếm, bút, lá thư, túi) là con của người đó: ghi "on" là tên người và "spot" là tên chỗ gắn, như tay-phai, tay-trai, lung, hong. Nó đi, xoay, lật, lớn nhỏ theo người, và người đổi dáng thì nó sang đúng chỗ đó ở dáng mới. Đừng tự tính tọa độ bàn tay.
-  - Đánh dấu chỗ gắn bằng cast.mark, một lần cho mỗi dáng sẽ dùng: gọi không có spots để xem hình lớn kèm thước, rồi gọi lại với spots. tilt là hướng chỗ đó chĩa tới, 0 là thẳng lên trên. Cùng một chỗ thì dùng cùng một tên ở mọi dáng.
-  - Vật có cán thì đánh dấu cả cán của nó rồi ghi tên chỗ đó vào "grip", cán sẽ nằm đúng trong tay.
+  - Chỗ gắn đã đánh dấu sẵn thì dùng luôn. Dáng nào chưa có thì đánh dấu bằng cast.mark: gọi không có spots để xem hình phóng to có các điểm đánh số, rồi gọi lại, mỗi chỗ chọn một số và một hướng (toward) là hướng vật cầm ở đó chĩa ra. tay-phai là bàn tay bên phải hình như đang thấy. Cùng một chỗ thì dùng cùng một tên ở mọi dáng.
+  - Vật có cán thì đánh dấu cả cán của nó (chọn số nằm trên cán) rồi ghi tên chỗ đó vào "grip", cán sẽ nằm đúng trong tay.
   - Rút ra, trao, ném, đánh rơi, nhặt lên, cất đi thì ghi thành hành động của vật đó. Dấu vết dính trên thân như vết thương thì chỉ ghi "on", không có spot.
 - Hiệu ứng phục vụ câu chuyện. Một cut thường cần 0 đến 2 hiệu ứng.
 - Chữ và phụ đề không che mặt người.

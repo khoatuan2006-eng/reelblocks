@@ -3,3 +3,4 @@ export { filmBeatTool, filmJoinTool, filmSceneTool, partOf, type BeatFilm, type 
 export type { Film } from './stage.ts';
 export { picturesGenerateTool } from './generate.ts';
 export { ownAsset } from './own.ts';
+export { castGripsTool, gripsOf, type Grip } from './grips.ts';

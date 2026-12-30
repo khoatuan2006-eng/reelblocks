@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { Runner, SentBack, Store, WorkDesk, type Part, type Tool } from '#core';
 import type { SoundInfo } from '#assets';
 import type { SceneState } from '#contracts';
-import { castSheetTool, castSpotsTool, framesDrawTool, framesSeenTool } from '#engine';
+import { castGripsTool, castSheetTool, castSpotsTool, framesDrawTool, framesSeenTool } from '#engine';
 import { changed, CutSketch, named, SketchByNumber, sketchOf } from '#sketch';
 import { HandBook, handsMarkTool, handsReadTool } from '#knowledge';
 import direct from '../blocks/scene.direct/block.ts';
@@ -31,7 +31,7 @@ function studio(book = new HandBook(':memory:')) {
   const desk = new WorkDesk('thử'), tools: Tool[] = [
     { name: 'sounds.list', version: 1, call: async () => sounds },
     { name: 'sounds.take', version: 1, call: async ({ name }) => fileOf(name) },
-    framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), ...handTools(book),
+    framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), castGripsTool(files), ...handTools(book),
   ];
   const runner = new Runner({ store: new Store(':memory:'), tools, limits: { render: 1, look: 1 }, thinkerFor: () => desk });
   return async (before: SceneState | null = null, redo?: { notes: { by: 'user'; about: string | null; text: string }[]; draft: unknown }, given = pack) => {
@@ -177,25 +177,33 @@ test('the director looks and mends three times, and then hands in what lies ther
   assert.deepEqual((await handIn()).outputs.plan.cuts.map(c => c.things[0]!.x), [430, 430]);
 });
 
-test('a spot is marked once, and whatever is held there is in the hand in every pose and in the next scene', async () => {
+test('a spot is marked once by picking one of the points found on the picture, and what is held there is in the hand in every pose and in the next scene', async () => {
   const open = studio(), first = await open(), thu = { ...letter, x: 0, y: 0, size: 100, spot: 'tay' }, raises = { actions: [{ id: 'gio', who: 'lan', start: { beat: 'b1', plus: 1 }, picture: 2 }] };
   await first.no('stage.put', stage([lanHere, thu]), /"thu" ở chỗ "tay", mà hình số 1 của "lan" chưa đánh dấu chỗ đó/);
-  await first.no('cast.mark', { need: 'lan', picture: 1, spots: [{ spot: 'tay', x: 600, y: 200 }] }, /nằm ngoài hình/);
-  await first.ok('cast.mark', { need: 'lan', picture: 1, spots: [{ spot: 'tay', x: 200, y: 200 }] });
+  const seen = await first.ok('cast.mark', { need: 'lan', picture: 1 }), pick = (text: string, what: RegExp) => Number(what.exec(text)![1]);
+  assert.equal(seen.pictures.length, 1, 'hình phóng to có đánh số');
+  const [right, left, chest] = [/(\d+): có thể là bàn tay, bên phải/, /(\d+): có thể là bàn tay, bên trái/, /(\d+): giữa ngực/].map(r => pick(seen.text, r));
+  await first.no('cast.mark', { need: 'lan', picture: 1, spots: [{ spot: 'tay', at: 99 }] }, /không có điểm số 99/);
+  await first.no('cast.mark', { need: 'lan', picture: 1, spots: [{ spot: 'tay-phai', at: chest }] }, /không phải bàn tay/);
+  await first.no('cast.mark', { need: 'lan', picture: 1, spots: [{ spot: 'tay-phai', at: left }] }, /nằm bên trái hình/);
+  await first.ok('cast.mark', { need: 'lan', picture: 1, spots: [{ spot: 'tay', at: right }] });
   await first.ok('stage.put', stage([lanHere, thu]));
   await first.no('action.put', raises, /hình số 2 của "lan" chưa đánh dấu/);
-  await first.ok('cast.mark', { need: 'lan', picture: 2, spots: [{ spot: 'tay', x: 260, y: 120, tilt: 90 }] });
+  const raised = pick((await first.ok('cast.mark', { need: 'lan', picture: 2 })).text, /(\d+): có thể là bàn tay, bên phải/);
+  await first.ok('cast.mark', { need: 'lan', picture: 2, spots: [{ spot: 'tay', at: raised, toward: 'phải' }] });
   await first.ok('action.put', raises);
   await first.ok('cut.put', { cuts: [view('b1.1'), view('b2.1')] });
   await first.ok('plan.overview');
-  await first.ok('cast.mark', { need: 'lan', picture: 2, spots: [{ spot: 'tay', x: 250, y: 120, tilt: 90 }] });
+  await first.ok('cast.mark', { need: 'lan', picture: 1, spots: [{ spot: 'tay', at: left }] });
   assert.match((await first.use('submit')).text, /chưa nhìn lại cả cảnh/, 'dời chỗ gắn là đổi hình');
   const { outputs: { plan, frames, state } } = await first.handIn();
-  assert.deepEqual(plan.marks.map(m => [m.what, m.picture, m.spot, m.x]), [['lan', 'đứng', 'tay', 200], ['lan', 'giơ tay', 'tay', 250]]);
-  assert.deepEqual([await colorAt(frames.cuts[0]!.shots[0]!.picture, 500, 400), await colorAt(frames.cuts[1]!.shots.at(-1)!.picture, 600, 240)], ['thư', 'thư']);
+  assert.deepEqual(plan.marks.map(m => [m.what, m.picture, m.spot, m.tilt]), [['lan', 'giơ tay', 'tay', 90], ['lan', 'đứng', 'tay', 0]]);
+  // Lan stands on (400, 600) twice as large as her canvas, whose feet are at (150, 300): the letter is where the hand is.
+  const screen = (picture: string): [number, number] => { const m = plan.marks.find(k => k.picture === picture)!; return [Math.round(400 + (m.x - 150) * 2), Math.round(600 + (m.y - 300) * 2)]; };
+  assert.deepEqual([await colorAt(frames.cuts[0]!.shots[0]!.picture, ...screen('đứng')), await colorAt(frames.cuts[1]!.shots.at(-1)!.picture, ...screen('giơ tay'))], ['thư', 'thư']);
   assert.deepEqual(state.places[0]!.things.map(t => [t.name, t.on, t.spot]), [['lan', null, null], ['thu', 'lan', 'tay']]);
   const next = await open(state, undefined, { ...pack, scene: { ...pack.scene, title: 'Cảnh sau' } });
-  assert.match(next.said, /Chỗ gắn đã đánh dấu sẵn[^]*- lan hình số 1: tay\n- lan hình số 2: tay/);
+  assert.match(next.said, /Chỗ gắn đã đánh dấu sẵn[^]*- lan hình số \d: tay\n- lan hình số \d: tay/);
   await next.ok('stage.put', stage([lanHere, thu]));
 });
 
@@ -209,8 +217,9 @@ test('a hand the user marked once holds in every film: the director uses it as i
   assert.match(film.said, /Chỗ gắn đã đánh dấu sẵn[^]*- lan hình số 1: tay\n- lan hình số 2: tay/);
   await film.ok('stage.put', stage([lanHere, thu]));
   await film.ok('action.put', raises);
-  await film.no('cast.mark', { need: 'lan', picture: 2, spots: [{ spot: 'tay', x: 200, y: 200 }] }, /Người dùng đã đánh dấu "tay"/);
-  await film.ok('cast.mark', { need: 'lan', picture: 1, spots: [{ spot: 'tay-trai', x: 110, y: 200 }] });
+  await film.no('cast.mark', { need: 'lan', picture: 2, spots: [{ spot: 'tay', at: 1 }] }, /Người dùng đã đánh dấu "tay"/);
+  const left = Number(/(\d+): có thể là bàn tay, bên trái/.exec((await film.ok('cast.mark', { need: 'lan', picture: 1 })).text)![1]);
+  await film.ok('cast.mark', { need: 'lan', picture: 1, spots: [{ spot: 'tay-trai', at: left }] });
   await film.ok('cut.put', { cuts: [view('b1.1'), view('b2.1')] });
   const { outputs: { plan, frames } } = await film.handIn();
   assert.deepEqual([await colorAt(frames.cuts[0]!.shots[0]!.picture, 500, 400), await colorAt(frames.cuts[1]!.shots.at(-1)!.picture, 600, 240)], ['thư', 'thư']);

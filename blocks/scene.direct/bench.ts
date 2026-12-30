@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { hashOf, SentBack, type Bench, type Desk, type Part, type Tool } from '#core';
 import { CutId, FPS, Mark, MOODS, MusicDraft, NeedId, type Box, type FrameSet, type ScenePack, type ScenePlan, type SceneState, type Taken } from '#contracts';
 import type { SoundInfo } from '#assets';
-import type { Film, FrameJob, Frames, SheetJob, Spot } from '#engine';
+import type { Film, FrameJob, Frames, Grip, SheetJob, Spot } from '#engine';
 import { ActionByNumber, beatOf, byNumber, changed, Changes, clearFrom, compiled, CutSketch, heardIn, inOrder, momentsOf, named, numbered, Sketch, spanOf, StageByNumber, stagesAt, type SketchByNumber, type TimedCut } from '#sketch';
 import { fewOf, inWords, moodsOf, ofMood } from './faces.ts';
 import { cardsOf, isUndressed, meantBy, newcomers, recast, undressed } from './locks.ts';
@@ -17,6 +17,10 @@ const pagesOf = <T>(all: T[], size = ON_ONE): T[][] => Array.from({ length: Math
 const ROUNDS = 3;
 
 type Tools = Pick<Desk, 'tool'>;
+/** Which way a thing held at a spot points, by the eighth of a turn from straight up. */
+const TOWARD = ['lên', 'phải-lên', 'phải', 'phải-xuống', 'xuống', 'trái-xuống', 'trái', 'trái-lên'] as const;
+const gripWords = (g: Grip): string => `${g.n}: ${g.kind === 'tay' ? `có thể là bàn tay, bên ${g.side} hình` : g.kind === 'ngực' ? 'giữa ngực, chỗ ôm đồ vào người' : `một điểm dọc theo vật, vật chĩa ${TOWARD[Math.round((g.tilt ?? 0) / 45) % 8]}`}`;
+
 /** What there is to draw of a draft. */
 export interface Drawn {
   cuts: TimedCut[];
@@ -322,27 +326,36 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
         ...(told.length ? [`Lời tả viết từ hình:\n${told.join('\n')}`] : []),
       ].join('\n') }, ...asPictures(pictures)];
     }),
-    tool('cast.mark', 'Đánh dấu chỗ gắn trên một hình của một vai hay đồ vật: bàn tay của một dáng, cán của thanh kiếm. Để spots trống thì chỉ xem hình đó cỡ lớn, kèm thước để đọc x, y. Ghi spots thì các chỗ đó được ghi, thay chỗ cùng tên trên hình đó, và bạn thấy lại chúng trên hình.', z.object({ need: NeedId, picture: z.number().int().min(1), spots: z.array(Mark.omit({ what: true, picture: true })).max(8).default([]) }), async ({ need: id, picture: number, spots }) => {
+    tool('cast.mark', 'Đánh dấu chỗ gắn trên một hình của một vai hay đồ vật: bàn tay của một dáng, cán của thanh kiếm. Để spots trống thì xem hình đó phóng to, trên đó code đã đánh số những điểm có thể là chỗ gắn. Ghi spots thì mỗi chỗ chọn một số trên hình và một hướng; chỗ đó thay chỗ cùng tên trên hình đó, và bạn thấy lại nó trên hình.', z.object({ need: NeedId, picture: z.number().int().min(1), spots: z.array(z.object({ spot: Mark.shape.spot, at: z.number().int().min(1), toward: z.enum(TOWARD).optional() })).max(8).default([]) }), async ({ need: id, picture: number, spots }) => {
       const asset = pack.cast.find(c => c.need.id === id)?.asset, picture = asset?.pictures[number - 1];
       if (!asset) throw Error(`Cảnh không có "${id}". Có: ${pack.cast.map(c => c.need.id).join(', ')}`);
       if (!picture) throw Error(`"${id}" không có hình số ${number}. Có từ 1 đến ${asset.pictures.length}, xem bằng cast.look`);
-      if (spots.length) await mayMend();
-      const [left, top, right, bottom] = picture.box, off = spots.filter(s => s.x < left || s.x > right || s.y < top || s.y > bottom);
-      if (off.length) throw Error(`Chưa đánh dấu: ${off.map(s => `"${s.spot}" (${s.x}, ${s.y})`).join(', ')} nằm ngoài hình. Hình này từ (${Math.round(left)}, ${Math.round(top)}) tới (${Math.round(right)}, ${Math.round(bottom)}) theo thước của cast.mark`);
       const here = (m: Mark) => m.what === id && m.picture === picture.name;
-      if (spots.length) {
-        const marks = [...now.marks.filter(m => !here(m) || !spots.some(s => s.spot === m.spot)), ...spots.map(s => ({ ...s, what: id, picture: picture.name }))];
-        const holding = film.filter(c => shut().includes(c.id) && c.things.some(t => t.what === id && [t.picture, ...t.steps.map(s => s.picture)].includes(picture.name)) && now.marks.some(m => here(m) && spots.some(s => s.spot === m.spot))).map(c => c.id);
-        if (holding.length) throw Error(`Chưa đánh dấu: ${holding.join(', ')} đang khóa mà dùng chỗ này. Thật sự phải dời thì gọi plan.open kèm lý do`);
-        // Kept for the user to approve once, after which every film has it. A spot the user put is not moved.
-        await desk.tool('hands.mark', { asset, picture: picture.name, spots }).catch((error: Error) => {
-          throw Error(`Chưa đánh dấu: ${error.message}`);
-        });
-        now = { ...now, marks };
-        film = compiled(now, pack, true).cuts;
+      const { grips, picture: shown } = await desk.tool<{ grips: Grip[]; picture: string }>('cast.grips', { asset, picture: picture.name });
+      if (!spots.length) {
+        const known = now.marks.filter(here).map(m => `${m.spot} (${m.x}, ${m.y})`).join(', ');
+        return [{ text: [`Hình số ${number} của "${id}", phóng to. Điểm có thể là chỗ gắn, code tìm từ hình:`, ...grips.map(gripWords), `Ghi spots, mỗi chỗ một số: {"spot":"tay-phai","at":<số>,"toward":"lên"}. toward là hướng vật cầm ở đó chĩa ra: ${TOWARD.join(', ')}.${asset.card.kind === 'character' ? '' : ' Ở đồ vật, bỏ toward thì vật chĩa về đầu xa hơn.'}`, ...(known ? [`Đã đánh dấu: ${known}.`] : [])].join('\n') }, { picture: shown }];
       }
+      await mayMend();
+      const chosen = spots.map(s => {
+        const grip = grips.find(g => g.n === s.at);
+        if (!grip) throw Error(`Chưa đánh dấu: hình này không có điểm số ${s.at}, chỉ có ${grips.map(g => g.n).join(', ')}. Gọi cast.mark không có spots để xem lại`);
+        if (s.spot.startsWith('tay') && grip.kind !== 'tay') throw Error(`Chưa đánh dấu: điểm số ${s.at} là ${gripWords(grip).replace(/^\d+: /, '')}, không phải bàn tay. "${s.spot}" phải là một bàn tay`);
+        const side = s.spot === 'tay-phai' ? 'phải' : s.spot === 'tay-trai' ? 'trái' : null;
+        if (side && grip.side !== side) throw Error(`Chưa đánh dấu: điểm số ${s.at} nằm bên ${grip.side} hình, mà "${s.spot}" là bàn tay bên ${side} hình như đang thấy. Chọn một điểm bên ${side}`);
+        return { spot: s.spot, x: grip.x, y: grip.y, tilt: s.toward ? TOWARD.indexOf(s.toward) * 45 : (grip.tilt ?? 0) };
+      });
+      const marks = [...now.marks.filter(m => !here(m) || !chosen.some(s => s.spot === m.spot)), ...chosen.map(s => ({ ...s, what: id, picture: picture.name }))];
+      const holding = film.filter(c => shut().includes(c.id) && c.things.some(t => t.what === id && [t.picture, ...t.steps.map(s => s.picture)].includes(picture.name)) && now.marks.some(m => here(m) && chosen.some(s => s.spot === m.spot))).map(c => c.id);
+      if (holding.length) throw Error(`Chưa đánh dấu: ${holding.join(', ')} đang khóa mà dùng chỗ này. Thật sự phải dời thì gọi plan.open kèm lý do`);
+      // Kept for the user to approve once, after which every film has it. A spot the user put is not moved.
+      await desk.tool('hands.mark', { asset, picture: picture.name, spots: chosen }).catch((error: Error) => {
+        throw Error(`Chưa đánh dấu: ${error.message}`);
+      });
+      now = { ...now, marks };
+      film = compiled(now, pack, true).cuts;
       const known = now.marks.filter(here).map(({ spot, x, y, tilt }): Spot => ({ spot, x, y, tilt }));
-      return [{ text: `Hình số ${number} của "${id}": ${known.map(s => `${s.spot} (${s.x}, ${s.y}) hướng ${s.tilt}`).join('; ') || 'chưa đánh dấu chỗ nào'}.` }, { picture: await desk.tool<string>('cast.spots', { asset, picture: picture.name, spots: known }) }];
+      return [{ text: `Hình số ${number} của "${id}": ${known.map(s => `${s.spot} (${s.x}, ${s.y}) hướng ${s.tilt}`).join('; ')}.` }, { picture: await desk.tool<string>('cast.spots', { asset, picture: picture.name, spots: known }) }];
     }),
     tool('cast.refuse', 'Dừng việc vì tài nguyên đã chọn cho một vai, nơi chốn hay đồ vật không dùng được. Việc sẽ quay về khâu chọn tài nguyên. Chỉ dùng khi không cách dựng nào cứu được.', z.object({ need: NeedId, why: Text }), async ({ need: id, why }) => {
       if (!pack.cast.some(c => c.need.id === id)) throw Error(`Cảnh không có "${id}"`);

@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { voiceTool } from '#audio';
 import { Flow, Runner, Store, type AgentJob, type Part, type Ports, type Step, type Thinker, type Tool } from '#core';
 import type { CastingLock, LibraryFile, SceneState, StorySource, Taken, TimingLock, Video, Voice } from '#contracts';
-import { castSheetTool, castSpotsTool, filmBeatTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
+import { castGripsTool, castSheetTool, castSpotsTool, filmBeatTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
 import { HandBook, handsMarkTool, handsReadTool } from '#knowledge';
 import { hum } from '../apps/cli/example.ts';
 import { endingBefore, endingOf, endingsAfter, keptAfter, knownOf } from '../apps/cli/series.ts';
@@ -57,7 +57,7 @@ function studio(lacks: string[] = []) {
     { name: 'assets.cut', version: 1, call: async ({ card }) => cardOf(card) },
     { name: 'pictures.colours', version: 1, call: async () => assert.fail() }, { name: 'pictures.edit', version: 1, call: async () => assert.fail() },
     { name: 'faces.wanting', version: 1, call: async () => [] }, { name: 'faces.words', version: 1, call: async () => ({}) },
-    framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), ...handTools(), filmBeatTool(files, ':memory:'), filmSceneTool(files), filmJoinTool(files), voices,
+    framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), castGripsTool(files), ...handTools(), filmBeatTool(files, ':memory:'), filmSceneTool(files), filmJoinTool(files), voices,
   ];
   const thinker: Thinker = {
     id: 'thử', executor: 'api',

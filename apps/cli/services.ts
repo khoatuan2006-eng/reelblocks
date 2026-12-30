@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Files, hashOf, limitersOf, ModelThinker, Purse, Runner, Store, WorkDesk, type Thinker } from '#core';
 import { assetsReferenceTool, assetsCardTool, assetsCompareTool, assetsCutTool, assetsViewTool, openLibrary, picturesColoursTool, picturesEditTool, picturesTileTool, psdDrawnTool, psdDrawTool, psdReadTool, PsdWorkers, soundTools, type Library, type LibraryGroup } from '#assets';
 import { capcut, edge, voiceTool } from '#audio';
-import { picturesGenerateTool, castSheetTool, castSpotsTool, filmBeatTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
+import { picturesGenerateTool, castGripsTool, castSheetTool, castSpotsTool, filmBeatTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
 import { AssetShelf, FaceBook, HandBook, handsMarkTool, handsReadTool, facesWantingTool, facesWordsTool, assetsSearchTool, chosenTool, currentSheets, Gallery, galleryTool, LibraryNames, Meanings } from '#knowledge';
 import { fetchEmbedder, LocalEmbedder, Siglip, siglip, openModels, type ModelsConfig } from '#models';
 import { openAntigravity } from './antigravity.ts';
@@ -111,7 +111,7 @@ export async function openServices({ fresh = false, redraw = false, ...thinking 
   const discover = galleryTool(gallery, tiles => runner.tool<string>('pictures.tile', { tiles }));
   const chosen = chosenTool(gallery, async (index, sheet) =>
     (await runner.run(assetDescribe, { index, sheet })).outputs.cards.cards);
-  const tools = [psdRead, psdDrawTool(assets), psdDrawnTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), discover, chosen, assetsCardTool(available), assetsCompareTool(assets), assetsViewTool(assets), assetsReferenceTool(assets), assetsCutTool(assets), facesWantingTool(faces), facesWordsTool(faces), handsReadTool(hands), handsMarkTool(hands), picturesColoursTool(assets), picturesEditTool(assets), picturesGenerateTool(files), framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), beatFilms, filmSceneTool(files), filmJoinTool(files), voices, ...soundTools([paths.sounds ?? []].flat(), files)];
+  const tools = [psdRead, psdDrawTool(assets), psdDrawnTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), discover, chosen, assetsCardTool(available), assetsCompareTool(assets), assetsViewTool(assets), assetsReferenceTool(assets), assetsCutTool(assets), facesWantingTool(faces), facesWordsTool(faces), handsReadTool(hands), handsMarkTool(hands), picturesColoursTool(assets), picturesEditTool(assets), picturesGenerateTool(files), framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), castGripsTool(files), beatFilms, filmSceneTool(files), filmJoinTool(files), voices, ...soundTools([paths.sounds ?? []].flat(), files)];
 
   const purse = new Purse('lượt chạy này', usd), modelFor = openModels(models, files);
   const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files, thinking.workPort));

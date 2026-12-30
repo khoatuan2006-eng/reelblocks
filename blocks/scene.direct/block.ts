@@ -15,7 +15,7 @@ export default defineBlock({
   input: { pack: ScenePack, before: maybe(SceneState) },
   startsFrom: ['before'],
   output: { plan: ScenePlan, frames: FrameSet, state: SceneState },
-  tools: ['frames.draw', 'frames.seen', 'cast.sheet', 'cast.spots', 'hands.mark', 'sounds.list', 'sounds.take'],
+  tools: ['frames.draw', 'frames.seen', 'cast.sheet', 'cast.spots', 'cast.grips', 'hands.mark', 'sounds.list', 'sounds.take'],
   budget: { calls: 40, usd: 1.2, minutes: 20 },
   role,
   draft: Sketch.extend({ cuts: z.array(CutSketch).min(1, 'chưa có cut nào'), cast: z.record(z.string(), z.string()).default({}) }),
