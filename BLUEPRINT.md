@@ -691,7 +691,7 @@ Vòng lặp trong một cảnh:
 | `plan.drop`, `plan.read` | Bỏ hành động hay cut; đọc lại những gì đang ghi |
 | `plan.view`, `plan.overview` | Xem lớn một thời điểm, có thể kèm thước tọa độ, và nhận lại nguyên văn cut đó; xem mỗi cut một khung trên một ảnh, kèm danh sách điều phải thấy mà đo vị trí thì chưa từng lọt vào hình |
 | `cast.look` | Xem mọi dáng hoặc mọi mặt của một thứ, mỗi ô có số |
-| `cast.mark` | Xem lớn một hình kèm thước, đánh dấu chỗ gắn trên đó: bàn tay của một dáng, cán của thanh kiếm |
+| `cast.mark` | Xem lớn một hình kèm thước, đánh dấu chỗ gắn trên đó: bàn tay của một dáng, cán của thanh kiếm. Dấu được giữ trong sổ chỗ cầm để người dùng duyệt |
 | `cast.refuse` | Báo tài nguyên đã chọn không dùng được. Việc đi về `asset.cast`, đạo diễn không tự thay vai |
 | `plan.open` | Lúc sửa bài cũ: mở khóa một cut không ai góp ý, phải kèm lý do |
 | `sounds.look` | Danh sách nhạc nền, tiếng nền và tiếng động có trong máy |
@@ -703,6 +703,10 @@ Vòng lặp trong một cảnh:
 - **Đổi người đóng thì giữ khung cảnh.** Bài nộp ghi thẻ nào đóng thứ nào (`cast`). Mở lại mà thẻ đã khác thì hình, mặt và chỗ gắn của thứ đó bị gỡ ra, hiện là số 0, còn máy quay, vị trí, thời điểm, hiệu ứng giữ nguyên. Chưa chọn hình mới thì chưa xem cả cảnh hay nộp được.
 - **Vật cha, vật con.** Vật cầm tay hay đeo trên người là con của người đó, theo mọi chuyển động của họ.
   - **Chỗ gắn có tên** (`tay`, `lung`) được đánh dấu một lần trên mỗi dáng, bằng điểm ảnh của tài nguyên và hướng chĩa. Người đổi dáng thì vật sang đúng chỗ đó ở dáng mới. Dáng chưa đánh dấu thì không được ghi. Chỗ đã đánh dấu đi theo `SceneState` sang cảnh sau.
+  - **Sổ chỗ cầm** (`HandBook` trong `packages/knowledge/hands.ts`, file `data/hands.sqlite`) giữ chỗ gắn theo thẻ tài nguyên và tên hình, nên đánh dấu một lần là dùng cho mọi phim, mọi vai cùng tranh. Người dùng đánh dấu bằng `npm run hands`: bấm vào hình để đặt, kéo chuột để chỉ hướng. Trước mỗi cảnh, `scene.hands` (mục 19.23) đưa các dấu người dùng đã đặt hay đã duyệt vào bố trí đầu cảnh, đè lên dấu đạo diễn ghi ở cảnh trước. Đạo diễn thấy chúng là "đã đánh dấu sẵn" và không phải chấm lại bằng mắt.
+  - **Dấu của đạo diễn chỉ được giữ để duyệt.** `cast.mark` ghi vào sổ là của đạo diễn; phim khác không dùng tới khi người dùng bấm Duyệt. Đạo diễn không dời được dấu người dùng đã đặt. Lý do: ngày 2026-12-29 DeepSeek dựng cảnh có thanh kiếm lơ lửng **[người dùng thấy, chưa có bản dựng để đo]**; chỗ gắn chấm sai thì vật lơ lửng ở mọi dáng dùng chỗ đó, và nếu dấu sai được dùng mãi thì lỗi lan sang mọi phim.
+  - **Tên chỗ gắn:** `tay-phai` là bàn tay nằm bên phải của hình như họa sĩ vẽ, `tay-trai` bên trái, `cam` là chỗ tay nắm trên đồ vật. Hướng của `cam` chỉ từ chỗ nắm về đầu kia của vật.
+  - Một hình bị cắt lại ở chỗ khác trên khung tranh thì dấu cũ không được dùng nữa và phải đánh dấu lại.
   - **Điểm cầm** (`grip`) là chỗ đánh dấu trên chính vật, đặt đúng vào chỗ gắn. Không ghi thì là giữa vật.
   - **Gắn, tháo, đổi chỗ, đổi người** là một hành động của vật, ở bất kỳ lúc nào. Vật đi từ chỗ nó nằm ngay trước đó, giữ nguyên cỡ thật, và xoay dần chứ không lật.
   - Vật ở chỗ gắn được vẽ ngay trước người cầm, hay ngay sau nếu `behind`. Mỗi dáng là một hình phẳng nên vật không luồn được giữa các ngón tay.
@@ -1420,3 +1424,11 @@ Kiểm tra kiểu đạt. 58/58 bài kiểm thử liên quan đạt, gồm ranh 
 - **Phải có** chỉ gồm điều phải thấy kiểu `object` mức `must`, và chỉ nói về riêng món đó, tức thứ nhìn thấy trên chính tranh của nó. Điều cần nhiều món cùng lúc, như mèo ngồi trên cây ở con phố, là việc ghép của đạo diễn nên vào **nên có**; trước đó tranh con phố bị đòi phải vẽ sẵn con mèo **[đo 2026-12-28]**. Động tác (`action`) và nét mặt (`expression`) luôn vào **nên có**, dù truyện cần đến đâu: một tranh đúng người không bị loại vì thiếu dáng, đạo diễn vẫn kể được bằng chuyển động. Bản 2 đưa cả hai vào phải có.
 - **Vì sao tách ra:** đưa cả truyện cho `asset.cast` thì sửa một beat là mọi vai phải chọn lại.
 - Không có đề thi, `tests/casting.test.ts` kiểm.
+
+### 19.23 `scene.hands` · code · mốc 3 · đã viết
+
+- **Nhận:** `ScenePack`, `SceneState` của cảnh trước (cảnh đầu thì trống). **Trả:** `SceneState` cho `scene.direct`, có thêm mọi chỗ gắn người dùng đã đặt hay đã duyệt trên các hình của cảnh, gọi theo tên vai của cảnh này.
+- Dấu người dùng đè lên dấu cùng tên trên cùng hình mà đạo diễn ghi ở cảnh trước. Bố trí cuối cảnh trước giữ nguyên.
+- **Công cụ:** `hands.read` đọc sổ chỗ cầm (mục 9.2). Phiên bản của nó đổi theo sổ, nên dấu mới có ngay ở cảnh sau. `scene.direct` không tính lại vì `before` không nằm trong khóa của nó.
+- **Lệnh:** `npm run hands` mở trang đánh dấu cho mọi vai và đồ vật các phim đã chọn; `npm run hands -- <mã thẻ>` chỉ những tài nguyên đó; `npm run hands -- sheet` vẽ mỗi tài nguyên một ảnh có chấm, xanh lá là đã duyệt, cam là của đạo diễn, vào `data/hands/`.
+- Không có đề thi, `tests/hands.test.ts` kiểm. Hình trước và sau chỉ mới dựng trên tranh vẽ thay thế, chưa chạy với kho PSD **[2026-12-30]**.

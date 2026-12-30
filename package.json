@@ -21,7 +21,8 @@
     "exam": "node --disable-warning=ExperimentalWarning apps/cli/exam.ts",
     "library": "node --disable-warning=ExperimentalWarning apps/cli/library.ts",
     "film": "node --disable-warning=ExperimentalWarning apps/cli/film.ts",
-    "monitor": "node --disable-warning=ExperimentalWarning apps/cli/monitor.ts"
+    "monitor": "node --disable-warning=ExperimentalWarning apps/cli/monitor.ts",
+    "hands": "node --disable-warning=ExperimentalWarning apps/cli/hands.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

@@ -7,7 +7,7 @@ import { Files, hashOf, limitersOf, ModelThinker, Purse, Runner, Store, WorkDesk
 import { assetsReferenceTool, assetsCardTool, assetsCompareTool, assetsCutTool, assetsViewTool, openLibrary, picturesColoursTool, picturesEditTool, picturesTileTool, psdDrawnTool, psdDrawTool, psdReadTool, PsdWorkers, soundTools, type Library, type LibraryGroup } from '#assets';
 import { capcut, edge, voiceTool } from '#audio';
 import { picturesGenerateTool, castSheetTool, castSpotsTool, filmBeatTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
-import { AssetShelf, FaceBook, facesWantingTool, facesWordsTool, assetsSearchTool, chosenTool, currentSheets, Gallery, galleryTool, LibraryNames, Meanings } from '#knowledge';
+import { AssetShelf, FaceBook, HandBook, handsMarkTool, handsReadTool, facesWantingTool, facesWordsTool, assetsSearchTool, chosenTool, currentSheets, Gallery, galleryTool, LibraryNames, Meanings } from '#knowledge';
 import { fetchEmbedder, LocalEmbedder, Siglip, siglip, openModels, type ModelsConfig } from '#models';
 import { openAntigravity } from './antigravity.ts';
 import { CalledIde, type Caller } from './called-ide.ts';
@@ -28,6 +28,8 @@ export interface Services {
   store: Store;
   /** The described library. */
   shelf: AssetShelf;
+  /** Where things are held on every pose, marked once. */
+  hands: HandBook;
   /** The whole library, by the names of its files. */
   names: LibraryNames;
   gallery: Gallery;
@@ -95,7 +97,7 @@ export async function openServices({ fresh = false, redraw = false, ...thinking 
   const voices = voiceTool({ services: { capcut: capcut(paths.python), edge: edge(paths.python) }, files, cachePath: saved('voices.sqlite') });
   const beatFilms = filmBeatTool(files, redraw ? ':memory:' : saved('beats.sqlite'));
   const embedder = new LocalEmbedder(models.embedder, fromRoot('data/models'), paths.python), meanings = new Meanings(embedder, saved('meanings.sqlite'));
-  const shelf = new AssetShelf(store, meanings), names = new LibraryNames(library.files, shelf, meanings), faces = new FaceBook(store, id => shelf.index(id));
+  const shelf = new AssetShelf(store, meanings), names = new LibraryNames(library.files, shelf, meanings), faces = new FaceBook(store, id => shelf.index(id)), hands = new HandBook(saved('hands.sqlite'));
   const sig = new Siglip(fromRoot('data/models'), files, paths.python), vision = new Meanings(sig, saved('vision.sqlite'));
   const gallery = new Gallery(() => currentSheets(store, library.files), shelf, meanings, vision,
     [names.state, store.stateOf('asset.index'), store.stateOf('asset.sheet'), hashOf(groups)].join('/'),
@@ -109,7 +111,7 @@ export async function openServices({ fresh = false, redraw = false, ...thinking 
   const discover = galleryTool(gallery, tiles => runner.tool<string>('pictures.tile', { tiles }));
   const chosen = chosenTool(gallery, async (index, sheet) =>
     (await runner.run(assetDescribe, { index, sheet })).outputs.cards.cards);
-  const tools = [psdRead, psdDrawTool(assets), psdDrawnTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), discover, chosen, assetsCardTool(available), assetsCompareTool(assets), assetsViewTool(assets), assetsReferenceTool(assets), assetsCutTool(assets), facesWantingTool(faces), facesWordsTool(faces), picturesColoursTool(assets), picturesEditTool(assets), picturesGenerateTool(files), framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), beatFilms, filmSceneTool(files), filmJoinTool(files), voices, ...soundTools([paths.sounds ?? []].flat(), files)];
+  const tools = [psdRead, psdDrawTool(assets), psdDrawnTool(assets), picturesTileTool(assets), assetsSearchTool(shelf), discover, chosen, assetsCardTool(available), assetsCompareTool(assets), assetsViewTool(assets), assetsReferenceTool(assets), assetsCutTool(assets), facesWantingTool(faces), facesWordsTool(faces), handsReadTool(hands), handsMarkTool(hands), picturesColoursTool(assets), picturesEditTool(assets), picturesGenerateTool(files), framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), beatFilms, filmSceneTool(files), filmJoinTool(files), voices, ...soundTools([paths.sounds ?? []].flat(), files)];
 
   const purse = new Purse('lượt chạy này', usd), modelFor = openModels(models, files);
   const desk = ide === undefined ? undefined : new WorkDesk(ide), server = desk && (await serveWork(desk, files, thinking.workPort));
@@ -124,6 +126,7 @@ export async function openServices({ fresh = false, redraw = false, ...thinking 
     files,
     store,
     shelf,
+    hands,
     names,
     purse,
     desk,
@@ -137,6 +140,7 @@ export async function openServices({ fresh = false, redraw = false, ...thinking 
       beatFilms.close();
       voices.close();
       shelf.close();
+      hands.close();
       sig.close();
       vision.close();
       embedder.close();

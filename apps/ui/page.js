@@ -23,7 +23,7 @@ const model = {
 };
 let chosen = null, wanted = {}, asking = false;
 
-const DOING = { facts: 'Đang đọc truyện', scout: 'Đang dò kho', index: 'Đang đọc file', sheet: 'Đang vẽ xem thử', describe: 'Đang lập thẻ', cast: 'Đang chọn tài nguyên', join: 'Đang gom tài nguyên', timing: 'Đang đọc lời', pack: 'Đang gom gói', direct: 'Đang dựng', render: 'Đang xuất', video: 'Đang ghép phim' };
+const DOING = { facts: 'Đang đọc truyện', scout: 'Đang dò kho', index: 'Đang đọc file', sheet: 'Đang vẽ xem thử', describe: 'Đang lập thẻ', cast: 'Đang chọn tài nguyên', join: 'Đang gom tài nguyên', timing: 'Đang đọc lời', pack: 'Đang gom gói', hands: 'Đang lấy chỗ cầm', direct: 'Đang dựng', render: 'Đang xuất', video: 'Đang ghép phim' };
 const label = n => n.label ?? NAMES[n.name];
 const IDE = { nobody: ['so', 'Chưa có IDE nào vào. Mở IDE ở thư mục ide-workspace.'], free: ['', 'IDE đang chờ việc'], busy: ['good', 'IDE đang làm'], silent: ['bad', 'IDE im lặng'] };
 

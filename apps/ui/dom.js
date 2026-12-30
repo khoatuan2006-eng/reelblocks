@@ -44,7 +44,7 @@ export const first = text => text.charAt(0).toUpperCase() + text.slice(1);
 /** Who does the work: "ide/<model>", or "<model>/<effort>" for a model that is called directly. */
 export const whoOf = id => (id.startsWith('ide/') ? `IDE (${id.slice(4)})` : `${id.split('/')[0]} qua API`);
 
-export const NAMES = { source: 'Truyện', facts: 'Đọc truyện', scout: 'Dò kho', index: 'Đọc file', sheet: 'Vẽ xem thử', describe: 'Lập thẻ', asks: 'Gom yêu cầu', cast: 'Chọn tài nguyên', edit: 'Sửa hình', join: 'Gom tài nguyên', okCasting: 'Kiểm nơi chốn', faceList: 'Tìm mặt chưa tả', faceSheet: 'Vẽ bộ mặt', faceWords: 'Tả nét mặt', faces: 'Ghi lời tả mặt', timing: 'Đọc lời', scene: 'Cảnh', pack: 'Gom gói', direct: 'Dựng cảnh', okScene: 'Video cảnh', render: 'Xuất cảnh', video: 'Phim' };
+export const NAMES = { source: 'Truyện', facts: 'Đọc truyện', scout: 'Dò kho', index: 'Đọc file', sheet: 'Vẽ xem thử', describe: 'Lập thẻ', asks: 'Gom yêu cầu', cast: 'Chọn tài nguyên', edit: 'Sửa hình', join: 'Gom tài nguyên', okCasting: 'Kiểm nơi chốn', faceList: 'Tìm mặt chưa tả', faceSheet: 'Vẽ bộ mặt', faceWords: 'Tả nét mặt', faces: 'Ghi lời tả mặt', timing: 'Đọc lời', scene: 'Cảnh', pack: 'Gom gói', hands: 'Chỗ cầm', direct: 'Dựng cảnh', okScene: 'Video cảnh', render: 'Xuất cảnh', video: 'Phim' };
 export const WAYS = { asset: 'Chọn lại tài nguyên', scene: 'Dựng lại cảnh' };
 export const KINDS = { role: 'vai', place: 'nơi chốn', prop: 'đồ vật' };
 

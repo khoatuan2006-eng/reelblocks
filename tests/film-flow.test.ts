@@ -8,10 +8,13 @@ import { voiceTool } from '#audio';
 import { Flow, Runner, Store, type AgentJob, type Part, type Ports, type Step, type Thinker, type Tool } from '#core';
 import type { CastingLock, LibraryFile, SceneState, StorySource, Taken, TimingLock, Video, Voice } from '#contracts';
 import { castSheetTool, castSpotsTool, filmBeatTool, filmJoinTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
+import { HandBook, handsMarkTool, handsReadTool } from '#knowledge';
 import { hum } from '../apps/cli/example.ts';
 import { endingBefore, endingOf, endingsAfter, keptAfter, knownOf } from '../apps/cli/series.ts';
 import { shelf } from '../apps/cli/shelf.ts';
 import { files, lanHere, prop, role, room, stage, view } from './helpers/stage.ts';
+
+const handTools = (book = new HandBook(':memory:')) => [handsReadTool(book), handsMarkTool(book)];
 
 const source: StorySource = { title: 'Bức thư', text: 'Lan cầm phong thư.\n\n"Ai bảo anh đến đây?" cô hỏi.\n\nTối hôm ấy, Lan vẫn ngồi đó...' };
 const voice: Voice = { id: 'thu.Lan', speed: 1, pad: 10 };
@@ -54,7 +57,7 @@ function studio(lacks: string[] = []) {
     { name: 'assets.cut', version: 1, call: async ({ card }) => cardOf(card) },
     { name: 'pictures.colours', version: 1, call: async () => assert.fail() }, { name: 'pictures.edit', version: 1, call: async () => assert.fail() },
     { name: 'faces.wanting', version: 1, call: async () => [] }, { name: 'faces.words', version: 1, call: async () => ({}) },
-    framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), filmBeatTool(files, ':memory:'), filmSceneTool(files), filmJoinTool(files), voices,
+    framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), ...handTools(), filmBeatTool(files, ':memory:'), filmSceneTool(files), filmJoinTool(files), voices,
   ];
   const thinker: Thinker = {
     id: 'thử', executor: 'api',
@@ -106,7 +109,7 @@ test('a story in plain text becomes a film, and nobody is asked anything on the 
   assert.deepEqual([end.done, runner.waiting], [true, []]);
   assert.deepEqual(end.steps.map(s => s.at), [
     'facts', 'asks', 'cast/lan', 'cast/phong', 'cast/thu', 'join', 'okCasting', 'faceList', 'faces', 'timing/S01', 'timing/S02',
-    ...['S01', 'S02'].flatMap(id => ['pack', 'direct', 'render', 'okScene'].map(n => `scene/${id}/${n}`)), 'video',
+    ...['S01', 'S02'].flatMap(id => ['pack', 'hands', 'direct', 'render', 'okScene'].map(n => `scene/${id}/${n}`)), 'video',
   ]);
   // Nothing done once is done or paid for again.
   assert.deepEqual(Object.fromEntries([...Map.groupBy(thought, t => t)].map(([id, all]) => [id, all.length])), { 'story.facts': 1, 'asset.cast': 3, 'scene.direct': 2 });

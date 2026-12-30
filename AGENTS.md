@@ -47,6 +47,7 @@ Chỉ máy có kho PSD mới cần bước này: chép `config/paths.example.jso
 | `npm run film -- --example` | Dựng cảnh mẫu từ gói cảnh tới video. Cần `--usd` hoặc `--ide` |
 | `npm run film -- <truyện.txt> --voice=capcut.mai [--speed=1] [--series=<tên>]` | Làm cả phim từ file truyện UTF-8, chạy một mạch tới video. Muốn sửa cảnh nào thì bấm vào cảnh đó trên trang. Các tập của một loạt thì ghi cùng `--series`, tập sau dùng lại tranh của tập trước. Cần `--usd` hoặc `--ide` |
 | `npm run monitor` | Xem lại các phim đã làm: từng block nhận gì, trả gì, AI đã làm gì. Chỉ xem, không chạy gì |
+| `npm run hands [-- <mã thẻ>]` | Mở trang đánh dấu chỗ cầm trên từng dáng: bấm vào bàn tay, kéo chuột chỉ hướng. Đánh dấu một lần thì phim nào cũng dùng. Thêm `sheet` thì chỉ vẽ ảnh có chấm vào `data/hands/` |
 | `npm run library -- index` | Lập chỉ mục kho. File đã đọc thì bỏ qua |
 | `npm run library -- broken` | Liệt kê file PSD hỏng và lý do |
 | `npm run library -- model` | Tải model tìm theo nghĩa vào `data/models`, 135 MB, một lần |

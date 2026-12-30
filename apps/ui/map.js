@@ -11,11 +11,11 @@ export const PLACES = {
   source: { x: 0, w: 270, stack: 'story' }, facts: { x: 0, w: 270, stack: 'story' },
   scout: { x: 340, w: 230, stack: 'library' }, index: { x: 340, w: 230, stack: 'library' }, sheet: { x: 340, w: 230, stack: 'library' }, describe: { x: 340, w: 230, stack: 'library' },
   asks: { x: 640, w: 350, stack: 'cast' }, cast: { x: 640, w: 350, stack: 'cast' }, edit: { x: 640, w: 350, stack: 'cast' }, join: { x: 640, w: 350, stack: 'cast' }, okCasting: { x: 640, w: 350, stack: 'cast' }, faceList: { x: 640, w: 350, stack: 'cast' }, faceSheet: { x: 640, w: 350, stack: 'cast' }, faceWords: { x: 640, w: 350, stack: 'cast' }, faces: { x: 640, w: 350, stack: 'cast' }, timing: { x: 640, w: 350, stack: 'cast' },
-  pack: { x: 1050, w: 40 }, direct: { x: 1140, w: 570 }, render: { x: 1140, w: 300 }, okScene: { x: 1470, w: 240 }, all: { x: 1140, w: 570 },
+  pack: { x: 1050, w: 40 }, hands: { x: 1050, w: 40 }, direct: { x: 1140, w: 570 }, render: { x: 1140, w: 300 }, okScene: { x: 1470, w: 240 }, all: { x: 1140, w: 570 },
   video: { x: 1780, w: 430 },
 };
-const LANE = ['pack', 'direct', 'render', 'okScene'];
-const DOTS = new Set(['index', 'asks', 'join', 'faceList', 'faces', 'pack']);
+const LANE = ['pack', 'hands', 'direct', 'render', 'okScene'];
+const DOTS = new Set(['index', 'asks', 'join', 'faceList', 'faces', 'pack', 'hands']);
 /** They only help: one file that cannot be read stops nothing. */
 const HELPERS = new Set(['scout', 'index', 'sheet', 'describe', 'faceSheet', 'faceWords']);
 
@@ -126,6 +126,8 @@ function arrange(nodes) {
     else {
       top[`${lane}direct`] = y;
       top[`${lane}pack`] = middle(`${lane}direct`) - 20;
+      // Under the pack, both small.
+      if (has('hands')) (top[`${lane}pack`] -= 30), (top[`${lane}hands`] = top[`${lane}pack`] + 60);
       y += tall(`${lane}direct`) + GAP;
       top[`${lane}render`] = top[`${lane}okScene`] = y;
       y += Math.max(tall(`${lane}render`), tall(`${lane}okScene`)) + GAP + 30;

@@ -7,16 +7,19 @@ import { test } from 'node:test';
 import { Flow, Runner, Store, type AgentJob, type Part, type Ports, type Step, type Thinker, type Tool } from '#core';
 import type { SceneVideo, TimingLock } from '#contracts';
 import { castSheetTool, castSpotsTool, filmBeatTool, filmSceneTool, framesDrawTool, framesSeenTool } from '#engine';
+import { HandBook, handsMarkTool, handsReadTool } from '#knowledge';
 import { hum } from '../apps/cli/example.ts';
 import { shelf } from '../apps/cli/shelf.ts';
 import { colorAt, files, lanHere, pack, room, scene, stage, timing, view } from './helpers/stage.ts';
+
+const handTools = (book = new HandBook(':memory:')) => [handsReadTool(book), handsMarkTool(book)];
 
 const letter = { name: 'thu', what: 'thu', picture: 1, x: 480, y: 420, size: 90, on: 'lan' };
 const tools: Tool[] = [
   { name: 'sounds.list', version: 1, call: async () => [] },
   { name: 'sounds.take', version: 1, call: async () => assert.fail() },
   { name: 'pictures.tile', version: 1, call: async () => room.pictures[0]!.picture },
-  framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), filmBeatTool(files, ':memory:'), filmSceneTool(files),
+  framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), ...handTools(), filmBeatTool(files, ':memory:'), filmSceneTool(files),
 ];
 const given = {
   scene, before: null,

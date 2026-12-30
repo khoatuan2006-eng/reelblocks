@@ -334,6 +334,10 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
         const marks = [...now.marks.filter(m => !here(m) || !spots.some(s => s.spot === m.spot)), ...spots.map(s => ({ ...s, what: id, picture: picture.name }))];
         const holding = film.filter(c => shut().includes(c.id) && c.things.some(t => t.what === id && [t.picture, ...t.steps.map(s => s.picture)].includes(picture.name)) && now.marks.some(m => here(m) && spots.some(s => s.spot === m.spot))).map(c => c.id);
         if (holding.length) throw Error(`Chưa đánh dấu: ${holding.join(', ')} đang khóa mà dùng chỗ này. Thật sự phải dời thì gọi plan.open kèm lý do`);
+        // Kept for the user to approve once, after which every film has it. A spot the user put is not moved.
+        await desk.tool('hands.mark', { asset, picture: picture.name, spots }).catch((error: Error) => {
+          throw Error(`Chưa đánh dấu: ${error.message}`);
+        });
         now = { ...now, marks };
         film = compiled(now, pack, true).cuts;
       }

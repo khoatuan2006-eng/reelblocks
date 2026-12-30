@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Chỗ cầm trên từng dáng</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 0; background: #f3f4f6; color: #111827; }
+  header { position: sticky; top: 0; z-index: 2; background: #fff; border-bottom: 1px solid #d1d5db; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; }
+  select, input, button { font: inherit; padding: 4px 8px; border: 1px solid #9ca3af; border-radius: 6px; background: #fff; }
+  button.on { background: #111827; color: #fff; border-color: #111827; }
+  .hint { color: #4b5563; font-size: 13px; padding: 8px 16px 0; max-width: 1100px; }
+  #poses { display: flex; flex-wrap: wrap; gap: 14px; padding: 14px 16px 40px; }
+  figure { margin: 0; background: #fff; border: 1px solid #d1d5db; border-radius: 8px; padding: 8px; }
+  figure.missing { border-color: #f59e0b; box-shadow: 0 0 0 2px #fde68a; }
+  figcaption { font-size: 13px; margin-top: 4px; max-width: 300px; }
+  canvas { display: block; background: repeating-conic-gradient(#e5e7eb 0 25%, #fff 0 50%) 0 0 / 16px 16px; cursor: crosshair; }
+  .mark { display: inline-flex; gap: 4px; align-items: center; margin: 2px 6px 0 0; }
+  .mark button { padding: 0 6px; font-size: 12px; }
+  .user { color: #047857; } .director { color: #b45309; } .stale { color: #9ca3af; text-decoration: line-through; }
+  #error { color: #b91c1c; padding: 0 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Chỗ cầm trên từng dáng</h1>
+  <label>Tài nguyên <select id="asset"></select></label>
+  <span>Đang đặt:</span>
+  <span id="names"></span>
+  <input id="custom" placeholder="tên khác, ví dụ lung" size="14">
+</header>
+<p class="hint">Bấm vào hình để đặt chỗ đang chọn. Bấm rồi kéo chuột theo hướng vật sẽ chĩa ra (kiếm trong tay chĩa về đâu); chỉ bấm thì giữ hướng cũ, chưa có hướng thì vật dựng thẳng lên. Ở đồ vật, đặt <b>cam</b> vào chỗ tay nắm và kéo về phía đầu kia của vật. <b>tay-phai</b> là bàn tay nằm bên phải của hình như đang thấy. Chấm xanh lá là dấu đã duyệt, dùng cho mọi phim. Chấm cam là dấu đạo diễn tự đặt, bấm Duyệt nếu đúng. Bấm chuột phải vào một chấm để xóa.</p>
+<p id="error"></p>
+<div id="poses"></div>
+<script type="module" src="hands.js"></script>
+</body>
+</html>

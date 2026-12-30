@@ -15,7 +15,7 @@ export default defineBlock({
   input: { pack: ScenePack, before: maybe(SceneState) },
   startsFrom: ['before'],
   output: { plan: ScenePlan, frames: FrameSet, state: SceneState },
-  tools: ['frames.draw', 'frames.seen', 'cast.sheet', 'cast.spots', 'sounds.list', 'sounds.take'],
+  tools: ['frames.draw', 'frames.seen', 'cast.sheet', 'cast.spots', 'hands.mark', 'sounds.list', 'sounds.take'],
   budget: { calls: 40, usd: 1.2, minutes: 20 },
   role,
   draft: Sketch.extend({ cuts: z.array(CutSketch).min(1, 'chưa có cut nào'), cast: z.record(z.string(), z.string()).default({}) }),
@@ -72,5 +72,5 @@ function past(pack: ScenePack, before: SceneState | null): Part[] {
   const told = known.map(p => p.scene === 'S00'
     ? `Bố trí cuối tập trước ở ${p.place}. Chuyện đi tiếp ngay từ đó thì mở đầu đúng như vậy: ai ở bên nào, cầm gì, quay mặt về đâu. Đã sang lúc khác thì xếp theo chuyện:\n${things(p.things.filter(t => cast.some(c => c.need.id === t.what)))}`
     : `Bố trí cuối ở ${p.place} (cảnh ${p.scene}), hãy bắt đầu từ đây:\n${things(p.things)}`);
-  return [...told.map(text => ({ text })), ...(marked.length ? [{ text: `Chỗ gắn đã đánh dấu từ cảnh trước, dùng lại được ngay:\n${marked.join('\n')}` }] : [])];
+  return [...told.map(text => ({ text })), ...(marked.length ? [{ text: `Chỗ gắn đã đánh dấu sẵn, dùng luôn được, không cần đánh dấu lại:\n${marked.join('\n')}` }] : [])];
 }

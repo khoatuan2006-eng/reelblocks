@@ -84,7 +84,7 @@ test('what cannot be mended is told to the user, who may still take the old one'
 
 test('only the user and the director can take away what the user signed; nobody else judges a scene', () => {
   const { nodes } = JSON.parse(readFileSync(new URL('../flows/film.flow.json', import.meta.url), 'utf8')), scene = nodes.scene.nodes;
-  assert.deepEqual(Object.keys(scene), ['pack', 'direct', 'render', 'okScene']);
+  assert.deepEqual(Object.keys(scene), ['pack', 'hands', 'direct', 'render', 'okScene']);
   for (const node of [scene.direct, scene.okScene, nodes.okCasting]) assert.equal(node.sendBack.asset, 'cast');
   assert.equal(nodes.join.in.choices, 'cast[*].choice');
   assert.doesNotMatch(JSON.stringify(nodes), /asset\.(edit|generate)@/);

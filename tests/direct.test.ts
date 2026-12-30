@@ -6,11 +6,15 @@ import type { SoundInfo } from '#assets';
 import type { SceneState } from '#contracts';
 import { castSheetTool, castSpotsTool, framesDrawTool, framesSeenTool } from '#engine';
 import { changed, CutSketch, named, SketchByNumber, sketchOf } from '#sketch';
+import { HandBook, handsMarkTool, handsReadTool } from '#knowledge';
 import direct from '../blocks/scene.direct/block.ts';
+import sceneHands from '../blocks/scene.hands/block.ts';
 import { fewOf } from '../blocks/scene.direct/faces.ts';
 import { cardsOf } from '../blocks/scene.direct/locks.ts';
 import { wrongIn, type Draft } from '../blocks/scene.direct/rules.ts';
 import { colorAt, files, lanHere, pack, role, room, stage, view } from './helpers/stage.ts';
+
+const handTools = (book = new HandBook(':memory:')) => [handsReadTool(book), handsMarkTool(book)];
 
 const sounds: SoundInfo[] = [{ name: 'giấy', kind: 'hit', seconds: 1 }, { name: 'đêm', kind: 'music', seconds: 90 }];
 const letter = { name: 'thu', what: 'thu', picture: 1, x: 480, y: 420, size: 90, on: 'lan' };
@@ -23,11 +27,11 @@ const draftOf = (more: object = {}): Draft => {
 const wrong = (more: object) => { const { sketch, wrong } = named(told(more), pack.cast); return [...wrong, ...wrongIn(sketch, pack, sounds)].join(' | '); };
 
 const fileOf = (name: string) => files.put(Buffer.from(name), 'mp3');
-function studio() {
+function studio(book = new HandBook(':memory:')) {
   const desk = new WorkDesk('thử'), tools: Tool[] = [
     { name: 'sounds.list', version: 1, call: async () => sounds },
     { name: 'sounds.take', version: 1, call: async ({ name }) => fileOf(name) },
-    framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files),
+    framesDrawTool(files), framesSeenTool, castSheetTool(files), castSpotsTool(files), ...handTools(book),
   ];
   const runner = new Runner({ store: new Store(':memory:'), tools, limits: { render: 1, look: 1 }, thinkerFor: () => desk });
   return async (before: SceneState | null = null, redo?: { notes: { by: 'user'; about: string | null; text: string }[]; draft: unknown }, given = pack) => {
@@ -191,8 +195,29 @@ test('a spot is marked once, and whatever is held there is in the hand in every 
   assert.deepEqual([await colorAt(frames.cuts[0]!.shots[0]!.picture, 500, 400), await colorAt(frames.cuts[1]!.shots.at(-1)!.picture, 600, 240)], ['thư', 'thư']);
   assert.deepEqual(state.places[0]!.things.map(t => [t.name, t.on, t.spot]), [['lan', null, null], ['thu', 'lan', 'tay']]);
   const next = await open(state, undefined, { ...pack, scene: { ...pack.scene, title: 'Cảnh sau' } });
-  assert.match(next.said, /Chỗ gắn đã đánh dấu từ cảnh trước[^]*- lan hình số 1: tay\n- lan hình số 2: tay/);
+  assert.match(next.said, /Chỗ gắn đã đánh dấu sẵn[^]*- lan hình số 1: tay\n- lan hình số 2: tay/);
   await next.ok('stage.put', stage([lanHere, thu]));
+});
+
+test('a hand the user marked once holds in every film: the director uses it as it is, and cannot move it', async () => {
+  const book = new HandBook(':memory:'), thu = { ...letter, x: 0, y: 0, size: 100, spot: 'tay' }, raises = { actions: [{ id: 'gio', who: 'lan', start: { beat: 'b1', plus: 1 }, picture: 2 }] };
+  book.put(role, 'đứng', [{ spot: 'tay', x: 200, y: 200, tilt: 0 }], 'user');
+  book.put(role, 'giơ tay', [{ spot: 'tay', x: 250, y: 120, tilt: 90 }], 'user');
+  const { state } = (await new Runner({ store: new Store(':memory:'), tools: handTools(book), limits: {}, thinkerFor: () => assert.fail() }).run(sceneHands, { pack, before: null })).outputs;
+  assert.deepEqual(state.marks.map(m => [m.what, m.picture, m.spot]), [['lan', 'đứng', 'tay'], ['lan', 'giơ tay', 'tay']]);
+  const film = await studio(book)(state);
+  assert.match(film.said, /Chỗ gắn đã đánh dấu sẵn[^]*- lan hình số 1: tay\n- lan hình số 2: tay/);
+  await film.ok('stage.put', stage([lanHere, thu]));
+  await film.ok('action.put', raises);
+  await film.no('cast.mark', { need: 'lan', picture: 2, spots: [{ spot: 'tay', x: 200, y: 200 }] }, /Người dùng đã đánh dấu "tay"/);
+  await film.ok('cast.mark', { need: 'lan', picture: 1, spots: [{ spot: 'tay-trai', x: 110, y: 200 }] });
+  await film.ok('cut.put', { cuts: [view('b1.1'), view('b2.1')] });
+  const { outputs: { plan, frames } } = await film.handIn();
+  assert.deepEqual([await colorAt(frames.cuts[0]!.shots[0]!.picture, 500, 400), await colorAt(frames.cuts[1]!.shots.at(-1)!.picture, 600, 240)], ['thư', 'thư']);
+  assert.deepEqual(plan.marks.find(m => m.spot === 'tay' && m.picture === 'giơ tay')?.x, 250);
+  // What the director marked waits for the user, and no other film gets it until then.
+  assert.deepEqual(book.of(role.card.id).map(m => [m.picture, m.spot, m.by]), [['đứng', 'tay', 'user'], ['giơ tay', 'tay', 'user'], ['đứng', 'tay-trai', 'director']]);
+  assert.equal(book.forCast(pack.cast).length, 2);
 });
 
 test('when a role is played by another, the staging stays and only its looks are chosen again, one by one if need be', async () => {

@@ -17,11 +17,12 @@ import sceneDirect from '../../blocks/scene.direct/block.ts';
 import scenePack from '../../blocks/scene.pack/block.ts';
 import sceneRender from '../../blocks/scene.render/block.ts';
 import storyFacts from '../../blocks/story.facts/block.ts';
+import sceneHands from '../../blocks/scene.hands/block.ts';
 import videoRender from '../../blocks/video.render/block.ts';
 
 /** The blocks a flow file may name. A new block is added here. */
 export const shelf: BlockShelf = {
   'gate.approve': ({ item, ...show }) => gate(item as Contract, show),
-  'story.facts': storyFacts, 'asset.index': assetIndex, 'asset.sheet': assetSheet, 'asset.describe': assetDescribe, 'asset.cast': assetCast, 'asset.edit': assetEdit, 'asset.generate': assetGenerate, 'face.list': faceList, 'face.sheet': faceSheet, 'face.describe': faceDescribe, 'face.tell': faceTell, 'casting.asks': castingAsks, 'casting.join': castingJoin, 'audio.timing': audioTiming, 'scene.pack': scenePack, 'scene.direct': sceneDirect,
+  'story.facts': storyFacts, 'asset.index': assetIndex, 'asset.sheet': assetSheet, 'asset.describe': assetDescribe, 'asset.cast': assetCast, 'asset.edit': assetEdit, 'asset.generate': assetGenerate, 'face.list': faceList, 'face.sheet': faceSheet, 'face.describe': faceDescribe, 'face.tell': faceTell, 'casting.asks': castingAsks, 'casting.join': castingJoin, 'audio.timing': audioTiming, 'scene.pack': scenePack, 'scene.hands': sceneHands, 'scene.direct': sceneDirect,
   'scene.render': sceneRender, 'video.render': videoRender,
 };
