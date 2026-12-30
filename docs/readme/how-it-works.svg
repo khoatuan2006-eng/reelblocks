@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 624" font-family="Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="How Reelblocks works: read, cast, voice, direct, render"><defs><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10Z" fill="#6d7592"/></marker><marker id="y" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10Z" fill="#ffc857"/></marker></defs><rect width="1200" height="624" rx="20" fill="#14161f"/>
+<rect x="40" y="31" width="12" height="12" rx="3" fill="#ffc857"/>
+<text x="60" y="42" font-size="14" fill="#b6bdd3" font-weight="400" text-anchor="start">Agent: a model decides</text>
+<rect x="240" y="31" width="12" height="12" rx="3" fill="#5cc8ff"/>
+<text x="260" y="42" font-size="14" fill="#b6bdd3" font-weight="400" text-anchor="start">Code: no model</text>
+<path d="M48 220 H140 L160 240 V308 a8 8 0 0 1 -8 8 H48 a8 8 0 0 1 -8 -8 V228 a8 8 0 0 1 8 -8Z" fill="#2a2f42" stroke="#59617d" stroke-width="1.5"/><path d="M140 220 V240 H160" fill="none" stroke="#59617d" stroke-width="1.5"/>
+<text x="100.0" y="272.0" font-size="17" fill="#fff" font-weight="700" text-anchor="middle">story.txt</text>
+<text x="100.0" y="293.0" font-size="13" fill="#b6bdd3" font-weight="400" text-anchor="middle">plain text</text>
+<rect x="205" y="212" width="180" height="112" rx="12" fill="#1f2331" stroke="#ffc857" stroke-width="1.5"/><rect x="205" y="226" width="4" height="26" rx="2" fill="#ffc857"/>
+<text x="223" y="246" font-size="19" fill="#fff" font-weight="700" text-anchor="start"><tspan fill="#ffc857">1</tspan>  Read</text>
+<text x="223" y="270" font-size="14" fill="#b6bdd3" font-weight="400" text-anchor="start">scenes, beats,</text>
+<text x="223" y="289" font-size="14" fill="#b6bdd3" font-weight="400" text-anchor="start">what must be seen</text>
+<text x="223" y="311" font-size="12.5" fill="#8b93ad" font-weight="400" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">story.facts</text>
+<path d="M205 92 v62 a90 11 0 0 0 180 0 v-62" fill="#2a2f42" stroke="#59617d" stroke-width="1.5"/><ellipse cx="295" cy="92" rx="90" ry="11" fill="#343a50" stroke="#59617d" stroke-width="1.5"/>
+<text x="295" y="130" font-size="16" fill="#fff" font-weight="700" text-anchor="middle">Your art library</text>
+<text x="295" y="150" font-size="13" fill="#b6bdd3" font-weight="400" text-anchor="middle">layered PSD</text>
+<rect x="440" y="80" width="190" height="112" rx="12" fill="#1f2331" stroke="#ffc857" stroke-width="1.5"/><rect x="440" y="94" width="4" height="26" rx="2" fill="#ffc857"/>
+<text x="458" y="114" font-size="19" fill="#fff" font-weight="700" text-anchor="start"><tspan fill="#ffc857">2</tspan>  Cast</text>
+<text x="458" y="138" font-size="14" fill="#b6bdd3" font-weight="400" text-anchor="start">finds art by meaning,</text>
+<text x="458" y="157" font-size="14" fill="#b6bdd3" font-weight="400" text-anchor="start">one job per role</text>
+<text x="458" y="179" font-size="12.5" fill="#8b93ad" font-weight="400" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">asset.cast</text>
+<rect x="440" y="344" width="190" height="112" rx="12" fill="#1f2331" stroke="#5cc8ff" stroke-width="1.5"/><rect x="440" y="358" width="4" height="26" rx="2" fill="#5cc8ff"/>
+<text x="458" y="378" font-size="19" fill="#fff" font-weight="700" text-anchor="start"><tspan fill="#5cc8ff">3</tspan>  Voice</text>
+<text x="458" y="402" font-size="14" fill="#b6bdd3" font-weight="400" text-anchor="start">reads every line and</text>
+<text x="458" y="421" font-size="14" fill="#b6bdd3" font-weight="400" text-anchor="start">sets the timing</text>
+<text x="458" y="443" font-size="12.5" fill="#8b93ad" font-weight="400" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">audio.timing</text>
+<rect x="690" y="80" width="260" height="376" rx="14" fill="#262736" stroke="#ffc857" stroke-width="2.5"/><rect x="690" y="96" width="4" height="28" rx="2" fill="#ffc857"/>
+<text x="710" y="118" font-size="22" fill="#fff" font-weight="700" text-anchor="start"><tspan fill="#ffc857">4</tspan>  Direct</text>
+<text x="710" y="143" font-size="14" fill="#b6bdd3" font-weight="400" text-anchor="start">scene by scene, in order</text>
+<circle cx="820" cy="288" r="94" fill="none" stroke="#ffc857" stroke-width="2" stroke-dasharray="3 6" opacity=".7"/>
+<path d="M-6 -6 L6 0 L-6 6Z" fill="#ffc857" transform="translate(886.5 221.5) rotate(45)"/>
+<path d="M-6 -6 L6 0 L-6 6Z" fill="#ffc857" transform="translate(886.5 354.5) rotate(135)"/>
+<path d="M-6 -6 L6 0 L-6 6Z" fill="#ffc857" transform="translate(753.5 354.5) rotate(225)"/>
+<path d="M-6 -6 L6 0 L-6 6Z" fill="#ffc857" transform="translate(753.5 221.5) rotate(315)"/>
+<rect x="770" y="178" width="100" height="32" rx="16" fill="#343a50"/>
+<text x="820.0" y="199" font-size="14" fill="#e8ebf5" font-weight="600" text-anchor="middle">Stage</text>
+<rect x="868" y="272" width="66" height="32" rx="16" fill="#343a50"/>
+<text x="901.0" y="293" font-size="14" fill="#e8ebf5" font-weight="600" text-anchor="middle">Act</text>
+<rect x="770" y="366" width="100" height="32" rx="16" fill="#343a50"/>
+<text x="820.0" y="387" font-size="14" fill="#e8ebf5" font-weight="600" text-anchor="middle">Shoot</text>
+<rect x="706" y="272" width="66" height="32" rx="16" fill="#ffc857"/>
+<text x="739.0" y="293" font-size="14" fill="#14161f" font-weight="600" text-anchor="middle">Look</text>
+<text x="820" y="284" font-size="13" fill="#b6bdd3" font-weight="400" text-anchor="middle">checks its</text>
+<text x="820" y="301" font-size="13" fill="#b6bdd3" font-weight="400" text-anchor="middle">own frames</text>
+<text x="710" y="443" font-size="12.5" fill="#8b93ad" font-weight="400" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">scene.direct</text>
+<rect x="1010" y="80" width="150" height="112" rx="12" fill="#1f2331" stroke="#5cc8ff" stroke-width="1.5"/><rect x="1010" y="94" width="4" height="26" rx="2" fill="#5cc8ff"/>
+<text x="1028" y="114" font-size="19" fill="#fff" font-weight="700" text-anchor="start"><tspan fill="#5cc8ff">5</tspan>  Render</text>
+<text x="1028" y="138" font-size="14" fill="#b6bdd3" font-weight="400" text-anchor="start">picture, sound,</text>
+<text x="1028" y="157" font-size="14" fill="#b6bdd3" font-weight="400" text-anchor="start">bubbles</text>
+<text x="1028" y="179" font-size="12.5" fill="#8b93ad" font-weight="400" text-anchor="start" font-family="ui-monospace, Consolas, Menlo, monospace">scene.render</text>
+<path d="M1018 344 H1140 L1160 364 V448 a8 8 0 0 1 -8 8 H1018 a8 8 0 0 1 -8 -8 V352 a8 8 0 0 1 8 -8Z" fill="#2a2f42" stroke="#59617d" stroke-width="1.5"/><path d="M1140 344 V364 H1160" fill="none" stroke="#59617d" stroke-width="1.5"/>
+<text x="1085.0" y="404.0" font-size="17" fill="#fff" font-weight="700" text-anchor="middle">film.mp4</text>
+<text x="1085.0" y="425.0" font-size="13" fill="#b6bdd3" font-weight="400" text-anchor="middle">ready to watch</text>
+<path d="M160 268 H199" fill="none" stroke="#6d7592" stroke-width="2" marker-end="url(#g)"/>
+<path d="M385 252 H412 V152 H434" fill="none" stroke="#6d7592" stroke-width="2" marker-end="url(#g)"/>
+<path d="M385 284 H412 V400 H434" fill="none" stroke="#6d7592" stroke-width="2" marker-end="url(#g)"/>
+<path d="M385 118 H434" fill="none" stroke="#6d7592" stroke-width="2" marker-end="url(#g)"/>
+<path d="M630 136 H684" fill="none" stroke="#6d7592" stroke-width="2" marker-end="url(#g)"/>
+<path d="M630 400 H684" fill="none" stroke="#6d7592" stroke-width="2" marker-end="url(#g)"/>
+<path d="M950 136 H1004" fill="none" stroke="#6d7592" stroke-width="2" marker-end="url(#g)"/>
+<path d="M1085 192 V338" fill="none" stroke="#6d7592" stroke-width="2" marker-end="url(#g)"/>
+<path d="M1010 400 H956" fill="none" stroke="#ffc857" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#y)"/>
+<text x="1072" y="306" font-size="13" fill="#ffc857" font-weight="600" text-anchor="end">You watch, click a</text>
+<text x="1072" y="324" font-size="13" fill="#ffc857" font-weight="600" text-anchor="end">scene and remark</text>
+<rect x="40" y="496" width="545" height="96" rx="12" fill="#191c27" stroke="#343a50"/><rect x="605" y="496" width="555" height="96" rx="12" fill="#191c27" stroke="#343a50"/>
+<text x="60" y="524" font-size="15" fill="#fff" font-weight="700" text-anchor="start">One runner under every block</text>
+<text x="625" y="524" font-size="15" fill="#fff" font-weight="700" text-anchor="start">Who thinks for the agents: you choose</text>
+<rect x="60" y="542" width="134" height="32" rx="16" fill="#343a50"/>
+<text x="127.0" y="563" font-size="14" fill="#e8ebf5" font-weight="600" text-anchor="middle">Typed contracts</text>
+<rect x="204" y="542" width="124" height="32" rx="16" fill="#343a50"/>
+<text x="266.0" y="563" font-size="14" fill="#e8ebf5" font-weight="600" text-anchor="middle">Stored results</text>
+<rect x="338" y="542" width="84" height="32" rx="16" fill="#343a50"/>
+<text x="380.0" y="563" font-size="14" fill="#e8ebf5" font-weight="600" text-anchor="middle">Budgets</text>
+<rect x="432" y="542" width="131" height="32" rx="16" fill="#343a50"/>
+<text x="497.5" y="563" font-size="14" fill="#e8ebf5" font-weight="600" text-anchor="middle">Sent-back work</text>
+<rect x="625" y="542" width="100" height="32" rx="16" fill="#343a50"/>
+<text x="675.0" y="563" font-size="14" fill="#e8ebf5" font-weight="600" text-anchor="middle">API model</text>
+<rect x="735" y="542" width="114" height="32" rx="16" fill="#343a50"/>
+<text x="792.0" y="563" font-size="14" fill="#e8ebf5" font-weight="600" text-anchor="middle">Claude Code</text>
+<rect x="859" y="542" width="110" height="32" rx="16" fill="#343a50"/>
+<text x="914.0" y="563" font-size="14" fill="#e8ebf5" font-weight="600" text-anchor="middle">Antigravity</text>
+<rect x="979" y="542" width="150" height="32" rx="16" fill="#343a50"/>
+<text x="1054.0" y="563" font-size="14" fill="#e8ebf5" font-weight="600" text-anchor="middle">Any IDE, by MCP</text>
+</svg>
