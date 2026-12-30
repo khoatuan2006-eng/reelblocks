@@ -66,10 +66,9 @@ export const CutSketch = z.object({
   camera: CutDraft.shape.camera.extend({ from: Aim, to: Aim.nullable().default(null) }),
   enter: CutDraft.shape.enter,
   tweaks: z.array(Tweak).max(24).default([]),
-  /** Bubbles, and effects that belong to the view and not to the place. Moments go from 0 to 1 over the cut. */
+  /** Drawn noises and signs, and effects that belong to the view and not to the place. Moments go from 0 to 1 over the cut. */
   words: z.array(Words).max(6).default([]),
   effects: z.array(Effect).max(10).default([]),
-  caption: CutDraft.shape.caption,
 });
 export type CutSketch = z.infer<typeof CutSketch>;
 

@@ -217,7 +217,7 @@ export function compiled(sketch: Sketch, told: Told, partly = false): { cuts: Ti
     const stage = stages.find(s => s.place === cut.place), end = start + frames;
     if (!stage) throw Error(`chưa bày sân khấu "${cut.place}"`);
     const own = effects.filter(e => e.place === cut.place && e.from < end && e.until >= start).map(({ place: _, from, until, ...e }) => ({ ...e, at: (from - start) / (frames - 1), until: (until - start) / (frames - 1) }));
-    const all = [...own, ...cut.effects], used = new Set([...all.flatMap(e => [...e.names, ...(e.behind === null ? [] : [e.behind])]), ...cut.words.flatMap(w => w.by ?? []), ...stage.covers.map(c => c.over)]);
+    const all = [...own, ...cut.effects], used = new Set([...all.flatMap(e => [...e.names, ...(e.behind === null ? [] : [e.behind])]), ...stage.covers.map(c => c.over)]);
     const lookAt = (aim: Aim, frame: number) => lookOf(aim, 'on' in aim ? tweaked(stoodAt(stage.things, frame), cut.tweaks) : [], told.cast, sketch.marks);
     const things = present(tweaked(within(stage.things, start, frames), cut.tweaks), used), { start: _, tweaks: __, camera, ...rest } = cut;
     const { cut: view } = framed({ camera: { ...camera, from: lookAt(camera.from, start), to: camera.to && lookAt(camera.to, end - 1) } });

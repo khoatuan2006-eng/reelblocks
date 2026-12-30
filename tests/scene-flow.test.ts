@@ -36,7 +36,7 @@ function crew() {
       };
       const said = text(job.opening);
       told.push(said);
-      if (!/nằm sẵn trên bàn/.test(said)) await use('stage.put', stage()), await use('cut.put', { cuts: ['b1.1', 'b2.1'].map(id => view(id, { caption: false })) });
+      if (!/nằm sẵn trên bàn/.test(said)) await use('stage.put', stage()), await use('cut.put', { cuts: ['b1.1', 'b2.1'].map(id => view(id)) });
       if (/chưa thấy thư/.test(said)) await use('stage.put', stage([lanHere, letter]));
       if (/sang phải/.test(said)) await use('action.put', { actions: [{ id: 'sang-phai', who: 'lan', start: { beat: 'b2' }, x: 900 }] });
       await use('plan.overview');

@@ -4,8 +4,21 @@ import type { AgentJob, Thinker, WorkDesk } from '#core';
 /** Whom a command can call by itself, by the name the user reads. */
 export type Caller = 'Antigravity' | 'Claude';
 
-/** Starts someone on the job of this id, which opens with these pictures, and tells what they said last. Ends when they stop or `signal` stops them. */
-export type Call = (id: string, signal: AbortSignal, pictures: string[]) => Promise<string>;
+/** Tokens of one call: how often the model was asked, what it read for the first time, wrote down to remember, read again and wrote. */
+export interface Used {
+  asked: number;
+  fresh: number;
+  written: number;
+  read: number;
+  out: number;
+}
+
+/** Starts someone on the job of this id, which opens with these pictures, and tells what they said last. Ends when they stop or `signal` stops them. Tells `spent` before that, when it is known. */
+export type Call = (id: string, signal: AbortSignal, pictures: string[], spent: (used: Used) => void) => Promise<string>;
+
+const thousands = (tokens: number): string => `${(tokens / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} nghìn`;
+/** Milliseconds one who was stopped has to tell what they used. */
+const PARTING = 3_000;
 
 /** One who stops halfway is called once more: the job is still on the desk, with all that was done to it. */
 const CALLS = 2;
@@ -44,11 +57,15 @@ export class CalledIde implements Thinker {
       // Both calls together, so that one that hangs does not hold up the film.
       const late = new AbortController(), clock = setTimeout(() => late.abort(), minutes * 60_000), closed = this.#closed.signal, stop = AbortSignal.any([over.signal, late.signal, closed]);
       this.#say(`${this.#name} nhận ${job.block.id}…`);
+      const uses: Used[] = [];
+      let calling: Promise<string> = Promise.resolve('');
       try {
         let said = '', cut = '', waits = 0;
+        const spent = (used: Used) => (uses.push(used), log({ by: this.id, kind: 'spent', used }));
         for (let call = 0; call < CALLS && !job.done && !stop.aborted; call++) {
           try {
-            said = await Promise.race([done.then(() => ''), this.#call(id, stop, job.opening.flatMap(p => ('picture' in p ? [p.picture] : [])))]);
+            const talk = (calling = this.#call(id, stop, job.opening.flatMap(p => ('picture' in p ? [p.picture] : [])), spent));
+            said = await Promise.race([done.then(() => ''), talk]);
             cut = '';
           } catch (error) {
             if (!(error instanceof NoLine)) throw error;
@@ -67,7 +84,11 @@ export class CalledIde implements Thinker {
           else if (await this.#desk.handInAsItLies(id, why)) this.#say(`${why}. Đã nộp bản đang có trên bàn.`);
         }
         await done;
-        this.#say(`${this.#name} xong ${job.block.id} sau ${Math.round((Date.now() - started) / 1000)} giây`);
+        const took = Math.round((Date.now() - started) / 1000);
+        over.abort();
+        await Promise.race([calling.catch(() => ''), sleep(PARTING, undefined, { ref: false })]);
+        const sum = (key: keyof Used) => uses.reduce((all, one) => all + one[key], 0);
+        this.#say(`${this.#name} xong ${job.block.id} sau ${took} giây${uses.length ? `, ${sum('asked')} lượt, đọc mới ${thousands(sum('fresh') + sum('written'))} token, đọc lại ${thousands(sum('read'))}, viết ${thousands(sum('out'))}` : ''}`);
       } finally {
         clearTimeout(clock);
         over.abort();

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { z } from 'zod';
 import { contract, defineBlock, Runner, Store, WorkDesk } from '#core';
 import { CalledIde, NoLine, type Call } from '../apps/cli/called-ide.ts';
-import { claudeSaid, claudeEnv } from '../apps/cli/claude-code.ts';
+import { claudeSaid, claudeEnv, claudeSpent } from '../apps/cli/claude-code.ts';
 
 const Word = contract('Word', 1, z.object({ text: z.string() }));
 const block = defineBlock({
@@ -97,7 +97,33 @@ test('Claude signs in as the user, at its own address, whatever this command was
   assert.deepEqual(claudeEnv({ PATH: 'x', ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: 'https://la', ANTHROPIC_AUTH_TOKEN: 't', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 's', GEMINI_API_KEY: 'g', DEEPSEEK_API_KEY: 'd', REELBLOCKS_WORK_PORT: '4320' }), { PATH: 'x', REELBLOCKS_WORK_PORT: '4320' });
 });
 
+const event = (event: object) => JSON.stringify({ type: 'stream_event', event });
+const asks = (fresh: number, written: number, read: number) => event({ type: 'message_start', message: { usage: { input_tokens: fresh, cache_creation_input_tokens: written, cache_read_input_tokens: read, output_tokens: 3 } } });
+const answers = (out: number) => event({ type: 'message_delta', usage: { output_tokens: out } });
+
+test('what Claude used is added up from every answer, also when it was ended in the middle of one', () => {
+  const out = [JSON.stringify({ type: 'system' }), asks(2, 5000, 600), answers(300), asks(4, 1000, 5600), answers(200), asks(1, 100, 6600), '{"type":"stream_ev'].join('\n');
+  assert.deepEqual(claudeSpent(out), { asked: 3, fresh: 7, written: 6100, read: 12800, out: 500 });
+  assert.equal(claudeSpent('không có model này'), null);
+});
+
+test('what a call used is written down with its job, though it is ended once the work is handed in', async () => {
+  const store = new Store(':memory:'), desk = new WorkDesk('thử'), said: string[] = [], logged: any[] = [], log = store.log.bind(store);
+  store.log = (run, kind, block, data) => (logged.push({ kind, block, ...(data as object) }), log(run, kind, block, data));
+  const call: Call = async (id, signal, _, spent) => {
+    await desk.use(id, 'submit', { text: 'xong' });
+    await new Promise<void>(end => signal.addEventListener('abort', () => end()));
+    spent({ asked: 3, fresh: 7, written: 6100, read: 12800, out: 500 });
+    return '';
+  };
+  await new Runner({ store, tools: [], limits: { called: 1 }, thinkerFor: () => new CalledIde(desk, call, 'Claude', line => said.push(line)) }).run(block, { word: { text: 'a' } });
+  const { block: whose, used } = logged.find(e => e.kind === 'spent');
+  assert.deepEqual([whose, used], ['word.look@1', { asked: 3, fresh: 7, written: 6100, read: 12800, out: 500 }]);
+  assert.match(said.at(-1)!, /xong word\.look sau \d+ giây, 3 lượt, đọc mới 6,1 nghìn token, đọc lại 12,8 nghìn, viết 0,5 nghìn/);
+});
+
 test('what Claude said last is told, and only a cut line is waited for', () => {
+  assert.equal(claudeSaid([asks(1, 1, 1), JSON.stringify({ type: 'result', is_error: false, result: 'Đã nộp.' }), JSON.stringify({ type: 'system' })].join('\n'), ''), 'Đã nộp.');
   assert.equal(claudeSaid(JSON.stringify({ is_error: false, result: 'Đã nộp.' }), ''), 'Đã nộp.');
   assert.equal(claudeSaid(JSON.stringify({ is_error: true, result: "You've hit your session limit" }), 'hỏng'), "You've hit your session limit");
   assert.equal(claudeSaid('', 'không có model này'), 'không có model này');

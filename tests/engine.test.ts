@@ -144,11 +144,11 @@ test('cuts enter from black, by dissolving and by wiping, and moment 0 is when n
 });
 
 test('words cut off by the edge are reported, captions and rulers are drawn', async () => {
-  const words = (x: number) => [{ kind: 'speech', text: 'Ai bảo anh đến đây?', x, y: 100 }];
-  assert.deepEqual((await shoot([cut('b2.1', { words: words(60) })], 0.5)).cropped, [{ cut: 'b2.1', text: 'Ai bảo anh đến đây?' }]);
+  const words = (x: number) => [{ kind: 'sign', text: 'Chín giờ tối hôm ấy', x, y: 100 }];
+  assert.deepEqual((await shoot([cut('b2.1', { words: words(60) })], 0.5)).cropped, [{ cut: 'b2.1', text: 'Chín giờ tối hôm ấy' }]);
   const good = await shoot([cut('b2.1', { words: words(640) })], 0.5);
-  assert.deepEqual([good.cropped, await good.at(502, 100)], [[], 'trắng']);
-  const read = await shoot([cut('b1.1', { things: [] })], 0.5, { beats: pack.scene.beats }), silent = await shoot([cut('b1.1', { things: [], caption: false })], 0.5, { beats: pack.scene.beats });
+  assert.deepEqual([good.cropped, await good.at(640, 82)], [[], 'đen']);
+  const read = await shoot([cut('b1.1', { things: [] })], 0.5, { beats: pack.scene.beats }), silent = await shoot([cut('b1.1', { things: [] })], 0.5);
   const marks = async (shot: typeof read) => (await Promise.all(Array.from({ length: 40 }, (_, i) => shot.at(540 + i * 5, 678)))).filter(c => c !== 'phòng').length;
   assert.ok((await marks(read)) > 10);
   assert.equal(await marks(silent), 0);
@@ -170,6 +170,9 @@ test('a wrong name is said plainly', async () => {
 test('the sheet of a cast shows every pose and every face', async () => {
   const sheet = castSheetTool(files), sizes = await Promise.all((['pictures', 'faces'] as const).map(async show => ((await sheet.call({ asset: role, show })) as string[]).length));
   assert.deepEqual(sizes, [1, 1]);
+  const many = { ...role, faces: Array.from({ length: 90 }, (_, i) => ({ ...role.faces[0]!, name: `m${i}` })) };
+  assert.equal(((await sheet.call({ asset: many, show: 'faces' })) as string[]).length, 3);
+  assert.equal(((await sheet.call({ asset: many, show: 'faces', only: [3, 70, 89] })) as string[]).length, 1, 'chỉ vẽ những ô được hỏi');
 });
 
 test('looking at a scene does not wait for the film of another one', () => {

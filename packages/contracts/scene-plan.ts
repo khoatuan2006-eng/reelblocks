@@ -90,11 +90,9 @@ export const Mark = z.object({
 export type Mark = z.infer<typeof Mark>;
 
 export const Words = z.object({
-  /** The first four are bubbles. `sound` is drawn noise ("RẦM"), `sign` a line on a plate, as for a place or a date. */
-  kind: z.enum(['speech', 'shout', 'thought', 'whisper', 'sound', 'sign']),
+  /** `sound` is drawn noise ("RẦM"), `sign` a line on a plate, as for a place or a date. What is read aloud is nobody's to write: the engine shows it. */
+  kind: z.enum(['sound', 'sign']),
   text: Text,
-  /** Name of the thing that says it. The tail of the bubble points there. */
-  by: ThingName.nullable().default(null),
   /** Centre, in pixels of the picture: words stay put while the camera moves. */
   x: Spot,
   y: Spot,
@@ -131,8 +129,6 @@ export const CutDraft = z.object({
   covers: z.array(z.object({ over: ThingName, points: z.array(z.tuple([Spot, Spot])).min(3).max(24) })).max(4).default([]),
   words: z.array(Words).max(6).default([]),
   effects: z.array(Effect).max(10).default([]),
-  /** Whether the words being read run along the bottom. */
-  caption: z.boolean().default(true),
   sounds: z.array(Sound).max(8).default([]),
 });
 export type CutDraft = z.infer<typeof CutDraft>;
@@ -162,7 +158,7 @@ export const Cut = CutDraft.omit({ share: true, sounds: true }).extend({
 export type Cut = z.infer<typeof Cut>;
 
 /** How one scene is staged, cut by cut. */
-export const ScenePlan = contract('ScenePlan', 3, z.object({ scene: SceneId, cuts: z.array(Cut).min(1), marks: z.array(Mark), music: z.array(Music.extend({ file: FileName, kind: z.enum(['music', 'place']) })) }));
+export const ScenePlan = contract('ScenePlan', 4, z.object({ scene: SceneId, cuts: z.array(Cut).min(1), marks: z.array(Mark), music: z.array(Music.extend({ file: FileName, kind: z.enum(['music', 'place']) })) }));
 export type ScenePlan = Of<typeof ScenePlan>;
 
 /** Every cut as a viewer sees it: its start, middle and end, and more moments when something shows only between those. */

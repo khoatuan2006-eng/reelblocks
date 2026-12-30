@@ -69,7 +69,7 @@ test('shut eyes are believed only when they are drawn shut, whatever the face is
 const put = (name: string, canvas: Canvas) => ({ name, picture: files.put(canvas.toBuffer('image/png'), 'png'), box, set: 'chính' });
 const lan: Taken = { ...role, faces: [put('微笑', calm), put('生气', face(open, c => brows(c, 16))), put('闭眼', asleep)] };
 const film = (thing: object): Film => {
-  const cuts = timed([CutDraft.parse(cut('b1.1', { caption: false, things: [{ name: 'lan', what: 'lan', picture: 'đứng', face: '微笑', x: 640, y: 700, size: 600, ...thing }] })), CutDraft.parse(cut('b2.1', { things: [] }))], pack);
+  const cuts = timed([CutDraft.parse(cut('b1.1', { things: [{ name: 'lan', what: 'lan', picture: 'đứng', face: '微笑', x: 640, y: 700, size: 600, ...thing }] })), CutDraft.parse(cut('b2.1', { things: [] }))], pack);
   return { cuts, cast: { lan, phong: room }, marks: [], timing: pack.timing };
 };
 const seen = (f: Film, local: number, start = 0) => thingAt(f, f.cuts[0]!, start, 'lan', local);

@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { hashOf, SentBack, type Bench, type Desk, type Part, type Tool } from '#core';
-import { CutId, FPS, Mark, MusicDraft, NeedId, type Box, type FaceWord, type FrameSet, type ScenePack, type ScenePlan, type SceneState, type Taken } from '#contracts';
+import { CutId, FPS, Mark, MOODS, MusicDraft, NeedId, type Box, type FrameSet, type ScenePack, type ScenePlan, type SceneState, type Taken } from '#contracts';
 import type { SoundInfo } from '#assets';
-import type { Film, FrameJob, Frames, Spot } from '#engine';
+import type { Film, FrameJob, Frames, SheetJob, Spot } from '#engine';
 import { ActionByNumber, beatOf, byNumber, changed, Changes, clearFrom, compiled, CutSketch, heardIn, inOrder, momentsOf, named, numbered, Sketch, spanOf, StageByNumber, stagesAt, type SketchByNumber, type TimedCut } from '#sketch';
+import { fewOf, inWords, moodsOf, ofMood } from './faces.ts';
 import { cardsOf, isUndressed, meantBy, newcomers, recast, undressed } from './locks.ts';
 import { notesOn, wrongIn, type Draft } from './rules.ts';
 
@@ -27,8 +28,8 @@ function filmOf({ cuts, marks }: Drawn, pack: ScenePack): Film {
   const beats = new Set(cuts.map(c => c.beat));
   return { cuts, cast: Object.fromEntries(pack.cast.map(c => [c.need.id, c.asset])), marks, timing: { ...pack.timing, beats: pack.timing.beats.filter(b => beats.has(b.beat)) } };
 }
-const draw = (desk: Tools, drawn: Drawn, pack: ScenePack, shots: FrameJob['shots'], sheet: boolean): Promise<Frames> =>
-  desk.tool<Frames>('frames.draw', { film: filmOf(drawn, pack), beats: pack.scene.beats, shots, sheet } satisfies FrameJob);
+const draw = (desk: Tools, drawn: Drawn, pack: ScenePack, shots: FrameJob['shots'], sheet: boolean, beats: FrameJob['beats'] = pack.scene.beats): Promise<Frames> =>
+  desk.tool<Frames>('frames.draw', { film: filmOf(drawn, pack), beats, shots, sheet } satisfies FrameJob);
 
 /** Every cut, large, at the moments that show all there is in it. */
 export async function framesOf(desk: Tools, { cuts, marks }: Drawn, pack: ScenePack): Promise<FrameSet> {
@@ -95,7 +96,7 @@ export const knownMarks = ({ cast }: ScenePack, before: SceneState | null): Mark
   (before?.marks ?? []).filter(m => cast.some(c => c.need.id === m.what && c.asset.pictures.some(p => p.name === m.picture)));
 
 /** What nobody has to read, because leaving it out means the same. */
-const PLAIN: Record<string, unknown> = { tilt: 0, opacity: 1, life: 'still', dx: 0, dy: 0, closer: 1, plus: 0, nth: 1, at: 0, until: 1, volume: 1, strength: 1, held: true, over: 'picture', enter: 'cut', caption: true, how: 'ease' };
+const PLAIN: Record<string, unknown> = { tilt: 0, opacity: 1, life: 'still', dx: 0, dy: 0, closer: 1, plus: 0, nth: 1, at: 0, until: 1, volume: 1, strength: 1, held: true, over: 'picture', enter: 'cut', how: 'ease' };
 const terse = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(terse);
   if (typeof value !== 'object' || value === null) return value;
@@ -109,7 +110,7 @@ const written = ({ stages, actions, cuts, effects, sounds, music }: SketchByNumb
 const WIDE = { from: { x: 640, y: 360, zoom: 1 }, to: null, how: 'ease' } as const;
 /** A place as it is through the whole scene, seen from one spot: a cut for every beat. */
 const wideOf = (sketch: Sketch, place: string, pack: ScenePack): TimedCut[] =>
-  compiled({ ...sketch, cuts: pack.scene.beats.map(b => ({ id: `${b.id}.1`, start: null, place, camera: WIDE, enter: 'cut', tweaks: [], words: [], effects: [], caption: false })) }, pack).cuts;
+  compiled({ ...sketch, cuts: pack.scene.beats.map(b => ({ id: `${b.id}.1`, start: null, place, camera: WIDE, enter: 'cut', tweaks: [], words: [], effects: [] })) }, pack).cuts;
 
 /** Where a frame of the scene falls. */
 function shotAt(cuts: TimedCut[], frame: number): { cut: string; moment: number } {
@@ -206,7 +207,7 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
     [now, film] = [sketch, next];
 
     const shown = film.filter(c => [...whole, ...middles].includes(c.id)), told = (list: (c: TimedCut) => string[]) => [...new Set(shown.flatMap(c => list(c).map(line => `${c.id}: ${line}`)))];
-    const notes = told(c => notesOn(c, film, pack)), worn = told(c => facesIn(c, pack));
+    const notes = told(c => notesOn(c, pack)), worn = shown.map(c => ({ id: c.id, faces: facesIn(c, pack) })).filter(c => c.faces.length);
     return [
       { text: [
         plan(),
@@ -214,7 +215,7 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
         ...(left.length ? [] : (says?.() ?? [])),
         ...whole.map(listen),
         ...(middles.length ? [`Cut khác cũng đổi hình: ${middles.join(', ')}${middles.length > few.length ? `. Chỉ hiện ${few.length} cut đầu` : ''}`] : []),
-        ...(worn.length ? [`Mặt đang dùng, theo người đã tả chúng từ hình:\n- ${worn.join('\n- ')}`] : []),
+        ...(worn.length ? [`Mặt đang dùng:\n${worn.map(c => `- ${c.id}: ${c.faces.map(f => `${f.who} ${f.n}`).join(', ')}`).join('\n')}\nNgười đã tả chúng từ hình viết:\n- ${[...new Set(worn.flatMap(c => c.faces.map(f => `"${f.who}" mặt số ${f.n}: ${f.told}`)))].join('\n- ')}`] : []),
         ...(notes.length ? [`Số đo để bạn cân nhắc, không phải lỗi:\n- ${notes.join('\n- ')}`] : []),
       ].join('\n') },
       ...afar, ...asPictures(pictures),
@@ -231,7 +232,7 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
         return Array.from({ length: count }, (_, i) => ({ id: a.id, frame: Math.min(pack.timing.frames - 1, Math.round(count === 1 ? from + 6 : from + ((until - from) * i) / (count - 1))) }));
       });
       for (const page of pagesOf(shots)) {
-        const { pictures } = await draw(desk, { cuts: wide, marks: sketch.marks }, pack, page.map(s => shotAt(wide, s.frame)), true);
+        const { pictures } = await draw(desk, { cuts: wide, marks: sketch.marks }, pack, page.map(s => shotAt(wide, s.frame)), true, []);
         parts.push({ text: `Cả nơi ${place}, các ô từ trái sang phải, trên xuống dưới: ${page.map((s, i) => `${i + 1}. ${s.id}, ${whenIs(s.frame)}`).join('; ')}` }, ...asPictures(pictures));
       }
     }
@@ -247,7 +248,7 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
       return settle({ ...told(), stages: withThese(told().stages, [stage], s => s.place) }, {
         first: async sketch => {
           const wide = wideOf(sketch, stage.place, pack);
-          return asPictures((await draw(desk, { cuts: wide, marks: sketch.marks }, pack, [{ cut: wide[0]!.id, moment: 0, ruler: true }], false)).pictures);
+          return asPictures((await draw(desk, { cuts: wide, marks: sketch.marks }, pack, [{ cut: wide[0]!.id, moment: 0, ruler: true }], false, [])).pictures);
         },
         says: () => (then.length ? [`Cuối cảnh trước còn ở đây mà bây giờ không có: ${then.join(', ')}`] : []),
       });
@@ -257,7 +258,7 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
       const ids = actions.map(a => a.id);
       return settle({ ...told(), actions: withThese(told().actions, actions, a => a.id) }, { first: sketch => strip(sketch, ids), says: () => [stood(lastOf(ids), [...new Set(now.actions.filter(a => ids.includes(a.id)).map(a => placeOf(now, a)))])] });
     }, true),
-    tool('cut.put', 'Đặt máy quay: một hay nhiều cut, mỗi cut bắt đầu ở chữ nào, nhìn vào ai, cỡ khung nào, kèm bong bóng và hiệu ứng riêng của nó. Cut không dời được gì trên sân khấu. Cùng id thì thay cut cũ. Nên ghi trọn các cut của một hay vài beat trong một lần gọi. Nhận lại ảnh của từng cut ở những lúc đáng xem.', z.object({ cuts: z.array(CutSketch).min(1).max(12) }), async ({ cuts }) => {
+    tool('cut.put', 'Đặt máy quay: một hay nhiều cut, mỗi cut bắt đầu ở chữ nào, nhìn vào ai, cỡ khung nào, kèm chữ vẽ và hiệu ứng riêng của nó. Cut không dời được gì trên sân khấu. Cùng id thì thay cut cũ. Nên ghi trọn các cut của một hay vài beat trong một lần gọi. Nhận lại ảnh của từng cut ở những lúc đáng xem.', z.object({ cuts: z.array(CutSketch).min(1).max(12) }), async ({ cuts }) => {
       await mayMend();
       return settle({ ...told(), cuts: withThese(told().cuts, cuts, c => c.id).sort(inOrder) }, { whole: cuts.map(c => c.id) });
     }, true),
@@ -303,12 +304,23 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
       for (const page of pagesOf(film)) parts.push(...asPictures((await draw(desk, drawn, pack, page.map(c => ({ cut: c.id, moment: 0.5 })), true)).pictures));
       return parts;
     }),
-    tool('cast.look', 'Xem mọi hình (dáng) hoặc mọi mặt của một vai hay đồ vật. Số ở góc mỗi ô là số để ghi vào "picture" và "face".', z.object({ need: NeedId, show: z.enum(['pictures', 'faces']) }), async ({ need: id, show }) => {
+    tool('cast.look', 'Xem mọi hình (dáng) hoặc mọi mặt của một vai hay đồ vật. Số ở góc mỗi ô là số để ghi vào "picture" và "face". Vai có quá nhiều mặt thì cho thấy trước vài mặt của mỗi cảm xúc; ghi thêm mood để xem hết các mặt của một cảm xúc.', z.object({ need: NeedId, show: z.enum(['pictures', 'faces']), mood: z.enum(MOODS).optional() }), async ({ need: id, show, mood }) => {
       const asset = pack.cast.find(c => c.need.id === id)?.asset;
       if (!asset) throw Error(`Cảnh không có "${id}". Có: ${pack.cast.map(c => c.need.id).join(', ')}`);
       if (!asset[show].length) return [{ text: 'Mặt đã vẽ liền vào hình. Để face là null.' }];
-      const pictures = await desk.tool<string[]>('cast.sheet', { asset, show } satisfies { asset: Taken; show: 'pictures' | 'faces' });
-      return [{ text: `${asset[show].length} ${show === 'faces' ? 'mặt' : 'hình'}, đánh số từ trái sang phải, trên xuống dưới, trên ${pictures.length} ảnh.${show === 'faces' ? toldFaces(asset) : ''}` }, ...pictures.map(picture => ({ picture }))];
+      if (show === 'pictures') {
+        const pictures = await desk.tool<string[]>('cast.sheet', { asset, show } satisfies SheetJob);
+        return [{ text: `${asset.pictures.length} hình, đánh số từ trái sang phải, trên xuống dưới, trên ${pictures.length} ảnh.` }, ...asPictures(pictures)];
+      }
+      const { faces } = asset, wearing = [...now.stages, ...(before?.places ?? [])].flatMap(s => s.things).filter(t => t.what === id).flatMap(t => t.face ?? []);
+      const only = mood ? ofMood(faces, mood) : fewOf(faces, new Set(wearing)), told = only.flatMap(i => (faces[i]!.word ? [`${i + 1}. ${inWords(faces[i]!.word!)}`] : []));
+      if (!only.length) throw Error(`"${id}" không có mặt nào "${mood}". Có: ${moodsOf(faces) || 'chưa ai tả các mặt này'}`);
+      const pictures = await desk.tool<string[]>('cast.sheet', { asset, show, only } satisfies SheetJob), all = only.length === faces.length;
+      return [{ text: [
+        `${all ? `${faces.length} mặt` : `${only.length} trong ${faces.length} mặt`}, từ trái sang phải, trên xuống dưới, trên ${pictures.length} ảnh. Số ở góc ô là số của mặt.`,
+        ...(all || mood ? [] : [`Cả bộ có: ${moodsOf(faces)}. Chưa thấy mặt hợp thì gọi lại, ghi thêm mood.`]),
+        ...(told.length ? [`Lời tả viết từ hình:\n${told.join('\n')}`] : []),
+      ].join('\n') }, ...asPictures(pictures)];
     }),
     tool('cast.mark', 'Đánh dấu chỗ gắn trên một hình của một vai hay đồ vật: bàn tay của một dáng, cán của thanh kiếm. Để spots trống thì chỉ xem hình đó cỡ lớn, kèm thước để đọc x, y. Ghi spots thì các chỗ đó được ghi, thay chỗ cùng tên trên hình đó, và bạn thấy lại chúng trên hình.', z.object({ need: NeedId, picture: z.number().int().min(1), spots: z.array(Mark.omit({ what: true, picture: true })).max(8).default([]) }), async ({ need: id, picture: number, spots }) => {
       const asset = pack.cast.find(c => c.need.id === id)?.asset, picture = asset?.pictures[number - 1];
@@ -348,16 +360,8 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
 /** The place an action happens at. */
 const placeOf = ({ stages }: Pick<Sketch, 'stages'>, { place, who }: Sketch['actions'][number]): string => place ?? stages.find(s => s.things.some(t => t.name === who))!.place;
 
-const inWords = ({ moods, shows }: FaceWord): string => `${moods.join(' hoặc ')} (${shows})`;
-
-/** What is known of the faces of an asset, by their numbers. */
-function toldFaces({ faces }: Taken): string {
-  const told = faces.flatMap(({ word }, i) => (word ? [`${i + 1}. ${inWords(word)}`] : []));
-  return told.length ? `\nLời tả viết từ hình:\n${told.join('\n')}` : '';
-}
-
 /** Every face worn in a cut and what it shows. */
-const facesIn = (cut: TimedCut, { cast }: ScenePack): string[] => cut.things.flatMap(t => {
+const facesIn = (cut: TimedCut, { cast }: ScenePack): { who: string; n: number; told: string }[] => cut.things.flatMap(t => {
   const faces = cast.find(c => c.need.id === t.what)?.asset.faces ?? [], worn = new Set([t.face, ...t.steps.map(s => s.face)]);
-  return faces.flatMap(({ name, word }, i) => (word && worn.has(name) ? [`"${t.name}" mặt số ${i + 1}: ${inWords(word)}`] : []));
+  return faces.flatMap(({ name, word }, i) => (word && worn.has(name) ? [{ who: t.name, n: i + 1, told: inWords(word) }] : []));
 });

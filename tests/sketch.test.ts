@@ -144,7 +144,7 @@ test('a change is followed only as far as it is seen', () => {
   assert.deepEqual(beats([{ ...walks, lasts: 0.7 }]), ['b1'], 'đi chậm hơn nhưng tới cùng chỗ');
   assert.deepEqual(changedBeats(made(sketch([back], cuts)).cuts, made(sketch([walks, back].map(a => ({ ...a, lasts: 0.2 })), cuts)).cuts), ['b1'], 'trở về chỗ cũ trước khi hết beat');
   const soft = [look('b1.1'), look('b2.1', null, { enter: 'dissolve' })];
-  assert.deepEqual(changedBeats(made(sketch([], soft)).cuts, made(sketch([], [look('b1.1', null, { caption: false }), soft[1]!])).cuts), ['b1', 'b2'], 'mờ dần từ hình đã đổi');
+  assert.deepEqual(changedBeats(made(sketch([], soft)).cuts, made(sketch([], [look('b1.1', null, { enter: 'black' }), soft[1]!])).cuts), ['b1', 'b2'], 'mờ dần từ hình đã đổi');
   assert.deepEqual(changedBeats(made(sketch([], cuts)).cuts, made(sketch([], cuts, { sounds: [{ start: { beat: 'b1' }, name: 'gõ' }] })).cuts), [], 'tiếng không đổi hình');
 });
 

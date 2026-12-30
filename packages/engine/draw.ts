@@ -1,6 +1,6 @@
 import { createCanvas, loadImage, Path2D, type Canvas, type Image, type SKRSContext2D as Context } from '@napi-rs/canvas';
 import type { Files } from '#core';
-import { entryOf, FPS, kindOf, layersOf, lettersBy, VIEW, type Beat, type Box, type Cutout, type Effect } from '#contracts';
+import { entryOf, kindOf, layersOf, VIEW, type Box, type Cutout, type Effect } from '#contracts';
 import { brighter, HEX, mix, seeThrough } from './colors.ts';
 import {
   compileLightingOverlay, compileMoodOverlay, drawEmote, drawForeground, drawImpact, drawLighting, drawLightning,
@@ -17,7 +17,8 @@ import { drawSpot } from './spots.ts';
 import { drawWhole } from './whole.ts';
 import { guides, lidsOf, sleepOf, type Lids, type Mask, type Sleep } from './lids.ts';
 import { at, boxAround, cutAt, frameOf, jitter, lookAt, placeMatrix, stacked, thingAt, through, type Film, type Look, type Matrix, type Shot, type Shown } from './stage.ts';
-import { captionAt, drawCaption, drawWords } from './words.ts';
+import { Talk, type Told } from './talk.ts';
+import { drawBubble, drawCaption, drawWords } from './words.ts';
 
 /** The carried-over effects count in these, 1.5 times the units of `VIEW`. */
 const WIDE = 1920, TALL = 1080, MORE = WIDE / VIEW.width;
@@ -32,6 +33,7 @@ export class Theatre {
   /** By the faces they are made from and where those lie: people of one kind share pictures, not places. */
   readonly #sleep = new Map<string, Promise<Sleep | null>>();
   readonly #lids = new Map<string, Promise<Lids | null>>();
+  readonly #talk = new Talk();
   /** The place of the last frame, with its looks, once it is wanted a second time. */
   #ground: { key: string | false; canvas: Canvas | null } = { key: false, canvas: null };
 
@@ -41,13 +43,14 @@ export class Theatre {
     this.#blinks = blinks;
   }
 
-  /** `beats` are the words to run along the bottom; none for a picture without captions. */
-  async frame(film: Film, n: number, width: number, beats: readonly Pick<Beat, 'id' | 'quote'>[] = []): Promise<Canvas> {
+  /** `beats` are the words to show as they are read; none for a picture without them. */
+  async frame(film: Film, n: number, width: number, beats: readonly Told[] = []): Promise<Canvas> {
     const now = cutAt(film, n), scale = width / WIDE, entering = entryOf(now.cut);
     const canvas = now.local < entering ? await this.#enter(film, now, (now.local + 1) / (entering + 1), scale) : await this.#cut(film, now.cut, now.start, now.local, scale), ctx = canvas.getContext('2d');
     ctx.setTransform(scale * MORE, 0, 0, scale * MORE, 0, 0);
-    const read = now.cut.caption ? readingAt(film, n, beats) : [];
-    if (read.length) drawCaption(ctx, read);
+    const read = this.#talk.at(film, n, beats);
+    if (read?.bubble) drawBubble(ctx, read.bubble);
+    else if (read) drawCaption(ctx, read.caption);
     return canvas;
   }
 
@@ -202,8 +205,7 @@ export class Theatre {
     for (const words of cut.words) {
       const from = frameOf(cut, words.at), until = frameOf(cut, words.until);
       if (local < from || local > until) continue;
-      const speaker = shown.find(s => s.thing.name === words.by);
-      drawWords(ctx, words, speaker ? at(view, speaker.head) : null, local - from, until - from + 1, words.until === 1);
+      drawWords(ctx, words, local - from, until - from + 1, words.until === 1);
     }
     return canvas;
   }
@@ -267,20 +269,6 @@ function lay(ctx: Context, image: Image | Canvas, [x0, y0, x1, y1]: Box): void {
   // Bicubic skips pixels when a picture is made much smaller; the other way averages them.
   ctx.imageSmoothingQuality = (Math.hypot(a, b) * (x1 - x0)) / image.width < 0.6 ? 'medium' : 'high';
   ctx.drawImage(image, x0, y0, x1 - x0, y1 - y0);
-}
-
-/** The words of the beat being read at frame `n`. */
-function readingAt(film: Film, n: number, beats: readonly Pick<Beat, 'id' | 'quote'>[]): string[] {
-  let start = 0;
-  for (const read of film.timing.beats) {
-    const heard = n - start - read.before;
-    if (n < start + read.frames) {
-      const quote = beats.find(b => b.id === read.beat)?.quote;
-      return quote && heard >= 0 && heard <= read.sound ? captionAt(quote, lettersBy(read, quote, heard / FPS)) : [];
-    }
-    start += read.frames;
-  }
-  return [];
 }
 
 /** Where on the canvas a thing is, with room around it for arms and for what spills over. */

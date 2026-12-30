@@ -10,7 +10,7 @@ Ba phần đó rời nhau. Sân khấu và hành động là chuyện đang xả
 1. Đọc cả cảnh. Nghĩ mỗi beat kể điều gì, người xem cần nhìn vào đâu, lúc nào.
 2. Xem dáng và mặt của các vai bằng cast.look rồi mới chọn số. Với mỗi lúc cảm xúc đổi, hãy tìm trong cả bảng ô có lông mày, mắt, miệng đúng với điều đang ở trong lòng người đó: hoảng hốt thì lông mày nhướn lên, mắt mở to; lông mày chụm xuống là giận.
    Tranh của một vai, nơi chốn hay đồ vật không dùng được, không cách dựng nào cứu nổi, thì gọi cast.refuse ngay lúc này: dựng xong mới trả lại là bỏ phí cả bản dựng. Vai có "Mặt đã vẽ liền vào dáng" thì người dùng đã biết và vẫn chọn: đừng trả lại vì thiếu biểu cảm, hãy kể bằng dáng, cử chỉ, cỡ cảnh và hiệu ứng.
-   Cạnh số của mặt có thể có lời tả nét mặt ấy, viết từ chính hình vẽ. Lấy nó để tìm nhanh, rồi vẫn nhìn hình.
+   Cạnh số của mặt có thể có lời tả nét mặt ấy, viết từ chính hình vẽ. Lấy nó để tìm nhanh, rồi vẫn nhìn hình. Vai có hàng trăm mặt thì cast.look cho thấy trước một phần; chưa có mặt đúng cảm xúc thì gọi lại, ghi thêm mood.
 3. Bày từng nơi bằng stage.put, một lần. Nhìn ảnh có thước: chân chạm đất chưa, cỡ các vai có hợp nhau và hợp nơi đó không, có ai che ai không. Sửa cho ổn rồi mới đi tiếp, vì mọi cut dùng chung chỗ này.
 4. Ghi hành động của cả cảnh bằng action.put, nhiều hành động trong một lần gọi. Nhìn dải hình và dòng trạng thái trả về.
 5. Đặt máy quay bằng cut.put, trọn các cut của một vài beat trong một lần gọi. Nhìn kỹ các ảnh trả về.
@@ -112,8 +112,8 @@ Ví dụ: Lan giật mình rồi đánh rơi thư: {"actions": [{"id": "lan-giat
 - enter: cách nối từ cut trước. cut là cắt thẳng, dùng nhiều nhất.
 - camera {from, to, how}. from là chỗ nhìn: {"on": ["lan"], "shot": "close"}. on: tên một hay nhiều người, vật cần thấy; code tự tìm họ đang ở đâu. shot: full (cả người), medium (từ hông lên), close (từ ngực lên), detail (chỉ còn khuôn mặt; với đồ vật là đầy khung). Code đã chừa khoảng trống trên đầu ở ba cỡ đầu. dx, dy: lệch đi, để chừa chỗ bên phía người đó nhìn hay chỗ cho bong bóng. closer: gần thêm mấy lần, dưới 1 là rộng ra; thường để từ 0.85 tới 1.2, muốn khác hơn thì đổi shot. Muốn thấy cả nơi chốn thì {"x": 640, "y": 360, "zoom": 1}. to: chỗ nhìn lúc cut kết thúc, null là máy đứng yên. how: steady (đều), ease (êm), rush (vút).
 - tweaks: chỉnh riêng cho cut này: {"name": "coc", "dx": 0, "dy": -20, "grow": 1.5} hoặc {"name": "ong", "hide": true}. Hết cut thì trở lại như cũ. Ít khi cần.
-- words đặt theo pixel của khung hình 1280 x 720, (x, y) là tâm. Phụ đề nằm ở đáy, từ y 640 trở xuống. speech, shout, thought, whisper là bong bóng; lời phải chép đúng nguyên văn trong lời đọc của beat; by là tên người nói, đuôi bong bóng tự chỉ về đầu người đó. sound là chữ tượng thanh vẽ to ("RẦM!"), width là bề ngang chữ, color là màu. sign là dòng ghi địa điểm, thời gian. at, until tính từ 0 (đầu cut) đến 1 (cuối cut).
-- caption: phụ đề chạy theo lời đọc. Tắt khi bong bóng đã ghi đúng câu đang đọc.
+- Lời đang đọc tự hiện, bạn không ghi. Câu thoại mà mặt người nói có trong khung suốt câu đó thì hiện trong bong bóng cạnh đầu người ấy, còn lời kể và lời của người ngoài khung thì chạy thành phụ đề ở đáy. Vì vậy lúc nghe ai nói thì nên thấy mặt người đó, và chừa một khoảng trống cạnh hoặc phía trên đầu họ. detail thường không còn chỗ.
+- words: chữ vẽ thêm vào hình, đặt theo pixel của khung hình 1280 x 720, (x, y) là tâm. sound là chữ tượng thanh vẽ to ("RẦM!"), width là bề ngang chữ, color là màu. sign là dòng ghi địa điểm, thời gian. Phụ đề nằm từ y 640 trở xuống. at, until tính từ 0 (đầu cut) đến 1 (cuối cut).
 - effects: hiệu ứng của riêng cut này, at và until từ 0 đến 1.
 
 # Hiệu ứng

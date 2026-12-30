@@ -3,17 +3,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hashOf, run, type Files, type Tool } from '#core';
-import { entryOf, FPS, type Beat, type ScenePlan, type TimingLock } from '#contracts';
+import { entryOf, FPS, type ScenePlan, type TimingLock } from '#contracts';
 import { Crew } from './crew.ts';
 import { loudness, mixed, RATE, type Sound } from './sound.ts';
 import type { Film, Shot } from './stage.ts';
+import type { Told } from './talk.ts';
 
 export interface BeatFilmJob {
   film: Film;
   /** Which beat of the scene to draw. */
   beat: string;
-  /** Whose words run along the bottom. */
-  beats: Pick<Beat, 'id' | 'quote'>[];
+  /** Whose words show as they are read. */
+  beats: Told[];
 }
 /** The pictures of one beat, without a sound. */
 export interface BeatFilm {
@@ -63,7 +64,7 @@ export function partOf(film: Film, beat: string): { film: Film; from: number; un
 }
 
 /** Goes up when the same plan gives other pictures. */
-const DRAWN = 6;
+const DRAWN = 7;
 
 /** Tool `film.beat`: the pictures of one beat as a video. Kept by all that they depend on, so mending one beat draws no other. */
 export function filmBeatTool(files: Files, cachePath: string): Tool & { close(): void } {
@@ -76,7 +77,7 @@ export function filmBeatTool(files: Files, cachePath: string): Tool & { close():
     version: DRAWN,
     needs: 'render',
     async call({ film: whole, beat, beats }: BeatFilmJob): Promise<BeatFilm> {
-      const { film, from, until } = partOf(whole, beat), told = beats.filter(b => b.id === beat).map(({ id, quote }) => ({ id, quote }));
+      const { film, from, until } = partOf(whole, beat), told = beats.filter(b => b.id === beat).map(({ id, quote, speaker }) => ({ id, quote, speaker }));
       const key = hashOf({ film, told, DRAWN }), kept = find.get(key) as { file: string; frames: number } | undefined;
       if (kept && files.has(kept.file)) return { ...kept, reused: true };
       return inFolder(async folder => {

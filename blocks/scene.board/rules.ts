@@ -45,7 +45,7 @@ export function sketchOf(draft: Draft, pack: ScenePack): Sketched[] {
   const frames = boardFrames(draft.cuts, pack);
   return [...draft.cuts].sort(inOrder).map(cut => {
     const before = standingAt(draft, cut), { share: _, sounds: __, ...drawn } = CutDraft.parse({
-      id: cut.id, share: 1, place: cut.place, placePicture: draft.places.find(p => p.place === cut.place)!.picture, camera: { from: cameraFor(cut, before, pack) }, caption: false,
+      id: cut.id, share: 1, place: cut.place, placePicture: draft.places.find(p => p.place === cut.place)!.picture, camera: { from: cameraFor(cut, before, pack) },
       things: before.map(t => ({
         ...t, face: pack.cast.find(c => c.need.id === t.what)?.asset.faces[0]?.name ?? null,
         steps: cut.moves.filter(m => m.who === t.name).map(({ x, y }) => ({ at: 0, until: 1, how: 'steady', x, y })),

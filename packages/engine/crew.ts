@@ -1,12 +1,12 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { availableParallelism } from 'node:os';
-import type { Beat } from '#contracts';
 import type { Film } from './stage.ts';
+import type { Told } from './talk.ts';
 
 export interface Footage {
   film: Film;
   /** Whose words run along the bottom. */
-  beats: Pick<Beat, 'id' | 'quote'>[];
+  beats: Told[];
   from: number;
   until: number;
 }

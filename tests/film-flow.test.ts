@@ -88,7 +88,7 @@ function studio(lacks: string[] = []) {
           return use('submit');
         }
         await use('stage.put', stage(last || lacks.includes('thu') ? [lanHere] : [lanHere, letter]));
-        await use('cut.put', { cuts: (last ? ['b3.1'] : ['b1.1', 'b2.1']).map(id => view(id, { caption: false })) });
+        await use('cut.put', { cuts: (last ? ['b3.1'] : ['b1.1', 'b2.1']).map(id => view(id)) });
         await use('plan.overview');
         return use('submit');
       }

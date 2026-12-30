@@ -66,7 +66,7 @@ const runner = () => new Runner({ store: new Store(':memory:'), tools: [filmBeat
 const voiced = (seconds: number): ScenePack => ({ ...pack, timing: { ...pack.timing, beats: pack.timing.beats.map(b => ({ ...b, file: files.put(hum(seconds), 'wav') })) } });
 const plan = (more: object = {}): ScenePlan => ({
   scene: 'S01',
-  cuts: timed([cut('b1.1', { caption: false }), cut('b2.1', { caption: false, things: [], ...more })].map(c => CutDraft.parse(c)), pack).map(c => ({ ...c, sounds: [] })),
+  cuts: timed([cut('b1.1'), cut('b2.1', { things: [], ...more })].map(c => CutDraft.parse(c)), pack).map(c => ({ ...c, sounds: [] })),
   marks: [],
   music: [],
 });
@@ -141,7 +141,7 @@ test('only the beats whose pictures changed are drawn again, and a beat that com
 });
 
 test('a beat by itself is drawn exactly as within its scene', async () => {
-  const talk = voiced(0.8), cuts = plan({ caption: true, enter: 'dissolve', things: [{ name: 'lan', what: 'lan', picture: 'đứng', face: null, x: 500, y: 590, size: 400, life: 'breathe' }] }).cuts.map(({ sounds: _, ...c }) => c);
+  const talk = voiced(0.8), cuts = plan({ enter: 'dissolve', things: [{ name: 'lan', what: 'lan', picture: 'đứng', face: null, x: 500, y: 590, size: 400, life: 'breathe' }] }).cuts.map(({ sounds: _, ...c }) => c);
   const film: Film = { cuts, marks: [], timing: talk.timing, cast: Object.fromEntries(talk.cast.map(c => [c.need.id, c.asset])) }, { beats } = talk.scene;
   const stage = new Theatre(files, { blinks: true });
   for (const [beat, frames] of [['b1', [0, 30, 59]], ['b2', [60, 63, 80, 100]]] as const) {

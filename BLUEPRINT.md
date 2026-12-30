@@ -323,6 +323,8 @@ Cùng block, cùng công cụ, cùng kiểm tra. Chỉ khác người suy nghĩ.
 
 `WorkDesk` trong `core` giữ các việc đang chờ, và lệnh đang chạy mở một cổng chỉ dùng được trên máy này (`127.0.0.1:4310`). Lệnh nào cần người suy nghĩ thì nhận `--usd=<trần>` để dùng model API, hoặc `--ide=<tên model>` để chờ IDE. `--agy=<model>` thì lệnh tự gọi Antigravity bản dòng lệnh thay vì chờ, `--claude=<model>` thì gọi Claude Code bản dòng lệnh. Ghi cả tiền lẫn IDE thì IDE làm các block ở mục `ide` của `config/models.json`, còn lại gọi API. `apps/mcp/server.ts` bọc bốn công cụ trên quanh cổng đó. IDE tự bật nó theo `ide-workspace/.mcp.json`, và ảnh được gửi thẳng vào khung nhìn của model.
 
+Với `--claude`, mỗi lần gọi ghi token thật vào nhật ký (sự kiện `asked`, kiểu `spent`): số lượt, đọc mới, đọc lại từ bộ nhớ đệm, viết. Dòng "Claude xong …" cũng in các số đó. Cộng dần theo từng câu trả lời, vì tiến trình bị dừng ngay khi nộp bài nên không kịp in tổng.
+
 Ba lớp chống đi tắt:
 
 1. **Không có công cụ nào khác.** MCP không cho ghi thẳng kế hoạch, ảnh hay trạng thái.
@@ -371,7 +373,7 @@ IDE khác phải tự khóa bằng cấu hình của nó.
 | `TimingLock@2` | Giọng, file âm thanh, độ dài từng beat của một cảnh | `timing-lock.json` |
 | `ScenePack@2` | Mọi thứ đạo diễn cần cho **một** cảnh: beat, tài nguyên, thời lượng | Mới |
 | `SceneBrief@2` | Phần reviewer được thấy: bối cảnh truyện, lời đọc, điều phải thấy, ảnh nhận dạng từng vai và đạo cụ | Mới |
-| `ScenePlan@3` | Một cảnh theo từng cut: máy quay, đồ vật và bước chuyển động, chữ, hiệu ứng, tiếng động; chỗ gắn trên từng hình (mục 9.2); và nhạc | Kế hoạch trong `scenes/_composed/` |
+| `ScenePlan@4` | Một cảnh theo từng cut: máy quay, đồ vật và bước chuyển động, chữ, hiệu ứng, tiếng động; chỗ gắn trên từng hình (mục 9.2); và nhạc | Kế hoạch trong `scenes/_composed/` |
 | `FrameSet@4` | Các khung hình của mỗi cut kèm thời điểm: đầu, giữa, cuối, và thêm khung ở chỗ có thứ đổi mà ba khung kia không thấy. Kèm chỗ của từng khuôn mặt trên khung | Ảnh trong `boards/` |
 | `SceneState@2` | Bố trí cuối ở **mọi** nơi chốn đã qua: vật gì, ở đâu, ai cầm, ở chỗ gắn nào; và mọi chỗ gắn đã đánh dấu | Ý tưởng từ `cũ:agent/src/continuity/world.mjs` |
 | `ReviewReport@1` | Trả lời từng điều phải thấy, danh sách lỗi, và cảnh đạt hay chưa do code tính | Viết lại từ `*.review.json` |
@@ -607,7 +609,7 @@ Mỗi mục dưới đây cắm vào hợp đồng đã có, không phải sửa
       "each": "facts.story.scenes",
       "nodes": {
         "pack":    { "block": "scene.pack@5",   "in": { "scene": "$each", "casting": "faces.casting", "timing": "timing[$key].timing" } },
-        "direct":  { "block": "scene.direct@13", "in": { "pack": "pack.pack", "before": "$prev.direct.state | $run.before" }, "sendBack": { "asset": "cast" }, "max": 2 },
+        "direct":  { "block": "scene.direct@14", "in": { "pack": "pack.pack", "before": "$prev.direct.state | $run.before" }, "sendBack": { "asset": "cast" }, "max": 2 },
         "render":  { "block": "scene.render@2", "in": { "pack": "pack.pack", "plan": "direct.plan" } },
         "okScene": { "block": "gate.approve@4", "in": { "item": "render.video", "plan": "direct.plan", "frames": "direct.frames", "brief": "pack.brief" }, "sendBack": { "scene": "direct", "asset": "cast" } }
       }
@@ -1245,10 +1247,13 @@ Cách làm việc: mục 9.2.
 - **Nghề quay (bản 11)** nằm trong lời dặn ở `role.ts`: chọn cỡ cảnh theo điều cần biết, bố cục trong khung, khi nào máy đi, cách nối cut. Người dùng yêu cầu ngày 2026-12-28 vì máy hay phóng quá gần. Code không chấm các điều này (mục 10).
 - **Động tác và tiếng động (bản 13)** cũng nằm trong lời dặn: lấy đà, giữ dáng lúc trúng, phản ứng trễ, tiếng rơi đúng lúc chạm, mỗi cảnh một cú mạnh nhất. Ý lấy từ bộ luật của Cartoon Cast Studio (người dùng đưa ngày 2026-12-29), viết lại theo công cụ của ta, không chép code. Code không chấm các điều này.
 - **Âm thanh** lấy từ các thư mục ghi ở `sounds` trong `config/paths.local.json`, mỗi thư mục có `manifest.json`. Trùng tên thì lấy thư mục ghi trước. `data/sounds` là phần tiếng động CC0 của gói trên.
-- **Số đo gửi kèm, không chặn:** phụ đề tắt mà không có bong bóng nào ghi lời đang đọc; mặt để trống ở dáng cần mặt. Vật nhảy chỗ giữa hai cut không cần đo nữa, vì cut không ghi chỗ đứng.
+- **Số đo gửi kèm, không chặn:** mặt để trống ở dáng cần mặt. Vật nhảy chỗ giữa hai cut không cần đo nữa, vì cut không ghi chỗ đứng.
 - **Bố trí cuối tính cả thứ đang cầm:** người đi thì đồ trên tay đi theo. Ai đã mờ hẳn hoặc đi khỏi hình thì không được tính là còn ở đó.
+- **Bớt chữ và ảnh phải đọc** (người dùng yêu cầu ngày 2026-12-30). Ở tập 10, xem mặt và dáng chiếm khoảng nửa lượng đạo diễn nhận từ công cụ **[ước tính từ độ dài chữ và cỡ ảnh, 2026-12-30]**.
+  - `cast.look` với vai có trên 48 mặt đã được tả thì cho thấy trước 40 mặt: lần lượt mỗi cảm xúc một mặt, cộng mặt đang mang (`blocks/scene.direct/faces.ts`). Ghi thêm `mood` thì thấy hết các mặt của cảm xúc đó. Số của mặt không đổi.
+  - Mặt đang dùng ở các cut chỉ ghi số; lời tả của mỗi mặt ghi một lần.
 - **Chọn theo số:** xem mục 9.2. Mỗi ô mặt trên `cast.sheet` cao 155 điểm ảnh, tám ô một hàng, để đọc được lông mày.
-- **Chặn khi:** dùng tài nguyên, dáng, mặt, tiếng ngoài danh sách; vật gắn vào nhau thành vòng; vật ở một chỗ gắn mà dáng đang dùng chưa đánh dấu; bong bóng ghi lời không có trong truyện; chữ bị mép khung cắt; còn beat chưa có cut.
+- **Chặn khi:** dùng tài nguyên, dáng, mặt, tiếng ngoài danh sách; vật gắn vào nhau thành vòng; vật ở một chỗ gắn mà dáng đang dùng chưa đánh dấu; chữ bị mép khung cắt; còn beat chưa có cut.
 - **Trả lại:** `asset`, khi tài nguyên đã chọn không dùng được.
 - **Tự xem lại:** tối đa ba vòng, xem mục 9.2.
 - **Máy và ngân sách:** `network`, `look`. 40 lần gọi, 1,20 USD, 20 phút.
@@ -1275,7 +1280,7 @@ Cách làm việc: mục 9.3.
 - **Chạy riêng với đạo diễn:** phiên gọi model khác, không chung lịch sử.
 - **Kiểm thử kỹ thuật bản 7** [27/12/2026] dùng 20 đầu vào của đề với ảnh PSD và câu trả lời mô phỏng. Cả 60 lần cố tình dẫn sai đoạn đều bị chặn. Ca sửa hỏng một cut giữ 7/9 câu trả lời. Sáu báo cáo v6 đã lưu giữ nguyên kết luận. Chưa thi nhận diện hình của model trên v7. Kết quả cục bộ ở `data/psd-review-0a8fa74e/v7/`.
 - **Đề thi bản 6** qua Antigravity với `gemini-4-neon-medium`, mỗi câu một lần: đạt 20/20, 1.347 giây **[đo 2026-12-26]**, gồm câu mới soát lại sau khi một cut bị sửa hỏng.
-- **Đề thi:** 20 câu trên hai cảnh mẫu, 19 câu xem lần đầu: hai bản tốt không được báo động giả, mười bảy bản cài sẵn một lỗi. Gồm mặt trái cảm xúc của câu, tay buông mà bong bóng vẫn ghi lời gọi, người to gấp rưỡi, người lơ lửng, bong bóng chỉ sai người, người không bao giờ xuất hiện, khuôn mặt biến mất thoáng qua giữa hai lần chụp thường lệ. Agent viết đề đã tự làm 18 câu đầu qua đường IDE, đạt 18/18; câu "Lan giật mình bằng một khuôn mặt giận" thêm ngày 2026-12-25, từ chính lỗi mà lượt soát thật bỏ qua. Với Gemini 3.5 Flash-Lite mới đạt 6/13 câu đã thi (mục 15). Câu "Minh biến mất" lấy từ chính cảnh mẫu: bản dựng được coi là tốt đã có lỗi đó, và lần soát thật đầu tiên bắt được.
+- **Đề thi:** từ ngày 2026-12-30 bỏ hai câu về bong bóng, vì máy tự đặt bong bóng (mục 19.12). Trước đó 20 câu trên hai cảnh mẫu, 19 câu xem lần đầu: hai bản tốt không được báo động giả, mười bảy bản cài sẵn một lỗi. Gồm mặt trái cảm xúc của câu, tay buông mà bong bóng vẫn ghi lời gọi, người to gấp rưỡi, người lơ lửng, bong bóng chỉ sai người, người không bao giờ xuất hiện, khuôn mặt biến mất thoáng qua giữa hai lần chụp thường lệ. Agent viết đề đã tự làm 18 câu đầu qua đường IDE, đạt 18/18; câu "Lan giật mình bằng một khuôn mặt giận" thêm ngày 2026-12-25, từ chính lỗi mà lượt soát thật bỏ qua. Với Gemini 3.5 Flash-Lite mới đạt 6/13 câu đã thi (mục 15). Câu "Minh biến mất" lấy từ chính cảnh mẫu: bản dựng được coi là tốt đã có lỗi đó, và lần soát thật đầu tiên bắt được.
 
 ### 19.12 `scene.render` · code · mốc 4 · đã viết
 
@@ -1288,7 +1293,12 @@ Cách làm việc: mục 9.3.
 - **Không chắc thì đứng yên:** mắt vốn đã nhắm, mắt "> <", đeo kính, có mảng tối phủ qua, hay lông mày dính vào mắt. Trong 974 mặt của mười mẫu phổ biến nhất có khoảng 300 mặt chớp được; trong 135 lần đạo diễn chọn mặt ở cảnh tiệm sách mẫu có 123 lần chớp được **[đo 2026-12-25]**. Mặt vẽ liền vào dáng thì không chớp.
 - **Tiếng:** mọi lời đọc được đưa về cùng độ to, −15 LUFS. Nhạc nền ở −25, lùi về −31 khi có lời và không nhấp nhô ở quãng lấy hơi. Tiếng nền ở −29 và −34, tiếng động ở −17 và −21.
 - **Mỗi cảnh có khóa dùng lại riêng.** Sửa một cảnh thì chỉ xuất lại cảnh đó.
-- **Bản 2 xuất hình theo từng beat:** `film.beat` vẽ một beat thành file không tiếng, `film.scene` ghép các file đó không nén lại rồi trộn tiếng một lần cho cả cảnh. File của beat giữ trong `data/beats.sqlite`, khóa là đúng những gì hình của nó dùng tới (`partOf` trong `packages/engine/film.ts`): cut, tranh, chỗ cầm, phụ đề và vị trí của beat trong cảnh. Bộ vẽ chỉ nhận chừng đó, nên không thể dùng nhầm hình cũ. Sửa cách vẽ thì tăng `DRAWN`.
+- **Lời đọc tự hiện** (`packages/engine/talk.ts`). Đạo diễn không ghi bong bóng hay phụ đề, chỉ ghi chữ tượng thanh và biển đề. Trước đó đạo diễn tự chọn nên có tập 13 bong bóng, có tập không có cái nào.
+  - Trong beat có người nói, phần trong dấu ngoặc kép là lời thoại, phần còn lại là lời kể. Người nói thấy được mặt suốt câu trong cut đó thì lời thoại nằm trong bong bóng. Lời kể và lời của người không thấy mặt là phụ đề. Không câu nào hiện ở cả hai chỗ cùng lúc.
+  - Mỗi lượt nói trong một cut có **một bong bóng đứng yên, một cỡ** vừa cho đoạn dài nhất. Giọng đọc tới đâu thì chỉ chữ bên trong đổi tới đó, mỗi đoạn tối đa 44 chữ cái, cắt ở cuối câu trước, rồi mới tới dấu phẩy (người dùng chọn ngày 2026-12-30). Sang cut khác thì tìm chỗ mới.
+  - Chỗ đặt: gần mặt người nói nhất, không đè đầu ai ở năm lúc của lượt nói, tránh chữ vẽ thêm, nghiêng về phía trên. Chỉ đè khi khung không còn chỗ nào.
+  - Cut đổi cách chỗ bắt đầu nói không quá 8 khung thì coi như đổi đúng lúc đó, để chữ không nháy.
+- **Bản 2 xuất hình theo từng beat:** `film.beat` vẽ một beat thành file không tiếng, `film.scene` ghép các file đó không nén lại rồi trộn tiếng một lần cho cả cảnh. File của beat giữ trong `data/beats.sqlite`, khóa là đúng những gì hình của nó dùng tới (`partOf` trong `packages/engine/film.ts`): cut, tranh, chỗ cầm, lời đọc, người nói và vị trí của beat trong cảnh. Bộ vẽ chỉ nhận chừng đó, nên không thể dùng nhầm hình cũ. Sửa cách vẽ thì tăng `DRAWN`.
 - **Lá, tia nắng, sương thấp: làm mờ một lần rồi giữ lại** (`packages/engine/effects/foreground.mjs`). Mỗi khung chỉ dời, xoay và đổi độ đậm của hình đã mờ. Trước đó mỗi khung làm mờ lại từng chiếc lá: 922 ms một khung, giờ 8 ms, màu lệch nhiều nhất 6/255 **[đo 2026-12-29]**. Hiệu ứng mới có hình mờ không đổi thì làm như vậy; hình mờ có đổi thì dùng `softened`. Phiên bản của `frames.draw` giữ nguyên, để đạo diễn không phải dựng lại vì một khác biệt không nhìn ra.
 - **Ánh sáng quanh vật (`aura`, `glow`, `outline`) chỉ vẽ trên ô vừa khít quanh vật** (`boxAround` trong `packages/engine/stage.ts`), và làm mờ trên ảnh thu nhỏ. Vật ngoài khung thì bỏ qua. Trước đó một bông hoa nhỏ cũng làm mờ bốn lần cả khung 1920×1080: khoảng 700 ms một khung **[đo 2026-12-29]**.
 - **Các tiến trình vẽ tự nén phần của mình** (`packages/engine/crew.ts`, `painter.ts`): mỗi beat chia thành đoạn 15 tới 60 khung, mỗi tiến trình nhận một đoạn, vẽ rồi nén thành file, xong ghép lại không nén nữa. Tiến trình ở lại cho beat sau và nghỉ sau 30 giây không có việc. Trước đó mỗi beat mở tiến trình mới, mất 3–5 giây, và mọi khung 8 MB phải gửi về một chỗ, 30 ms một khung.

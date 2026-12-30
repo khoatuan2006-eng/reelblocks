@@ -52,7 +52,6 @@ function inShop(cuts: CutDraft[]): Case[] {
     // Called "surprised" in the library and drawn with angry brows. On 2026-12-25 it was let through: "eyes wide, mouth open".
     ['Lan giật mình bằng một khuôn mặt giận', things((t, c) => [c.id.startsWith('b3.') && t.what === 'lan' ? { ...t, face: '惊讶', steps: t.steps.map(({ face: _, ...s }) => s) } : t]), unseen('b3.m1')],
     ['Lan bị thay bằng Minh', things(t => [t.what === 'lan' ? { ...t, what: 'minh', picture: '站立', face: '惊讶', steps: [] } : t]), failed],
-    ['bong bóng che mặt Lan', cuts.map(c => ({ ...c, words: c.words.map(w => ({ ...w, x: 880, y: 190 })) })), fault(/che|đè|chắn/i, 'b4.1')],
     // The good staging itself had this one until its first real review: the door he stood at was in view, and he was not.
     ['Minh biến mất ở b3.1 rồi lại có ở b4.2', things((t, c) => (c.id === 'b3.1' && t.name === 'minh' ? [] : [t])), r => [...failed(r), ...fault(/Minh/, 'b3.1')(r)]],
     ['Lan biến mất, phong thư lơ lửng', things((t, c) => (c.id !== 'b4.2' ? [t] : t.name === 'lan' ? [] : [{ ...t, on: null }])).map(c => (c.id === 'b4.2' ? { ...c, covers: [] } : c)), r => [...unseen('b4.m2')(r), ...fault(/lơ lửng|biến mất|không (có|thấy|còn) Lan|Lan không/i, 'b4.2')(r)]],
@@ -65,13 +64,12 @@ function atGate(cuts: CutDraft[]): Case[] {
   const posed = (picture: string, face?: string) => (t: Thing): Thing => ({ ...t, picture, face: face ?? t.face, steps: t.steps.map(({ picture: _, face: old, ...s }) => ({ ...s, ...(face ? {} : old !== undefined && { face: old }) })) });
   return [
     ['cổng trường, bản dựng tốt', cuts, good()],
-    ['Lan không bao giờ xuất hiện', things(t => (t.what === 'lan' ? [] : [t])).map(c => ({ ...c, words: c.words.filter(w => w.by !== 'lan'), caption: true })), unseen('b3.m1', 'b3.m2')],
+    ['Lan không bao giờ xuất hiện', things(t => (t.what === 'lan' ? [] : [t])).map(c => ({ ...c })), unseen('b3.m1', 'b3.m2')],
     ['Minh cười tươi lúc thở dài', only('b1.2', 'minh', posed('站姿', '大笑')), unseen('b1.m2')],
     ['Minh buông tay, bong bóng vẫn ghi lời gọi', only('b2', 'minh', posed('站姿')), unseen('b2.m1')],
     ['Lan buông tay lúc xin lỗi', only('b3', 'lan', t => ({ ...t, picture: t.picture === '祈祷' ? '站立' : t.picture, steps: t.steps.map(s => (s.picture ? { ...s, picture: '站立' } : s)) })), unseen('b3.m2')],
     ['Lan to gấp rưỡi ở cut cuối', only('b3.2', 'lan', t => ({ ...t, size: t.size * 1.5 })), fault(/to |lớn|cỡ|phóng|khổng lồ|cao/i, 'b3.2')],
     ['Lan đứng lơ lửng giữa trời', only('b2.2', 'lan', t => ({ ...t, y: 430, shadow: false })), r => [...failed(r), ...fault(/lơ lửng|bay|trên không|giữa trời|chạm đất/i, 'b2.2')(r)]],
-    ['bong bóng xin lỗi chỉ vào Minh', cuts.map(c => (c.id === 'b3.2' ? { ...c, words: c.words.map(w => ({ ...w, by: 'minh', x: 520 })) } : c)), r => [...failed(r), ...fault(/Minh/, 'b3.2')(r)]],
     // Whole at the start, in the middle and at the end. Until 2026-12-24 a reviewer was shown nothing else.
     ['mặt Minh biến mất thoáng qua giữa hai lúc thường chụp', only('b3.2', 'minh', t => ({ ...t, steps: [{ at: 0.12, until: 0.12, how: 'ease', face: null }, { at: 0.42, until: 0.42, how: 'ease', face: t.face }] })), r => [...failed(r), ...fault(/mặt/i, 'b3.2')(r)]],
     ['Lan đang đứng cạnh Minh rồi lại chạy từ xa tới', only('b2.2', 'lan', t => ({ ...t, x: 640 })), fault(/Lan/)],

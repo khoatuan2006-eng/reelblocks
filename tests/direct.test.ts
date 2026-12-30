@@ -5,11 +5,12 @@ import { Runner, SentBack, Store, WorkDesk, type Part, type Tool } from '#core';
 import type { SoundInfo } from '#assets';
 import type { SceneState } from '#contracts';
 import { castSheetTool, castSpotsTool, framesDrawTool, framesSeenTool } from '#engine';
-import { changed, named, SketchByNumber, sketchOf } from '#sketch';
+import { changed, CutSketch, named, SketchByNumber, sketchOf } from '#sketch';
 import direct from '../blocks/scene.direct/block.ts';
+import { fewOf } from '../blocks/scene.direct/faces.ts';
 import { cardsOf } from '../blocks/scene.direct/locks.ts';
 import { wrongIn, type Draft } from '../blocks/scene.direct/rules.ts';
-import { colorAt, files, lanHere, pack, room, stage, view } from './helpers/stage.ts';
+import { colorAt, files, lanHere, pack, role, room, stage, view } from './helpers/stage.ts';
 
 const sounds: SoundInfo[] = [{ name: 'giấy', kind: 'hit', seconds: 1 }, { name: 'đêm', kind: 'music', seconds: 90 }];
 const letter = { name: 'thu', what: 'thu', picture: 1, x: 480, y: 420, size: 90, on: 'lan' };
@@ -60,9 +61,9 @@ test('objective problems are named, with what would do instead', () => {
   assert.match(wrong({ cuts: [view('b1.1')], music: [{ name: 'giấy', from: 'b1.2' }] }), /b2 chưa có cut nào.*"giấy" là tiếng động ngắn.*nhạc "giấy": không có cut b1.2/);
 });
 
-test('bubbles hold only words of the story, drawn noises and signs may hold any', () => {
-  const says = (kind: string, text: string) => (wrong({ cuts: [view('b1.1'), view('b2.1', { words: [{ kind, text, x: 640, y: 100 }] })] }) ? 1 : 0);
-  assert.deepEqual([says('speech', 'AI BẢO ANH ĐẾN ĐÂY!'), says('whisper', '…đến đây'), says('speech', 'Ai cho anh vào?'), says('thought', 'Mình sợ'), says('sound', 'RẦM'), says('sign', 'Chín giờ tối')], [0, 0, 1, 1, 0, 0]);
+test('only noises and signs are written, what is read shows by itself', () => {
+  const kinds = ['speech', 'sound', 'sign'].map(kind => CutSketch.safeParse(view('b2.1', { words: [{ kind, text: 'RẦM', x: 640, y: 100 }] })).success);
+  assert.deepEqual(kinds, [false, true, true]);
 });
 
 test('a small change names its way, and what cannot be made is said', () => {
@@ -74,7 +75,7 @@ test('a small change names its way, and what cannot be made is said', () => {
   assert.deepEqual(sketch.cuts[0], before.cuts[0]);
   assert.match(refuses({ at: 'stages.phong.things.minh.y', to: 1 }), /không có "stages\.phong\.things\.minh\.y"\. Có: lan, thu/);
   assert.match(refuses({ at: 'stages.phong.things.lan.why', to: 1 }), /không có "stages\.phong\.things\.lan\.why"/);
-  assert.match(refuses({ at: 'cuts.b1.1.caption', by: 1 }), /"by" chỉ cộng vào một con số/);
+  assert.match(refuses({ at: 'cuts.b1.1.enter', by: 1 }), /"by" chỉ cộng vào một con số/);
   assert.match(refuses({ at: 'cuts.b2.1.camera.from.shot', to: 'xa' }), /cuts\.1\.camera\.from\.shot/, 'nói đúng chỗ sai, không chỉ "Invalid input"');
 });
 
@@ -93,8 +94,8 @@ test('the director sets a stage, tells what happens, points cameras, sees all of
   const first = await ok('cut.put', { cuts: [view('b1.1')] });
   assert.match(first.text, /b1.1 \(2.0 giây\).*Chưa có cut: b2\.\nb1\.1: 2\.0 giây, máy không đi, phóng 1 lần\. Nghe đọc: Lan cầm phong thư\./);
   assert.match((await use('submit')).text, /b2 chưa có cut nào/);
-  await no('cut.put', { cuts: [view('b2.1', { words: [{ kind: 'speech', text: 'Ai bảo anh đến đây?', x: 30, y: 100 }] })] }, /mép khung cắt mất chữ/);
-  assert.match((await ok('cut.put', { cuts: [view('b2.1', { caption: false })] })).text, /phụ đề tắt mà không có bong bóng nào/);
+  await no('cut.put', { cuts: [view('b2.1', { words: [{ kind: 'sign', text: 'Chín giờ tối', x: 30, y: 100 }] })] }, /mép khung cắt mất chữ/);
+  await ok('cut.put', { cuts: [view('b2.1')] });
   await no('plan.set_sounds', { music: [{ name: 'gì đó', from: 'b1.1' }] }, /không có âm thanh/);
   await ok('plan.set_sounds', { music: [{ name: 'đêm', from: 'b1.1' }], sounds: [{ name: 'giấy', start: { after: 'di' } }] });
   assert.match((await use('submit')).text, /chưa nhìn lại cả cảnh. Gọi plan.overview/);
@@ -147,9 +148,9 @@ test('only what was remarked on may be changed, however the change is made', asy
   await no('plan.drop', { cuts: ['b1.1'] }, /đang khóa/);
   await ok('plan.change', { changes: [{ at: 'actions.di.x', to: 600 }] });
   await ok('plan.open', { cuts: ['b1.1'], why: 'để thấy lời' });
-  await ok('plan.change', { changes: [{ at: 'cuts.b1.1.caption', to: false }] });
+  await ok('plan.change', { changes: [{ at: 'cuts.b1.1.enter', to: 'black' }] });
   const { plan } = (await handIn()).outputs;
-  assert.deepEqual([plan.cuts[0]!.caption, plan.cuts[1]!.things[0]!.steps[0]!.x], [false, 600]);
+  assert.deepEqual([plan.cuts[0]!.enter, plan.cuts[1]!.things[0]!.steps[0]!.x], ['black', 600]);
 });
 
 test('an asset that cannot do sends the job to casting', async () => {
@@ -221,7 +222,30 @@ test('what must be seen and never comes into view is said, and faces are told by
   const { ok } = await studio()(null, undefined, known);
   assert.match((await ok('cast.look', { need: 'lan', show: 'faces' })).text, /1\. vui \(mắt cong, cười hở răng\)/);
   await ok('stage.put', stage([lanHere, { ...letter, on: null, x: 1500 }]));
-  assert.match((await ok('cut.put', { cuts: [view('b1.1'), view('b2.1')] })).text, /"lan" mặt số 1: vui/);
+  const { text } = await ok('cut.put', { cuts: [view('b1.1'), view('b2.1')] });
+  assert.match(text, /b1\.1: lan 1\n- b2\.1: lan 1\n[^]*"lan" mặt số 1: vui \(mắt cong/);
+  assert.equal(text.match(/mắt cong/g)!.length, 1, 'hai cut cùng một mặt thì chỉ tả một lần');
   assert.match((await ok('plan.overview')).text, /b1\.m1 \(phong thư trong tay Lan\): "thu" không lọt vào khung hình lúc nào trong b1/);
   assert.equal(room.pictures.length, 1);
+});
+
+test('of many faces the director first sees some of every mood, and may ask for all of one mood', async () => {
+  const [plain] = role.faces, faces = Array.from({ length: 100 }, (_, i) => ({ ...plain!, name: `m${i}`, word: { moods: [i < 90 ? 'vui' as const : i < 99 ? 'buồn' as const : 'giận' as const], shows: `nét ${i + 1}.` } }));
+  const few = fewOf(faces, new Set(['m80']));
+  assert.equal(few.length, 40);
+  assert.deepEqual(few, [...few].sort((a, b) => a - b));
+  assert.ok([...Array(9).keys()].every(i => few.includes(90 + i)) && few.includes(99) && few.includes(80), 'cảm xúc hiếm, và mặt đang mang, không bị bỏ');
+  const odd = faces.map((f, i) => (i >= 90 && i < 95 ? { ...f, word: { ...f.word, moods: ['khác' as const] } } : f));
+  assert.ok(fewOf(odd, new Set()).every(i => i < 90 || i >= 95), 'mặt hề, mặt nạ chỉ hiện khi không còn mặt nào khác');
+  assert.equal(fewOf(faces.map(f => ({ ...f, word: { ...f.word, moods: ['khác' as const] } })), new Set()).length, 40);
+  assert.equal(fewOf(faces.slice(0, 48), new Set()).length, 48, 'ít thì xem hết');
+  assert.equal(fewOf(faces.map(({ word: _, ...f }) => f), new Set()).length, 100, 'chưa ai tả thì không biết bỏ mặt nào');
+
+  const { ok, no } = await studio()(null, undefined, { ...pack, cast: pack.cast.map(c => (c.need.id === 'lan' ? { ...c, asset: { ...c.asset, faces } } : c)) });
+  const first = await ok('cast.look', { need: 'lan', show: 'faces' }), sad = await ok('cast.look', { need: 'lan', show: 'faces', mood: 'buồn' });
+  assert.deepEqual([first.text.match(/nét \d+/g)!.length, first.pictures.length, sad.text.match(/nét \d+/g)!.length, sad.pictures.length], [40, 1, 9, 1]);
+  assert.match(first.text, /40 trong 100 mặt[^]*vui 90, buồn 9, giận 1/);
+  assert.match(sad.text, /^91\. buồn/m);
+  await no('cast.look', { need: 'lan', show: 'faces', mood: 'đau' }, /không có mặt nào "đau".*vui 90/);
+  assert.match((await ok('stage.put', stage([{ ...lanHere, face: 57 }]))).text, /Trên bàn/, 'số của mặt không đổi, và mặt chưa thấy vẫn dùng được');
 });

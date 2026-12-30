@@ -1,17 +1,15 @@
 import type { SoundInfo } from '#assets';
 import { misplaced, type Mark, type ScenePack, type Taken, type Thing } from '#contracts';
-import { beatOf, compiled, handsOver, heardIn, inOrder, inTime, laidOut, type Sketch, type TimedCut } from '#sketch';
+import { compiled, handsOver, inOrder, inTime, laidOut, type Sketch, type TimedCut } from '#sketch';
 
 export interface Draft extends Sketch {
   /** The card that played each need when this was staged. */
   cast: Record<string, string>;
 }
-/** Words are the author's. Only marks, spaces and capitals may differ. */
-const bare = (text: string): string => text.normalize('NFC').toLowerCase().replace(/[“”"«»'‘’]/g, '').replace(/\s+/g, ' ').replace(/^[\s.…,!?;:–-]+|[\s.…,!?;:–-]+$/g, '');
 
 /** Objective problems: things that do not exist, or that cannot be drawn or were never written. `partly`: it is still being written, so beats may lack a cut. */
 export function wrongIn(sketch: Sketch, pack: ScenePack, sounds: readonly SoundInfo[], partly = false): string[] {
-  const { cast, scene } = pack, { cuts, wrong } = compiled(sketch, pack, partly), stages = laidOut(sketch, pack);
+  const { cast } = pack, { cuts, wrong } = compiled(sketch, pack, partly), stages = laidOut(sketch, pack);
   const known = (names: string[], name: string | null, where: string): string[] => (name === null || names.includes(name) ? [] : [`${where}: sân khấu không có "${name}". Có: ${names.join(', ') || 'không có gì'}`]);
   const bed = sketch.music.flatMap(m => [
     ...unheard(m.name, false, sounds),
@@ -28,14 +26,7 @@ export function wrongIn(sketch: Sketch, pack: ScenePack, sounds: readonly SoundI
       ];
     }),
     ...wrong,
-    ...sketch.cuts.flatMap(({ id, place, words }) => {
-      const quote = scene.beats.find(b => b.id === beatOf(id))?.quote, names = stages.find(s => s.place === place)?.things.map(t => t.name);
-      return words.flatMap(w => [
-        ...(names ? known(names, w.by, `${id}, chữ "${w.text}"`) : []),
-        ...(quote !== undefined && w.kind !== 'sound' && w.kind !== 'sign' && !bare(quote).includes(bare(w.text)) ? [`${id}: bong bóng "${w.text}" không có trong lời truyện của ${beatOf(id)}. Chép đúng nguyên văn`] : []),
-        ...(w.until <= w.at ? [`${id}: chữ "${w.text}" tắt trước khi hiện`] : []),
-      ]);
-    }),
+    ...sketch.cuts.flatMap(({ id, words }) => words.filter(w => w.until <= w.at).map(w => `${id}: chữ "${w.text}" tắt trước khi hiện`)),
     ...cuts.flatMap(({ id, things }) => sketch.cuts.find(c => c.id === id)!.effects.flatMap(e => misplaced(e, things).map(w => `${id}: ${w}`))),
     // One of the place may outlast what it is about, so it is held against all that happens there.
     ...sketch.effects.flatMap(({ start: _, lasts: __, place, ...e }) => {
@@ -123,8 +114,6 @@ export function unheard(name: string, short: boolean, sounds: readonly SoundInfo
 }
 
 /** Measured, never blocking: what a glance at the picture may miss. */
-export function notesOn(cut: TimedCut, film: TimedCut[], pack: ScenePack): string[] {
-  const bareFaced = cut.things.filter(t => t.face === null && !t.steps.some(s => s.face) && pack.cast.find(c => c.need.id === t.what)?.asset.faces.length).map(t => `"${t.name}" đang không có mặt, chỉ hợp khi quay lưng hay bị che`);
-  const silent = !cut.caption && !cut.words.some(w => w.kind !== 'sound' && w.kind !== 'sign') && heardIn(film, pack).get(cut.id);
-  return [...bareFaced, ...(silent ? [`phụ đề tắt mà không có bong bóng nào, nên người xem không đọc được: "${silent}"`] : [])];
+export function notesOn(cut: TimedCut, pack: ScenePack): string[] {
+  return cut.things.filter(t => t.face === null && !t.steps.some(s => s.face) && pack.cast.find(c => c.need.id === t.what)?.asset.faces.length).map(t => `"${t.name}" đang không có mặt, chỉ hợp khi quay lưng hay bị che`);
 }
