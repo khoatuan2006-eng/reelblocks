@@ -29,7 +29,7 @@ export default async function exam({ example }: ExamGiven): Promise<Asked[]> {
   };
   const things = (change: (thing: Thing, cut: CutDraft) => Thing[]) => cuts.map(c => {
     const now = c.things.flatMap(t => change(t, c)), names = now.map(t => t.name);
-    return { ...c, things: now.map(t => ({ ...t, on: names.includes(t.on ?? '') ? t.on : null })), covers: c.covers.filter(m => names.includes(m.over)), words: c.words.map(w => ({ ...w, by: names.includes(w.by ?? '') ? w.by : null })) };
+    return { ...c, things: now.map(t => ({ ...t, on: names.includes(t.on ?? '') ? t.on : null })), covers: c.covers.filter(m => names.includes(m.over)) };
   });
   const wrongAt = (beat: string) => ({ notes }: DirectorNotes) => (notes.some(n => n.weight === 'wrong' && (n.cut === null || n.cut.startsWith(beat))) ? [] : [`không chê cut nào của ${beat}, chỉ có: ${notes.map(n => `${n.cut} ${n.wants}`).join(' | ') || 'không góp ý nào'}`]);
   const cases: [string, CutDraft[], (notes: DirectorNotes) => string[]][] = [

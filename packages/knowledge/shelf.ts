@@ -27,6 +27,11 @@ export class AssetShelf {
     this.#meanings = meanings;
   }
 
+  /** Snapshot for a whole-library pass. One lookup of the job log, not one per candidate. */
+  cards(): ReadonlyMap<string, AssetCard> {
+    return this.#fresh();
+  }
+
   card(id: string): AssetCard | undefined {
     return this.#fresh().get(id);
   }
@@ -79,7 +84,13 @@ export class AssetShelf {
     const state = this.#store.stateOf('asset.describe');
     if (state !== this.#state) {
       // A file described again replaces its earlier cards.
-      const files = new Map((this.#store.results('asset.describe', 'cards') as AssetCards[]).map(c => [c.id, c.cards]));
+      const files = new Map<string, AssetCard[]>();
+      for (const { id, cards } of this.#store.results('asset.describe', 'cards') as AssetCards[]) {
+        // A selected cell updates only that item. Other cards of the sheet must survive.
+        const previous = files.get(id) ?? [];
+        files.set(id, cards.length === 1 && cards[0]!.id.includes('#')
+          ? [...previous.filter(c => c.id !== cards[0]!.id), ...cards] : cards);
+      }
       this.#seen = this.#store.wentOn({ block: 'asset.index', input: 'file', output: 'index' }, { block: 'asset.describe', input: 'index' });
       this.#cards = new Map([...files.values()].flat().map(c => [c.id, c]));
       this.#words?.close();

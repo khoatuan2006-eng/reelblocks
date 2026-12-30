@@ -1,34 +1,39 @@
 import { z } from 'zod';
-import { SentBack, type Bench, type Desk, type Part, type Tool } from '#core';
-import { CutByNumber, CutId, FPS, Mark, MusicDraft, NeedId, type Box, type CutDraft, type FaceWord, type FrameSet, type ScenePack, type ScenePlan, type SceneState, type Taken } from '#contracts';
+import { hashOf, SentBack, type Bench, type Desk, type Part, type Tool } from '#core';
+import { CutId, FPS, Mark, MOODS, MusicDraft, NeedId, type Box, type FrameSet, type ScenePack, type ScenePlan, type SceneState, type Taken } from '#contracts';
 import type { SoundInfo } from '#assets';
-import type { Film, FrameJob, Frames, Spot } from '#engine';
-import { cardsOf, isUndressed, meantBy, recast, undressed } from './locks.ts';
-import { cutNumbered, named } from './numbers.ts';
-import { beatOf, clearFrom, framed, heardIn, inOrder, momentsOf, notesOn, timed, unheard, wrongIn, wrongOverall, type Draft } from './rules.ts';
+import type { Film, FrameJob, Frames, SheetJob, Spot } from '#engine';
+import { ActionByNumber, beatOf, byNumber, changed, Changes, clearFrom, compiled, CutSketch, heardIn, inOrder, momentsOf, named, numbered, Sketch, spanOf, StageByNumber, stagesAt, type SketchByNumber, type TimedCut } from '#sketch';
+import { fewOf, inWords, moodsOf, ofMood } from './faces.ts';
+import { cardsOf, isUndressed, meantBy, newcomers, recast, undressed } from './locks.ts';
+import { notesOn, wrongIn, type Draft } from './rules.ts';
 
 const Text = z.string().trim().min(1);
 const Moment = z.number().min(0).max(1);
-/** Cuts on one overview picture. */
+/** Pictures on one sheet that can still be judged. */
 const ON_ONE = 9;
+const pagesOf = <T>(all: T[], size = ON_ONE): T[][] => Array.from({ length: Math.ceil(all.length / size) }, (_, i) => all.slice(i * size, (i + 1) * size));
 /** Times the director may look at the whole scene and mend it. The look after the last mending ends the work. */
 const ROUNDS = 3;
 
 type Tools = Pick<Desk, 'tool'>;
 /** What there is to draw of a draft. */
-type Drawn = Pick<Draft, 'cuts' | 'marks'>;
+export interface Drawn {
+  cuts: TimedCut[];
+  marks: Mark[];
+}
 
 /** The cuts written so far, as if the beats without a cut did not exist. */
 function filmOf({ cuts, marks }: Drawn, pack: ScenePack): Film {
-  const film = timed(cuts, pack), beats = new Set(film.map(c => c.beat));
-  return { cuts: film, cast: Object.fromEntries(pack.cast.map(c => [c.need.id, c.asset])), marks, timing: { ...pack.timing, beats: pack.timing.beats.filter(b => beats.has(b.beat)) } };
+  const beats = new Set(cuts.map(c => c.beat));
+  return { cuts, cast: Object.fromEntries(pack.cast.map(c => [c.need.id, c.asset])), marks, timing: { ...pack.timing, beats: pack.timing.beats.filter(b => beats.has(b.beat)) } };
 }
-const draw = (desk: Tools, drawn: Drawn, pack: ScenePack, shots: FrameJob['shots'], sheet: boolean): Promise<Frames> =>
-  desk.tool<Frames>('frames.draw', { film: filmOf(drawn, pack), beats: pack.scene.beats, shots, sheet } satisfies FrameJob);
+const draw = (desk: Tools, drawn: Drawn, pack: ScenePack, shots: FrameJob['shots'], sheet: boolean, beats: FrameJob['beats'] = pack.scene.beats): Promise<Frames> =>
+  desk.tool<Frames>('frames.draw', { film: filmOf(drawn, pack), beats, shots, sheet } satisfies FrameJob);
 
 /** Every cut, large, at the moments that show all there is in it. */
 export async function framesOf(desk: Tools, { cuts, marks }: Drawn, pack: ScenePack): Promise<FrameSet> {
-  const heard = heardIn(cuts, pack), film = timed(cuts, pack).map(c => ({ ...c, moments: momentsOf(c) }));
+  const heard = heardIn(cuts, pack), film = cuts.map(c => ({ ...c, moments: momentsOf(c) }));
   const drawn = await draw(desk, { cuts, marks }, pack, film.flatMap(c => c.moments.map(moment => ({ cut: c.id, moment }))), false), pictures = drawn.pictures.values(), faces = drawn.faces.values();
   return {
     scene: pack.scene.id,
@@ -54,20 +59,20 @@ function largest(shots: Frames['faces']): FrameSet['cuts'][number]['faces'] {
 async function outOfSight(desk: Tools, { cuts, marks }: Drawn, pack: ScenePack): Promise<string[]> {
   const seen = await desk.tool<Record<string, string[]>>('frames.seen', { film: filmOf({ cuts, marks }, pack) });
   return pack.scene.beats.flatMap(beat => {
-    const mine = cuts.filter(c => beatOf(c.id) === beat.id), shown = new Set(mine.flatMap(c => [c.place, ...c.things.filter(t => seen[c.id]!.includes(t.name)).map(t => t.what)]));
+    const mine = cuts.filter(c => c.beat === beat.id), shown = new Set(mine.flatMap(c => [c.place, ...c.things.filter(t => seen[c.id]!.includes(t.name)).map(t => t.what)]));
     if (!mine.length) return [];
     return beat.mustSee.filter(m => m.level === 'must').flatMap(m => m.uses.filter(id => !shown.has(id)).map(id => `${m.id} (${m.what}): "${id}" không lọt vào khung hình lúc nào trong ${beat.id}`));
   });
 }
 
 /** The plan as others read it: every cut with its length, every sound with its file. */
-export async function planOf(desk: Tools, { cuts, marks, music }: Omit<Draft, 'cast'>, pack: ScenePack): Promise<ScenePlan> {
+export async function planOf(desk: Tools, { cuts, marks, music }: Drawn & Pick<Draft, 'music'>, pack: ScenePack): Promise<ScenePlan> {
   const known = await soundsOf(desk), taken = new Map<string, Promise<string>>();
   const fileOf = (name: string) => taken.get(name) ?? taken.set(name, desk.tool<string>('sounds.take', { name })).get(name)!;
   const withFiles = <T extends { name: string }>(list: T[]) => Promise.all(list.map(async s => ({ ...s, file: await fileOf(s.name) })));
   return {
     scene: pack.scene.id,
-    cuts: await Promise.all(timed(cuts, pack).map(async c => ({ ...c, sounds: await withFiles(c.sounds) }))),
+    cuts: await Promise.all(cuts.map(async c => ({ ...c, sounds: await withFiles(c.sounds) }))),
     marks,
     music: (await withFiles(music)).map(m => ({ ...m, kind: known.find(s => s.name === m.name)?.kind === 'place' ? 'place' : 'music' })),
   };
@@ -79,7 +84,7 @@ export const soundsOf = (desk: Tools): Promise<SoundInfo[]> => desk.tool('sounds
 export function looksOf(calls: Desk['calls']): { looks: number; changed: boolean } {
   let looks = 0, changed = true, touched = false;
   for (const { tool, input } of calls) {
-    if (tool === 'plan.put_cut' || tool === 'plan.drop_cut') changed = touched = true;
+    if (['stage.put', 'action.put', 'cut.put', 'plan.set_effects', 'plan.change', 'plan.drop'].includes(tool)) changed = touched = true;
     else if (tool === 'cast.mark' && input.spots?.length) changed = true;
     else if (tool === 'plan.overview' && changed) looks++, changed = false;
   }
@@ -90,100 +95,232 @@ export function looksOf(calls: Desk['calls']): { looks: number; changed: boolean
 export const knownMarks = ({ cast }: ScenePack, before: SceneState | null): Mark[] =>
   (before?.marks ?? []).filter(m => cast.some(c => c.need.id === m.what && c.asset.pictures.some(p => p.name === m.picture)));
 
-/** Where the director works: cuts are written and seen one at a time (BLUEPRINT 9.2). */
+/** What nobody has to read, because leaving it out means the same. */
+const PLAIN: Record<string, unknown> = { tilt: 0, opacity: 1, life: 'still', dx: 0, dy: 0, closer: 1, plus: 0, nth: 1, at: 0, until: 1, volume: 1, strength: 1, held: true, over: 'picture', enter: 'cut', how: 'ease' };
+const terse = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(terse);
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(Object.entries(value).filter(([key, v]) => v !== null && v !== false && !(Array.isArray(v) && !v.length) && PLAIN[key] !== v).map(([key, v]) => [key, terse(v)]));
+};
+/** An action says all it says: letting go is `on: null`. */
+const inFull = ({ start, ...action }: SketchByNumber['actions'][number]) => ({ ...action, start: terse(start) });
+const written = ({ stages, actions, cuts, effects, sounds, music }: SketchByNumber): string =>
+  [...stages.map(s => `Sân khấu: ${JSON.stringify(terse(s))}`), ...actions.map(a => `Hành động: ${JSON.stringify(inFull(a))}`), ...cuts.map(c => `Cut: ${JSON.stringify(terse(c))}`), ...effects.map((e, i) => `effects.${i}: ${JSON.stringify(terse(e))}`), ...sounds.map((s, i) => `sounds.${i}: ${JSON.stringify(terse(s))}`), ...music.map((m, i) => `music.${i}: ${JSON.stringify(terse(m))}`)].join('\n');
+
+const WIDE = { from: { x: 640, y: 360, zoom: 1 }, to: null, how: 'ease' } as const;
+/** A place as it is through the whole scene, seen from one spot: a cut for every beat. */
+const wideOf = (sketch: Sketch, place: string, pack: ScenePack): TimedCut[] =>
+  compiled({ ...sketch, cuts: pack.scene.beats.map(b => ({ id: `${b.id}.1`, start: null, place, camera: WIDE, enter: 'cut', tweaks: [], words: [], effects: [] })) }, pack).cuts;
+
+/** Where a frame of the scene falls. */
+function shotAt(cuts: TimedCut[], frame: number): { cut: string; moment: number } {
+  let start = 0;
+  for (const { id, frames } of cuts) {
+    if (frame < start + frames) return { cut: id, moment: Math.round((1000 * (frame - start)) / (frames - 1)) / 1000 };
+    start += frames;
+  }
+  return { cut: cuts.at(-1)!.id, moment: 1 };
+}
+
+/** The ids of cuts that look otherwise than before, and of those that came or went. */
+function differing(before: TimedCut[], after: TimedCut[]): string[] {
+  const seen = (cuts: TimedCut[]) => new Map(cuts.map(c => [c.id, hashOf({ ...c, sounds: [] })])), [old, now] = [seen(before), seen(after)];
+  return [...new Set([...old.keys(), ...now.keys()])].filter(id => old.get(id) !== now.get(id)).sort((a, b) => inOrder({ id: a }, { id: b }));
+}
+
+const withThese = <T>(old: T[], given: T[], key: (one: T) => string): T[] => [...old.map(o => given.find(g => key(g) === key(o)) ?? o), ...given.filter(g => !old.some(o => key(o) === key(g)))];
+
+/** Where the director works. It says once what is there and what happens, then where to look from, and sees all of it (BLUEPRINT 9.2). */
 export function openBench({ pack, before }: { pack: ScenePack; before: SceneState | null }, desk: Desk, earlier: Draft | undefined): Omit<Required<Bench<Draft>>, 'says'> & Pick<Bench, 'says'> {
-  const swapped = earlier ? recast(earlier, pack.cast) : [], kept = earlier && undressed(earlier, swapped, pack.cast);
-  let cuts = [...(kept?.cuts ?? [])], marks = [...(kept?.marks ?? knownMarks(pack, before))], music = earlier?.music ?? [];
+  const { cast } = pack, swapped = earlier ? recast(earlier, cast) : [], added = earlier ? newcomers(earlier, pack) : [];
+  const { cast: _, ...kept } = earlier ? undressed(earlier, swapped, cast) : { cast: {}, stages: [], actions: [], effects: [], sounds: [], cuts: [], marks: knownMarks(pack, before), music: [] };
+  let now: Sketch = kept, film = compiled(now, pack, true).cuts;
   // Nothing is wrong with a cut nobody had a word for, so it stays shut.
-  const said = desk.notes.length ? meantBy(desk.notes, cuts) : new Set<string>(), old = new Set(cuts.map(c => c.id));
-  const open = new Set([...cuts.filter(c => said.has(c.id) || isUndressed(c)).map(c => c.id)]);
-  const shut = () => cuts.filter(c => old.has(c.id) && !open.has(c.id)).map(c => c.id);
-  const mayTouch = async (id: string) => {
-    const now = cuts.find(c => c.id === id), beside = cuts.filter(c => beatOf(c.id) === beatOf(id));
-    // A new cut takes time from the others of its beat.
-    const free = now ? !shut().includes(id) : !beside.length || beside.some(c => !shut().includes(c.id));
-    if (free || (now && wrongIn(now, pack, await soundsOf(desk), marks).length)) return;
-    throw Error(`${now ? id : `${beatOf(id)} (mọi cut của beat này)`} đang khóa: không ai góp ý về nó. Thật sự phải đổi thì gọi plan.open kèm lý do`);
-  };
+  const old = film.map(c => c.id), said = desk.notes.length ? meantBy(desk.notes, film) : new Set<string>();
+  const open = new Set(film.filter(c => said.has(c.id) || isUndressed(c) || added.some(a => a.beats.includes(c.beat))).map(c => c.id));
+  const shut = () => old.filter(id => !open.has(id) && film.some(c => c.id === id));
+
   const seconds = (frames: number) => `${(frames / FPS).toFixed(1)} giây`;
+  const whenIs = (frame: number): string => {
+    let start = 0;
+    for (const { beat, frames } of pack.timing.beats) {
+      if (frame < start + frames) return `${beat} giây ${((frame - start) / FPS).toFixed(1)}`;
+      start += frames;
+    }
+    return 'cuối cảnh';
+  };
   const plan = (): string => {
-    const lines = timed(cuts, pack).map(c => `${c.id} (${seconds(c.frames)})`), open = pack.scene.beats.filter(b => !cuts.some(c => c.id.startsWith(`${b.id}.`))).map(b => b.id);
-    return `Trên bàn: ${lines.join(', ') || 'chưa có cut nào'}.${open.length ? ` Chưa dựng: ${open.join(', ')}.` : ' Mọi beat đều có cut.'}`;
+    const left = pack.scene.beats.filter(b => !now.cuts.some(c => beatOf(c.id) === b.id)).map(b => b.id);
+    return `Trên bàn: ${now.stages.length} sân khấu, ${now.actions.length} hành động, cut ${film.map(c => `${c.id} (${seconds(c.frames)})`).join(', ') || 'chưa có'}.${left.length ? ` Chưa có cut: ${left.join(', ')}.` : ' Mọi beat đều có cut.'}`;
+  };
+  /** How a stage stands at a frame, a line for each thing. */
+  const stood = (frame: number, places?: string[]): string => stagesAt(now, pack, frame).filter(s => !places || places.includes(s.place)).map(({ place, things }) =>
+    `Sân khấu ${place} lúc ${whenIs(frame)}:\n${things.map(t => {
+      const { picture, face } = numbered(t, cast, t.what), where = t.on !== null && t.spot !== null ? `ở "${t.spot}" của ${t.on}` : `(${Math.round(t.x)}, ${Math.round(t.y)})${t.on ? ` dính vào ${t.on}` : ''}`;
+      return `- ${t.name}: hình ${picture}${face ? `, mặt ${face}` : ''}, ${where}, cỡ ${Math.round(t.size)}`;
+    }).join('\n') || '- trống'}`).join('\n');
+  /** How long a cut is, how close its camera is, and what is read over it. */
+  const listen = (id: string): string => {
+    const { frames, camera: { from, to } } = film.find(c => c.id === id)!;
+    return `${id}: ${seconds(frames)}, ${to ? `máy phóng từ ${from.zoom} tới ${to.zoom} lần` : `máy không đi, phóng ${from.zoom} lần`}. Nghe đọc: ${heardIn(film, pack).get(id) || '(không có lời)'}`;
+  };
+  const need = (id: string) => {
+    if (!film.some(c => c.id === id)) throw Error(`Chưa có cut ${id}. ${plan()}`);
   };
   /** Mending has an end, or a director that is never content would never hand in. What cannot be handed in may always be mended. */
   const mayMend = async () => {
-    if (looksOf(desk.calls).looks > ROUNDS && !wrongOverall({ cuts, marks, music }, pack, await soundsOf(desk)).length) throw Error(`Đã hết ${ROUNDS} vòng sửa. Gọi submit để nộp bản đang có trên bàn.`);
+    if (looksOf(desk.calls).looks > ROUNDS && !wrongIn(now, pack, await soundsOf(desk)).length) throw Error(`Đã hết ${ROUNDS} vòng sửa. Gọi submit để nộp bản đang có trên bàn.`);
   };
-  const listen = (id: string): string => `${id} nghe đọc: ${heardIn(cuts, pack).get(id) || '(không có lời)'}`;
-  const need = (id: string) => {
-    if (!cuts.some(c => c.id === id)) throw Error(`Chưa có cut ${id}. ${plan()}`);
-  };
+  const asPictures = (pictures: string[]): Part[] => pictures.map(picture => ({ picture }));
   const tool = <I extends z.ZodType>(name: string, about: string, input: I, call: (input: z.output<I>) => Promise<Part[]>, loose = false): Tool => ({ name, version: 1, offer: { about, input, loose }, call });
 
+  interface Showing {
+    /** Cuts to show at every moment that counts, and to be told what is read over them. Others that changed are shown by their middles. */
+    whole?: string[];
+    /** Seen from afar, before the cuts. */
+    first?: (sketch: Sketch) => Promise<Part[]>;
+    says?: () => string[];
+  }
+  /** Puts the scene on the table as it would be then, or refuses and leaves it as it was, and shows what looks otherwise now. */
+  const settle = async (asked: SketchByNumber, { whole = [], first, says }: Showing): Promise<Part[]> => {
+    const refuse = (wrong: string[]) => {
+      if (wrong.length) throw Error(`Chưa ghi gì:\n- ${[...new Set(wrong)].slice(0, 12).join('\n- ')}`);
+    };
+    const { sketch, wrong } = named(asked, cast);
+    refuse(wrong);
+    // What was wrong before may be put right one by one.
+    const known = await soundsOf(desk), had = wrongIn(now, pack, known, true), left = wrongIn(sketch, pack, known, true);
+    refuse(left.filter(w => !had.includes(w)));
+    const next = compiled(sketch, pack, true).cuts, touched = differing(film, next), closed = film.length ? touched.filter(id => shut().includes(id)) : [];
+    if (closed.length) throw Error(`Chưa ghi gì: làm vậy thì ${closed.join(', ')} cũng đổi, mà các cut đó đang khóa vì không ai góp ý. Chỉ muốn đổi trong một cut thì dùng tweaks của cut đó. Thật sự phải đổi thì gọi plan.open kèm lý do`);
+
+    const drawn = { cuts: next, marks: sketch.marks }, ready = next.filter(c => !isUndressed(c)).map(c => c.id), pictures: string[] = [], cropped: Frames['cropped'] = [];
+    const large = whole.filter(id => ready.includes(id)).flatMap(id => momentsOf(next.find(c => c.id === id)!).map(moment => ({ cut: id, moment })));
+    const middles = touched.filter(id => ready.includes(id) && !whole.includes(id)), few = middles.slice(0, ON_ONE);
+    for (const page of [...pagesOf(large, large.length <= 8 ? 4 : ON_ONE), ...(few.length ? [few.map(cut => ({ cut, moment: 0.5 }))] : [])]) {
+      const done = await draw(desk, drawn, pack, page, true);
+      pictures.push(...done.pictures);
+      cropped.push(...done.cropped);
+    }
+    refuse(cropped.map(c => `${c.cut}: mép khung cắt mất chữ "${c.text}"`));
+    const afar = first && !left.length ? await first(sketch) : [];
+    [now, film] = [sketch, next];
+
+    const shown = film.filter(c => [...whole, ...middles].includes(c.id)), told = (list: (c: TimedCut) => string[]) => [...new Set(shown.flatMap(c => list(c).map(line => `${c.id}: ${line}`)))];
+    const notes = told(c => notesOn(c, pack)), worn = shown.map(c => ({ id: c.id, faces: facesIn(c, pack) })).filter(c => c.faces.length);
+    return [
+      { text: [
+        plan(),
+        ...(left.length ? [`Còn phải sửa mới nộp được:\n- ${left.slice(0, 12).join('\n- ')}`] : []),
+        ...(left.length ? [] : (says?.() ?? [])),
+        ...whole.map(listen),
+        ...(middles.length ? [`Cut khác cũng đổi hình: ${middles.join(', ')}${middles.length > few.length ? `. Chỉ hiện ${few.length} cut đầu` : ''}`] : []),
+        ...(worn.length ? [`Mặt đang dùng:\n${worn.map(c => `- ${c.id}: ${c.faces.map(f => `${f.who} ${f.n}`).join(', ')}`).join('\n')}\nNgười đã tả chúng từ hình viết:\n- ${[...new Set(worn.flatMap(c => c.faces.map(f => `"${f.who}" mặt số ${f.n}: ${f.told}`)))].join('\n- ')}`] : []),
+        ...(notes.length ? [`Số đo để bạn cân nhắc, không phải lỗi:\n- ${notes.join('\n- ')}`] : []),
+      ].join('\n') },
+      ...afar, ...asPictures(pictures),
+    ];
+  };
+
+  /** Actions as they go by, seen from afar. */
+  const strip = async (sketch: Sketch, ids: string[]): Promise<Part[]> => {
+    const parts: Part[] = [], each = ids.length === 1 ? 6 : ids.length <= 3 ? 3 : 2;
+    for (const { place } of sketch.stages) {
+      const wide = wideOf(sketch, place, pack), here = sketch.actions.filter(a => ids.includes(a.id) && placeOf(sketch, a) === place);
+      const shots = here.flatMap(a => {
+        const [from, until] = spanOf(sketch, pack, a.id), count = until - from < 2 ? 1 : each;
+        return Array.from({ length: count }, (_, i) => ({ id: a.id, frame: Math.min(pack.timing.frames - 1, Math.round(count === 1 ? from + 6 : from + ((until - from) * i) / (count - 1))) }));
+      });
+      for (const page of pagesOf(shots)) {
+        const { pictures } = await draw(desk, { cuts: wide, marks: sketch.marks }, pack, page.map(s => shotAt(wide, s.frame)), true, []);
+        parts.push({ text: `Cả nơi ${place}, các ô từ trái sang phải, trên xuống dưới: ${page.map((s, i) => `${i + 1}. ${s.id}, ${whenIs(s.frame)}`).join('; ')}` }, ...asPictures(pictures));
+      }
+    }
+    return parts;
+  };
+  const lastOf = (ids: string[]) => Math.max(0, ...ids.map(id => spanOf(now, pack, id)[1]));
+  const told = () => byNumber(now, cast);
+
   const tools = [
-    tool('plan.put_cut', 'Ghi một cut lên bàn, thay cut cùng mã nếu đã có. Nhận lại ảnh đầu, giữa, cuối của cut, thêm ảnh ở những lúc có thứ chỉ hiện thoáng qua, và ảnh giữa có thước tọa độ của bối cảnh. Có lỗi thì cut không được ghi.', CutByNumber, async asked => {
+    tool('stage.put', 'Bày một nơi: nền, và mọi người, đồ vật ở đó khi cảnh bắt đầu. Khai một lần, mọi cut ở nơi này dùng chung, và chúng giữ nguyên tới khi có hành động đổi chúng. Gọi lại cùng nơi thì bày lại từ đầu. Nhận lại ảnh toàn nơi kèm thước tọa độ.', StageByNumber, async stage => {
       await mayMend();
-      await mayTouch(asked.id);
-      const inNames = named(asked, pack.cast);
-      if (inNames.wrong.length) throw Error(`Chưa ghi ${asked.id}:\n- ${[...new Set(inNames.wrong)].join('\n- ')}`);
-      const { cut, moved } = framed(inNames.cut);
-      const wrong = wrongIn(cut, pack, await soundsOf(desk), marks);
-      const next = [...cuts.filter(c => c.id !== cut.id), cut].sort(inOrder);
-      const short = timed(next, pack).filter(c => c.frames < 1);
-      if (short.length) wrong.push(`không đủ khung hình cho ${short.map(c => c.id).join(', ')}: tăng share hoặc bớt cut`);
-      if (wrong.length) throw Error(`Chưa ghi ${cut.id}:\n- ${wrong.join('\n- ')}`);
-      const shots = momentsOf(timed(next, pack).find(c => c.id === cut.id)!).map((moment): FrameJob['shots'][number] => ({ cut: cut.id, moment })), ruler = { cut: cut.id, moment: 0.5, ruler: true };
-      // Four go on one picture and can still be judged. When there are more, the one with the ruler gets a picture of its own.
-      const { pictures, cropped } = await draw(desk, { cuts: next, marks }, pack, shots.length < 4 ? [...shots, ruler] : shots, true);
-      if (cropped.length) throw Error(`Chưa ghi ${cut.id}: mép khung cắt mất chữ ${cropped.map(c => `"${c.text}"`).join(', ')}`);
-      if (shots.length > 3) pictures.push(...(await draw(desk, { cuts: next, marks }, pack, [ruler], false)).pictures);
-      cuts = next;
-      const notes = [...moved, ...notesOn(cut, cuts, before, pack)], worn = facesIn(cut, pack);
-      return [{ text: [plan(), listen(cut.id), ...(worn.length ? [`Mặt đang dùng, theo người đã tả chúng từ hình:\n- ${worn.join('\n- ')}`] : []), ...(notes.length ? [`Số đo để bạn cân nhắc, không phải lỗi:\n- ${notes.join('\n- ')}`] : [])].join('\n') }, ...pictures.map(picture => ({ picture }))];
+      const then = before?.places.find(p => p.place === stage.place)?.things.filter(t => !stage.things.some(s => s.name === t.name)).map(t => t.name) ?? [];
+      return settle({ ...told(), stages: withThese(told().stages, [stage], s => s.place) }, {
+        first: async sketch => {
+          const wide = wideOf(sketch, stage.place, pack);
+          return asPictures((await draw(desk, { cuts: wide, marks: sketch.marks }, pack, [{ cut: wide[0]!.id, moment: 0, ruler: true }], false, [])).pictures);
+        },
+        says: () => (then.length ? [`Cuối cảnh trước còn ở đây mà bây giờ không có: ${then.join(', ')}`] : []),
+      });
     }, true),
-    tool('plan.drop_cut', 'Bỏ một cut khỏi bàn.', z.object({ id: CutId }), async ({ id }) => {
-      need(id);
+    tool('action.put', 'Ghi một hay nhiều hành động: ai, bắt đầu ở chữ nào trong lời đọc hoặc sau hành động nào, kéo dài mấy giây, đổi gì. Kết quả giữ nguyên về sau, qua mọi cut. Cùng id thì thay hành động cũ. Nhận lại dải hình của chúng nhìn từ xa, và trạng thái sân khấu sau đó.', z.object({ actions: z.array(ActionByNumber).min(1).max(40) }), async ({ actions }) => {
       await mayMend();
-      await mayTouch(id);
-      cuts = cuts.filter(c => c.id !== id);
-      return [{ text: plan() }];
-    }),
-    tool('plan.open', 'Mở khóa một cut không ai góp ý, khi nó phải đổi theo cut khác. Chỉ cần lúc sửa bài cũ.', z.object({ id: CutId, why: Text }), async ({ id }) => {
-      need(id);
-      open.add(id);
-      return [{ text: `Đã mở ${id}. Chỉ đổi đúng điều vừa nêu.` }];
-    }),
-    tool('plan.set_music', 'Đặt nhạc nền và tiếng nền của cả cảnh, thay toàn bộ danh sách cũ. "until" là cut cuối còn nghe, null là đến hết cảnh. Nhạc tự nhỏ đi khi có lời đọc.', z.object({ music: MusicDraft }), async given => {
-      const known = await soundsOf(desk), wrong = given.music.flatMap(m => unheard(m.name, false, known));
-      if (wrong.length) throw Error(`Chưa đặt nhạc: ${wrong.join('; ')}`);
-      music = given.music;
-      return [{ text: `Đã đặt ${music.length} lớp nhạc.` }];
+      const ids = actions.map(a => a.id);
+      return settle({ ...told(), actions: withThese(told().actions, actions, a => a.id) }, { first: sketch => strip(sketch, ids), says: () => [stood(lastOf(ids), [...new Set(now.actions.filter(a => ids.includes(a.id)).map(a => placeOf(now, a)))])] });
     }, true),
-    tool('plan.view', 'Xem một thời điểm của một cut ở cỡ lớn, kèm nguyên văn cut đang nằm trên bàn để sửa tiếp từ đó. moment từ 0 đến 1. ruler: vẽ thêm thước tọa độ của bối cảnh.', z.object({ cut: CutId, moment: Moment, ruler: z.boolean().default(false) }), async ({ cut, moment, ruler }) => {
-      need(cut);
-      const now = cuts.find(c => c.id === cut)!, whole = { text: JSON.stringify(cutNumbered(now, pack.cast)) };
-      if (isUndressed(now)) return [whole, { text: 'Số 0 là hình hay mặt của tranh cũ, không còn nữa: chọn số mới trong cast.look. Mọi thứ khác giữ nguyên. Ghi lại cut rồi mới có ảnh.' }];
-      return [whole, ...(await draw(desk, { cuts, marks }, pack, [{ cut, moment, ruler }], false)).pictures.map(picture => ({ picture }))];
+    tool('cut.put', 'Đặt máy quay: một hay nhiều cut, mỗi cut bắt đầu ở chữ nào, nhìn vào ai, cỡ khung nào, kèm chữ vẽ và hiệu ứng riêng của nó. Cut không dời được gì trên sân khấu. Cùng id thì thay cut cũ. Nên ghi trọn các cut của một hay vài beat trong một lần gọi. Nhận lại ảnh của từng cut ở những lúc đáng xem.', z.object({ cuts: z.array(CutSketch).min(1).max(12) }), async ({ cuts }) => {
+      await mayMend();
+      return settle({ ...told(), cuts: withThese(told().cuts, cuts, c => c.id).sort(inOrder) }, { whole: cuts.map(c => c.id) });
+    }, true),
+    tool('plan.set_effects', 'Đặt hiệu ứng của nơi chốn chạy qua nhiều cut, như mưa, sương, đèn, thay toàn bộ danh sách cũ. Hiệu ứng của riêng một cut thì ghi trong cut đó.', z.object({ effects: Sketch.shape.effects.unwrap() }), async ({ effects }) => {
+      await mayMend();
+      return settle({ ...told(), effects }, {});
+    }, true),
+    tool('plan.set_sounds', 'Đặt âm thanh của cả cảnh. sounds: tiếng động ngắn, mỗi tiếng bắt đầu ở một chữ hoặc sau một hành động. music: nhạc nền và tiếng nền; "until" là cut cuối còn nghe, null là đến hết cảnh, nhạc tự nhỏ đi khi có lời đọc. Danh sách nào được gửi thì thay toàn bộ danh sách cũ đó.', z.object({ sounds: Sketch.shape.sounds.unwrap().optional(), music: MusicDraft.optional() }), async ({ sounds, music }) => settle({ ...told(), ...(sounds && { sounds }), ...(music && { music }) }, {}), true),
+    tool('plan.change', 'Đổi vài chỗ của những gì đã ghi, mọi thứ khác giữ nguyên. Một lần gọi đổi được nhiều chỗ ở sân khấu, hành động và cut. Mọi cut chịu ảnh hưởng tự đổi theo, và bạn nhận lại ảnh giữa của chúng. Có một lỗi thì không chỗ nào bị đổi.', z.object({ changes: Changes }), async ({ changes }) => {
+      await mayMend();
+      const made = changed(told(), changes);
+      if (made.wrong.length) throw Error(`Chưa đổi gì:\n- ${made.wrong.join('\n- ')}`);
+      return settle(made.sketch, {});
+    }, true),
+    tool('plan.drop', 'Bỏ các hành động và các cut khỏi bàn, theo id.', z.object({ actions: z.array(Text).default([]), cuts: z.array(CutId).default([]) }), async ({ actions, cuts }) => {
+      await mayMend();
+      const none = [...actions.filter(id => !now.actions.some(a => a.id === id)), ...cuts.filter(id => !now.cuts.some(c => c.id === id))];
+      if (none.length) throw Error(`Trên bàn không có ${none.join(', ')}`);
+      return settle({ ...told(), actions: told().actions.filter(a => !actions.includes(a.id)), cuts: told().cuts.filter(c => !cuts.includes(c.id)) }, {});
+    }),
+    tool('plan.open', 'Mở khóa những cut không ai góp ý, khi chúng phải đổi theo chỗ bị góp ý. Chỉ cần lúc sửa bài cũ.', z.object({ cuts: z.array(CutId).min(1), why: Text }), async ({ cuts }) => {
+      cuts.forEach(need);
+      cuts.forEach(id => open.add(id));
+      return [{ text: `Đã mở ${cuts.join(', ')}. Chỉ đổi đúng điều vừa nêu.` }];
+    }),
+    tool('plan.read', 'Đọc lại nguyên văn mọi thứ đang nằm trên bàn. Trường để mặc định thì không in ra.', z.object({}), async () => [{ text: `${plan()}\n${written(told())}${film.some(isUndressed) ? '\nSố 0 là hình hay mặt của tranh cũ, không còn nữa: chọn số mới trong cast.look. Mọi thứ khác giữ nguyên.' : ''}` }]),
+    tool('plan.view', 'Xem một thời điểm của một cut ở cỡ lớn, kèm trạng thái sân khấu lúc đó. moment từ 0 đến 1. ruler: vẽ thêm thước tọa độ của nơi chốn.', z.object({ cut: CutId, moment: Moment, ruler: z.boolean().default(false) }), async ({ cut: id, moment, ruler }) => {
+      need(id);
+      const at = film.findIndex(c => c.id === id), cut = film[at]!, start = pack.timing.beats.slice(0, pack.timing.beats.findIndex(b => b.beat === cut.beat)).reduce((sum, b) => sum + b.frames, 0) + film.slice(0, at).filter(c => c.beat === cut.beat).reduce((sum, c) => sum + c.frames, 0);
+      const text = [JSON.stringify(terse(now.cuts.find(c => c.id === id))), stood(start + Math.round(moment * (cut.frames - 1)), [cut.place])].join('\n');
+      if (isUndressed(cut)) return [{ text: `${text}\nSố 0 là hình hay mặt của tranh cũ, không còn nữa: chọn số mới trong cast.look rồi mới có ảnh.` }];
+      return [{ text }, ...asPictures((await draw(desk, { cuts: film, marks: now.marks }, pack, [{ cut: id, moment, ruler }], false)).pictures)];
     }),
     tool('plan.overview', 'Xem cả cảnh: ảnh giữa của mọi cut theo thứ tự. Dùng để soát mạch, nhịp và bố trí. Phải xem sau lần sửa cuối thì mới nộp được.', z.object({}), async () => {
-      if (!cuts.length) throw Error(plan());
-      const bare = cuts.filter(isUndressed).map(c => c.id);
-      if (bare.length) throw Error(`Chưa xem cả cảnh được: ${bare.join(', ')} còn dùng hình của tranh cũ. Chọn hình mới cho các cut đó trước`);
-      const pages = Array.from({ length: Math.ceil(cuts.length / ON_ONE) }, (_, i) => cuts.slice(i * ON_ONE, (i + 1) * ON_ONE));
-      const unseen = pack.cast.filter(({ need }) => pack.scene.present.includes(need.id) && !cuts.some(c => c.things.some(t => t.what === need.id))).map(c => c.need.name);
-      const missed = await outOfSight(desk, { cuts, marks }, pack);
+      if (!film.length) throw Error(plan());
+      const bare = film.filter(isUndressed).map(c => c.id);
+      if (bare.length) throw Error(`Chưa xem cả cảnh được: ${bare.join(', ')} còn dùng hình của tranh cũ. Chọn hình mới trước`);
+      const unseen = cast.filter(({ need }) => pack.scene.present.includes(need.id) && !film.some(c => c.things.some(t => t.what === need.id))).map(c => c.need.name);
+      const drawn = { cuts: film, marks: now.marks }, missed = await outOfSight(desk, drawn, pack);
       const { looks, changed } = looksOf(desk.calls), left = ROUNDS + 1 - (changed || !looks ? looks + 1 : looks);
       const rounds = left > 0 ? `Còn ${left} vòng sửa: sửa chỗ yếu nhất rồi xem lại cả cảnh, hoặc nộp nếu đã ổn.` : 'Đã hết vòng sửa: gọi submit để nộp.';
-      const drawn: Part[] = [{ text: [plan(), rounds, ...cuts.map(c => listen(c.id)), ...(unseen.length ? [`Có mặt mà chưa cut nào cho thấy: ${unseen.join(', ')}`] : []), ...(missed.length ? [`Đo vị trí thì thấy còn thiếu (bỏ qua nếu hình khác đã vẽ sẵn thứ đó):\n- ${missed.join('\n- ')}`] : [])].join('\n') }];
-      for (const page of pages) drawn.push(...(await draw(desk, { cuts, marks }, pack, page.map(c => ({ cut: c.id, moment: 0.5 })), true)).pictures.map(picture => ({ picture })));
-      return drawn;
+      const parts: Part[] = [{ text: [plan(), rounds, ...film.map(c => listen(c.id)), ...(unseen.length ? [`Có mặt mà chưa cut nào cho thấy: ${unseen.join(', ')}`] : []), ...(missed.length ? [`Đo vị trí thì thấy còn thiếu (bỏ qua nếu hình khác đã vẽ sẵn thứ đó):\n- ${missed.join('\n- ')}`] : [])].join('\n') }];
+      for (const page of pagesOf(film)) parts.push(...asPictures((await draw(desk, drawn, pack, page.map(c => ({ cut: c.id, moment: 0.5 })), true)).pictures));
+      return parts;
     }),
-    tool('cast.look', 'Xem mọi hình (dáng) hoặc mọi mặt của một vai hay đồ vật. Số ở góc mỗi ô là số để ghi vào "picture" và "face".', z.object({ need: NeedId, show: z.enum(['pictures', 'faces']) }), async ({ need: id, show }) => {
+    tool('cast.look', 'Xem mọi hình (dáng) hoặc mọi mặt của một vai hay đồ vật. Số ở góc mỗi ô là số để ghi vào "picture" và "face". Vai có quá nhiều mặt thì cho thấy trước vài mặt của mỗi cảm xúc; ghi thêm mood để xem hết các mặt của một cảm xúc.', z.object({ need: NeedId, show: z.enum(['pictures', 'faces']), mood: z.enum(MOODS).optional() }), async ({ need: id, show, mood }) => {
       const asset = pack.cast.find(c => c.need.id === id)?.asset;
       if (!asset) throw Error(`Cảnh không có "${id}". Có: ${pack.cast.map(c => c.need.id).join(', ')}`);
       if (!asset[show].length) return [{ text: 'Mặt đã vẽ liền vào hình. Để face là null.' }];
-      const pictures = await desk.tool<string[]>('cast.sheet', { asset, show } satisfies { asset: Taken; show: 'pictures' | 'faces' });
-      return [{ text: `${asset[show].length} ${show === 'faces' ? 'mặt' : 'hình'}, đánh số từ trái sang phải, trên xuống dưới, trên ${pictures.length} ảnh.${show === 'faces' ? toldFaces(asset) : ''}` }, ...pictures.map(picture => ({ picture }))];
+      if (show === 'pictures') {
+        const pictures = await desk.tool<string[]>('cast.sheet', { asset, show } satisfies SheetJob);
+        return [{ text: `${asset.pictures.length} hình, đánh số từ trái sang phải, trên xuống dưới, trên ${pictures.length} ảnh.` }, ...asPictures(pictures)];
+      }
+      const { faces } = asset, wearing = [...now.stages, ...(before?.places ?? [])].flatMap(s => s.things).filter(t => t.what === id).flatMap(t => t.face ?? []);
+      const only = mood ? ofMood(faces, mood) : fewOf(faces, new Set(wearing)), told = only.flatMap(i => (faces[i]!.word ? [`${i + 1}. ${inWords(faces[i]!.word!)}`] : []));
+      if (!only.length) throw Error(`"${id}" không có mặt nào "${mood}". Có: ${moodsOf(faces) || 'chưa ai tả các mặt này'}`);
+      const pictures = await desk.tool<string[]>('cast.sheet', { asset, show, only } satisfies SheetJob), all = only.length === faces.length;
+      return [{ text: [
+        `${all ? `${faces.length} mặt` : `${only.length} trong ${faces.length} mặt`}, từ trái sang phải, trên xuống dưới, trên ${pictures.length} ảnh. Số ở góc ô là số của mặt.`,
+        ...(all || mood ? [] : [`Cả bộ có: ${moodsOf(faces)}. Chưa thấy mặt hợp thì gọi lại, ghi thêm mood.`]),
+        ...(told.length ? [`Lời tả viết từ hình:\n${told.join('\n')}`] : []),
+      ].join('\n') }, ...asPictures(pictures)];
     }),
     tool('cast.mark', 'Đánh dấu chỗ gắn trên một hình của một vai hay đồ vật: bàn tay của một dáng, cán của thanh kiếm. Để spots trống thì chỉ xem hình đó cỡ lớn, kèm thước để đọc x, y. Ghi spots thì các chỗ đó được ghi, thay chỗ cùng tên trên hình đó, và bạn thấy lại chúng trên hình.', z.object({ need: NeedId, picture: z.number().int().min(1), spots: z.array(Mark.omit({ what: true, picture: true })).max(8).default([]) }), async ({ need: id, picture: number, spots }) => {
       const asset = pack.cast.find(c => c.need.id === id)?.asset, picture = asset?.pictures[number - 1];
@@ -193,8 +330,14 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
       const [left, top, right, bottom] = picture.box, off = spots.filter(s => s.x < left || s.x > right || s.y < top || s.y > bottom);
       if (off.length) throw Error(`Chưa đánh dấu: ${off.map(s => `"${s.spot}" (${s.x}, ${s.y})`).join(', ')} nằm ngoài hình. Hình này từ (${Math.round(left)}, ${Math.round(top)}) tới (${Math.round(right)}, ${Math.round(bottom)}) theo thước của cast.mark`);
       const here = (m: Mark) => m.what === id && m.picture === picture.name;
-      marks = [...marks.filter(m => !here(m) || !spots.some(s => s.spot === m.spot)), ...spots.map(s => ({ ...s, what: id, picture: picture.name }))];
-      const known = marks.filter(here).map(({ spot, x, y, tilt }): Spot => ({ spot, x, y, tilt }));
+      if (spots.length) {
+        const marks = [...now.marks.filter(m => !here(m) || !spots.some(s => s.spot === m.spot)), ...spots.map(s => ({ ...s, what: id, picture: picture.name }))];
+        const holding = film.filter(c => shut().includes(c.id) && c.things.some(t => t.what === id && [t.picture, ...t.steps.map(s => s.picture)].includes(picture.name)) && now.marks.some(m => here(m) && spots.some(s => s.spot === m.spot))).map(c => c.id);
+        if (holding.length) throw Error(`Chưa đánh dấu: ${holding.join(', ')} đang khóa mà dùng chỗ này. Thật sự phải dời thì gọi plan.open kèm lý do`);
+        now = { ...now, marks };
+        film = compiled(now, pack, true).cuts;
+      }
+      const known = now.marks.filter(here).map(({ spot, x, y, tilt }): Spot => ({ spot, x, y, tilt }));
       return [{ text: `Hình số ${number} của "${id}": ${known.map(s => `${s.spot} (${s.x}, ${s.y}) hướng ${s.tilt}`).join('; ') || 'chưa đánh dấu chỗ nào'}.` }, { picture: await desk.tool<string>('cast.spots', { asset, picture: picture.name, spots: known }) }];
     }),
     tool('cast.refuse', 'Dừng việc vì tài nguyên đã chọn cho một vai, nơi chốn hay đồ vật không dùng được. Việc sẽ quay về khâu chọn tài nguyên. Chỉ dùng khi không cách dựng nào cứu được.', z.object({ need: NeedId, why: Text }), async ({ need: id, why }) => {
@@ -207,22 +350,18 @@ export function openBench({ pack, before }: { pack: ScenePack; before: SceneStat
     }),
   ];
   const says = earlier && [
-    ...(swapped.length ? [`Đã thay tranh: ${swapped.join(', ')}. Các cut có chúng vẫn giữ máy quay, vị trí, thời điểm, hiệu ứng; hình và mặt cũ đã bị gỡ ra, chỗ gắn cũng vậy.`] : []),
-    `Cut đang mở: ${cuts.map(c => c.id).filter(id => !shut().includes(id)).join(', ') || 'không có'}. Đang khóa: ${shut().join(', ') || 'không có'}.`,
+    ...(added.length ? [`Vừa có thêm tranh: ${added.map(a => `${a.need}${a.beats.length ? ` (${a.beats.join(', ')})` : ''}`).join(', ')}. Bản cũ dựng lúc chưa có nên chưa cho thấy. Đưa vào các beat ghi trong ngoặc, sửa cả dáng, hiệu ứng, máy quay ở đó nếu trước kia phải làm thay cho món thiếu. Cho nó hiện ra bằng một hành động trong beat ấy, hoặc bày sẵn trên sân khấu rồi mở thêm các cut khác thấy nó.`] : []),
+    ...(swapped.length ? [`Đã thay tranh: ${swapped.join(', ')}. Máy quay, vị trí, thời điểm, hiệu ứng vẫn giữ; hình và mặt cũ đã bị gỡ ra (số 0), chỗ gắn cũng vậy.`] : []),
+    `Cut đang mở: ${old.filter(id => open.has(id)).join(', ') || 'không có'}. Đang khóa: ${shut().join(', ') || 'không có'}. Gọi plan.read để đọc nguyên văn.`,
   ].join('\n');
-  return { tools, says, draft: () => ({ cuts, marks, music, cast: cardsOf(pack.cast) }) };
+  return { tools, says, draft: () => ({ ...now, cast: cardsOf(cast) }) };
 }
 
-const inWords = ({ moods, shows }: FaceWord): string => `${moods.join(' hoặc ')} (${shows})`;
-
-/** What is known of the faces of an asset, by their numbers. */
-function toldFaces({ faces }: Taken): string {
-  const told = faces.flatMap(({ word }, i) => (word ? [`${i + 1}. ${inWords(word)}`] : []));
-  return told.length ? `\nLời tả viết từ hình:\n${told.join('\n')}` : '';
-}
+/** The place an action happens at. */
+const placeOf = ({ stages }: Pick<Sketch, 'stages'>, { place, who }: Sketch['actions'][number]): string => place ?? stages.find(s => s.things.some(t => t.name === who))!.place;
 
 /** Every face worn in a cut and what it shows. */
-const facesIn = (cut: CutDraft, { cast }: ScenePack): string[] => cut.things.flatMap(t => {
+const facesIn = (cut: TimedCut, { cast }: ScenePack): { who: string; n: number; told: string }[] => cut.things.flatMap(t => {
   const faces = cast.find(c => c.need.id === t.what)?.asset.faces ?? [], worn = new Set([t.face, ...t.steps.map(s => s.face)]);
-  return faces.flatMap(({ name, word }, i) => (word && worn.has(name) ? [`"${t.name}" mặt số ${i + 1}: ${inWords(word)}`] : []));
+  return faces.flatMap(({ name, word }, i) => (word && worn.has(name) ? [{ who: t.name, n: i + 1, told: inWords(word) }] : []));
 });

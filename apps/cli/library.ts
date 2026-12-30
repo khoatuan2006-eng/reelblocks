@@ -8,7 +8,10 @@
 // npm run library -- faces                   list the kinds of face sets nobody has described yet
 //                          [--limit=10] --usd=0.2   describe one set of each, the commonest first
 // npm run library -- find <phrases, with commas> [--kind=prop]     find files by the meaning of their names, in any language
-// npm run library -- model                   download the model that finds by meaning
+// npm run library -- model                   download local E5 and SigLIP 2 weights
+// npm run library -- vision [--only=…]       prepare thumbnails and image vectors outside film production
+// npm run library -- coverage                count current files, preview cells and prepared vectors
+// npm run library -- search "白猫" "white cat" --kind=role    return a comparison board without an API
 import { parseArgs } from 'node:util';
 import type { EachResult } from '#core';
 import type { AssetIndex, AssetNeed, AssetSheet } from '#contracts';
@@ -24,15 +27,26 @@ const { positionals, values } = parseArgs({ allowPositionals: true, options: { .
 const command = positionals[0];
 const wanted = positionals[1];
 const shapes = values.shape?.split(','), only = values.only?.split(','), limit = values.limit ? Number(values.limit) : undefined;
-if (!(['index', 'broken', 'sheets', 'cards', 'faces'].includes(command ?? '') || (command === 'sheet' && wanted) || (command === 'find' && wanted && ['role', 'place', 'prop'].includes(values.kind)) || command === 'model')) {
-  throw Error('Cách dùng: npm run library -- index | broken | sheet <tên hay mã file> | find <các cụm, cách nhau dấu phẩy> [--kind=role|place|prop] | model | faces [--limit=10] | sheets | cards. Hai lệnh cuối nhận [--shape=sheet,single] [--only=<mã hay tên>] [--limit=200]');
+if (!(['index', 'broken', 'sheets', 'cards', 'faces', 'vision', 'coverage'].includes(command ?? '') || (command === 'sheet' && wanted) || (['find', 'search'].includes(command ?? '') && wanted && ['role', 'place', 'prop'].includes(values.kind)) || command === 'model')) {
+  throw Error('Cách dùng: npm run library -- index | broken | sheet <tên hay mã file> | find <các cụm, cách nhau dấu phẩy> [--kind=role|place|prop] | model | vision | coverage | search <tên tiếng Trung> <mô tả tiếng Anh> [--kind=role|place|prop] | faces [--limit=10] | sheets | cards. Hai lệnh cuối nhận [--shape=sheet,single] [--only=<mã hay tên>] [--limit=200]');
 }
 const thinking = thinkingFrom(values);
 if (command === 'cards' && thinking.usd === undefined && thinking.ide === undefined) throw Error('Viết thẻ cần model: thêm --usd=<trần chi phí>, --ide=<tên model trong IDE> hoặc --agy=<model của Antigravity>');
 
 const services = await openServices(thinking);
 try {
-  if (command === 'sheet') await showSheets(wanted!);
+  if (command === 'vision') {
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) throw Error('--limit phải là số nguyên dương');
+    const drawn = await drawSheets();
+    console.log(await services.gallery.prepare(console.log, new Set(drawn.map(row => row.index.id))));
+  } else if (command === 'coverage') console.log(services.gallery.counts);
+  else if (command === 'search') {
+    if (!positionals[2]) throw Error('Cần cả tên tiếng Trung và mô tả hình tiếng Anh');
+    const parts = await services.runner.tool<import('#core').Part[]>('assets.discover', {
+      kind: values.kind, chinese: wanted!.split(','), english: positionals[2].split(','),
+    });
+    for (const p of parts) console.log('text' in p ? p.text : 'picture' in p ? services.files.pathOf(p.picture) : '');
+  } else if (command === 'sheet') await showSheets(wanted!);
   else if (command === 'sheets') await drawSheets();
   else if (command === 'cards') await writeCards();
   else if (command === 'faces') await describeFaces();

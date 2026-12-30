@@ -6,7 +6,7 @@ import { Runner, Store, WorkDesk } from '#core';
 import type { StoryFacts } from '#contracts';
 import { openBench } from '../blocks/story.facts/bench.ts';
 import facts from '../blocks/story.facts/block.ts';
-import { problemsIn } from '../blocks/story.facts/check.ts';
+import { problemsIn, wrongKnown } from '../blocks/story.facts/check.ts';
 import type { StoryDraft } from '../blocks/story.facts/draft.ts';
 import exam from '../blocks/story.facts/exam/exam.ts';
 import { factsFrom } from '../blocks/story.facts/finish.ts';
@@ -211,4 +211,15 @@ test('every trap of the exam is caught, and named', async () => {
   await caught('Chuyến tàu đêm', s => s.scenes[1]!.present.push('ong-noi'), /chỉ được nhắc tới/);
   await caught('Chuyến tàu đêm', s => s.scenes[4]!.present.push('ba-cu'), /đã biến mất/);
   await caught('Chuyến tàu đêm', s => (s.scenes = [...s.scenes.slice(0, 2), { ...s.scenes[2]!, beats: [...s.scenes[2]!.beats, ...s.scenes[3]!.beats] }, s.scenes[4]!]), /hai cảnh khác nhau/);
+});
+
+test('the reader of a later episode is told who already has a picture, and an id stands for one thing in all of them', () => {
+  const known = [{ id: 'lan', kind: 'role' as const, name: 'Lan', looks: 'Cô gái tóc nâu' }], told = (source: object) => (facts.brief({ source: { title: 'T', text: 'Lan cười.', ...source } })[0] as { text: string }).text;
+  assert.match(told({ known }), /- lan \(role\) Lan: Cô gái tóc nâu/);
+  assert.equal(told({}), 'Truyện: T\n\n1. Lan cười.');
+  const need = (id: string, kind: 'role' | 'prop', name: string) => ({ id, kind, name, looks: 'x', usedBy: null });
+  assert.deepEqual(wrongKnown(known, [need('lan', 'role', 'Cô Lan'), need('hoa', 'prop', 'Hoa lan')]), []);
+  assert.match(wrongKnown(known, [need('lan', 'prop', 'Hoa lan')])[0]!, /đặt mã khác/);
+  assert.match(wrongKnown(known, [need('co-lan', 'role', 'lan')])[0]!, /với mã lan/);
+  assert.deepEqual(wrongKnown(undefined, [need('lan', 'prop', 'Hoa lan')]), []);
 });

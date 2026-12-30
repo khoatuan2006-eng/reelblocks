@@ -1,14 +1,16 @@
 import { createCanvas, type Canvas, type SKRSContext2D as Context } from '@napi-rs/canvas';
 import type { Files, Tool } from '#core';
-import { entryOf, VIEW, type Beat, type Box, type Mark, type Taken } from '#contracts';
+import { entryOf, VIEW, type Box, type Mark, type Taken } from '#contracts';
 import { Theatre } from './draw.ts';
-import { at, facesAt, frameOf, gauge, inPicture, lookAt, through, type Film } from './stage.ts';
+import { at, facesAt, frameOf, inPicture, lookAt, through, type Film } from './stage.ts';
+import type { Told } from './talk.ts';
+import { gauge } from '#sketch';
 import { boxOf, label } from './words.ts';
 
 export interface FrameJob {
   film: Film;
   /** Whose words run along the bottom. */
-  beats: Beat[];
+  beats: Told[];
   /** `moment` goes from 0 to 1, the last frame. While something is left of the cut before, the first clear frame is shown instead. */
   shots: { cut: string; moment: number; ruler?: boolean }[];
   /** All shots side by side on one picture, each with its cut and moment. Otherwise one picture each. */
@@ -29,8 +31,8 @@ export const framesDrawTool = (files: Files): Tool => {
   const stage = new Theatre(files);
   return {
     name: 'frames.draw',
-    version: 5,
-    needs: 'render',
+    version: 6,
+    needs: 'look',
     async call({ film, beats, shots, sheet }: FrameJob): Promise<Frames> {
       const across = !sheet ? 1 : shots.length <= 1 ? 1 : shots.length <= 4 ? 2 : shots.length <= 9 ? 3 : 4, width = VIEW.width / across, height = VIEW.height / across;
       const canvas = sheet ? createCanvas(VIEW.width, height * Math.ceil(shots.length / across)) : null, pictures: string[] = [], faces: Frames['faces'] = [];
@@ -97,15 +99,22 @@ function drawRuler(ctx: Context, film: Film, index: number, local: number): void
   }
 }
 
-/** Tool `cast.sheet`: every pose, or every face on its body, numbered in the order of the asset's own lists. */
+export interface SheetJob {
+  asset: Taken;
+  show: 'pictures' | 'faces';
+  /** Which of them, counted from 0. All when left out. */
+  only?: number[];
+}
+
+/** Tool `cast.sheet`: poses, or faces on their body, each with its number in the asset's own list. */
 export const castSheetTool = (files: Files): Tool => {
   const stage = new Theatre(files);
   return {
     name: 'cast.sheet',
-    version: 3,
-    needs: 'render',
-    async call({ asset, show }: { asset: Taken; show: 'pictures' | 'faces' }): Promise<string[]> {
-      const cells = asset[show], faces = show === 'faces', columns = faces ? 8 : cells.length <= 4 ? cells.length : cells.length <= 10 ? 5 : 7, rows = faces ? 5 : 4;
+    version: 4,
+    needs: 'look',
+    async call({ asset, show, only }: SheetJob): Promise<string[]> {
+      const all = asset[show], numbers = only ?? all.map((_, i) => i), cells = numbers.map(i => all[i]!), faces = show === 'faces', columns = faces ? 8 : cells.length <= 4 ? cells.length : cells.length <= 10 ? 5 : 7, rows = faces ? 5 : 4;
       const w = VIEW.width / columns, h = cells.length <= 4 ? 560 : faces ? 155 : 262, sheets: string[] = [];
       const usual = [...asset.faces].map(f => f.box[2] - f.box[0]).sort((a, b) => a - b)[Math.floor(asset.faces.length / 2)] ?? 0;
       const [face] = asset.faces, body = asset.pictures[0]!;
@@ -127,7 +136,7 @@ export const castSheetTool = (files: Files): Tool => {
           ctx.translate(-cx, -cy);
           for (const part of faces ? [body, cell, ...asset.worn] : [cell, ...(face ? [face] : []), ...asset.worn]) await stage.put(ctx, part);
           ctx.restore();
-          label(ctx, String(from + i + 1), x + 3, y + 3, 16);
+          label(ctx, String(numbers[from + i]! + 1), x + 3, y + 3, 16);
         }
         sheets.push(await jpeg(files, canvas));
       }
@@ -145,7 +154,7 @@ export const castSpotsTool = (files: Files): Tool => {
   return {
     name: 'cast.spots',
     version: 1,
-    needs: 'render',
+    needs: 'look',
     async call({ asset, picture, spots }: { asset: Taken; picture: string; spots: Spot[] }): Promise<string> {
       const canvas = createCanvas(VIEW.width, VIEW.height), ctx = canvas.getContext('2d'), pose = asset.pictures.find(p => p.name === picture)!, [left, top, right, bottom] = pose.box;
       const scale = Math.min((VIEW.width * 0.9) / (right - left), (VIEW.height * 0.9) / (bottom - top)), dx = VIEW.width / 2 - ((left + right) / 2) * scale, dy = VIEW.height / 2 - ((top + bottom) / 2) * scale;

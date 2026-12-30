@@ -13,7 +13,17 @@ export type Cutout = z.infer<typeof Cutout>;
 
 /** An asset taken out of the library, ready to be staged. */
 export const Taken = z.object({
-  card: AssetCard,
+  // Generated art is local to a film. Never accept its id in a library lookup.
+  card: z.union([AssetCard, AssetCard.extend({
+    id: z.string().regex(/^gen_[0-9a-f]{64}$/),
+    file: FileName.regex(/\.svg$/),
+    kind: z.literal('prop'),
+  }), AssetCard.extend({
+    // Added by the user, for this film. No library lookup knows it either.
+    id: z.string().regex(/^own_[0-9a-f]{64}$/),
+    file: FileName.regex(/\.png$/),
+    kind: z.enum(['prop', 'place']),
+  })]),
   canvas: z.tuple([z.number().int().positive(), z.number().int().positive()]),
   /** The poses of a character, the views of a thing, or the one picture of a place. Names differ, also among `faces`. In both lists the usual one comes first. */
   pictures: z.array(Cutout).min(1),
@@ -50,29 +60,29 @@ export const CastChoice = contract(
 );
 export type CastChoice = Of<typeof CastChoice>;
 
-/** What the user wants for a sight that has no asset. Null: not decided, so its scene waits (BLUEPRINT 7.3). */
-const GapAnswer = z.union([
-  z.object({ level: z.literal('nice') }),
-  /** Something else to see in its place. */
-  z.object({ instead: Text }),
-]);
-export type GapAnswer = z.infer<typeof GapAnswer>;
+/** What the user added for needs the library has nothing for. */
+export const AddedAssets = contract('AddedAssets', 1, z.array(z.object({ need: NeedId, asset: Taken })));
+export type AddedAssets = Of<typeof AddedAssets>;
+
+/** What the episodes of a series before this one were cast with. */
+export const KeptAssets = contract('KeptAssets', 1, z.array(z.object({ need: NeedId, kind: z.enum(['role', 'place', 'prop']), name: Text, looks: Text, asset: Taken })));
+export type KeptAssets = Of<typeof KeptAssets>;
 
 /** Something the story must show and nothing can play. */
 const Gap = z.object({
   need: NeedId,
-  lost: z.array(z.object({ mustSee: MustSeeId, scene: SceneId, what: Text, answer: GapAnswer.nullable() })).min(1),
+  lost: z.array(z.object({ mustSee: MustSeeId, scene: SceneId, what: Text })).min(1),
 });
 
 export const CastingLock = contract(
   'CastingLock',
-  5,
+  6,
   z.object({
     choices: z.array(CastChoice.schema),
     gaps: z.array(Gap),
-    /** Scenes none of whose places has a picture. They cannot be built, so the gate does not let them through. */
+    /** Scenes none of whose places has a picture. They cannot be built, and are all the user is asked about a casting. */
     nowhere: z.array(SceneId),
-    /** For the user to judge. They stop nothing. */
+    /** Worth knowing. They stop nothing. */
     remarks: z.array(Text),
   }),
 );
@@ -80,5 +90,7 @@ export type CastingLock = Of<typeof CastingLock>;
 
 /** What a role has to show on its face, in the words of the story. */
 export const Acts = contract('Acts', 1, z.array(z.string()));
+/** What an earlier episode had for this need, or null. */
+export const Kept = contract('Kept', 1, Taken.nullable());
 /** One question for the caster per need. */
-export const CastAsks = contract('CastAsks', 1, z.array(z.object({ id: NeedId, need: AssetNeed.schema, acts: Acts.schema })));
+export const CastAsks = contract('CastAsks', 3, z.array(z.object({ id: NeedId, need: AssetNeed.schema, acts: Acts.schema, kept: Kept.schema })));

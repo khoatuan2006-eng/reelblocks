@@ -59,7 +59,7 @@ export class LocalEmbedder implements Embedder {
 }
 
 /** Downloads what is missing. A file gets its real name only once its hash is the expected one. */
-export async function fetchEmbedder(config: EmbedderConfig, models: string, say: (line: string) => void): Promise<void> {
+export async function fetchEmbedder(config: Pick<EmbedderConfig, 'model' | 'files'>, models: string, say: (line: string) => void): Promise<void> {
   const folder = join(models, config.model);
   mkdirSync(folder, { recursive: true });
   for (const [name, { url, sha256 }] of Object.entries(config.files)) {

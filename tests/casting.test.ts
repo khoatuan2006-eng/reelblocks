@@ -11,7 +11,6 @@ import { assetsCutTool, type CutJob } from '#assets';
 import { AssetShelf, assetsSearchTool, libraryFileTool, LibraryNames, librarySearchTool } from '#knowledge';
 import asksOf from '../blocks/casting.asks/block.ts';
 import cast from '../blocks/asset.cast/block.ts';
-import scout from '../blocks/asset.scout/block.ts';
 import join from '../blocks/casting.join/block.ts';
 import { meanings } from './helpers/meaning.ts';
 
@@ -90,41 +89,6 @@ test('files are found by the meaning of their names, each thing of a name by its
   assert.equal((part as { text: string }).text, `Tìm cho dong-ho:\n«đồng hồ»\n- ${files[1]!.id} 老式手表店 [cảnh nền]\n- ${files[5]!.id} 椅子 [chưa mở]\n«手表» không ra thêm file nào`);
 });
 
-test('the scout hands on files that exist, the best for everyone first, and may leave a need empty only after a search', async () => {
-  const files = library('a', 'b', 'c', 'd'), [a, b, c, d] = files.map(f => f.id) as [string, string, string, string];
-  const { shelf, store } = shelve(), names = new LibraryNames(files, shelf, meanings()), desk = new WorkDesk('thử');
-  // b was looked at as it is now. c was too, but then another file was put in its place.
-  for (const [i, file] of [files[1]!, { ...files[2]!, bytes: 99 }].entries()) {
-    const index = { type: AssetIndex.type, data: { id: file.id, bytes: file.bytes } };
-    store.finishJob({ key: `mo-${i}`, block: 'asset.index@2', run: 'thử', inputs: { file: store.putArtifact(LibraryFile.type, file) } }, { index });
-    store.finishJob({ key: `ta-${i}`, block: 'asset.describe@1', run: 'thử', inputs: { index: store.putArtifact(index.type, index.data) } }, { cards: { type: AssetCards.type, data: { id: file.id, cards: [{ ...card('1', {}), id: file.id, file: file.id }] } } });
-  }
-  const needs = [need({ id: 'lan', name: 'Lan', looks: 'Cô bé' }), need({ id: 'den', kind: 'prop', name: 'Đèn', usedBy: 'lan', quotes: ['Lan thắp đèn.'] }), need({ id: 'bep', kind: 'place', name: 'Bếp' })];
-  const story: StoryFacts = { needs, scenes: [{ id: 'S01', title: 'Một', context, present: ['lan'], beats: [{ id: 'b1', quote: 'a', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'object', what: 'x', uses: ['lan', 'den', 'bep'], level: 'must' }] }] }] };
-  const done = new Runner({ store: new Store(':memory:'), tools: [librarySearchTool(names), libraryFileTool(names)], limits: {}, thinkerFor: () => desk }).run(scout, { story });
-  await new Promise(r => setImmediate(r));
-  const { id } = desk.status()[0]!, said = (r: { parts: Part[] }) => r.parts.map(p => ('text' in p ? p.text : '')).join('\n');
-  assert.match(said({ parts: scout.brief({ story }) }), /- den \[prop: đồ vật\] Đèn, của Lan\..* Lời truyện: "Lan thắp đèn\."/);
-  const submit = (finds: Record<string, string[]>) => desk.use(id, 'submit', { finds: Object.entries(finds).map(([need, files]) => ({ need, files })) });
-  const refused = said(await submit({ lan: [a, `psd_${'f'.repeat(20)}`], den: [], ghe: [] }));
-  for (const wrong of [/bep phải có đúng một mục/, /không cần thứ nào mang mã ghe/, /den để trống mà chưa tìm/, /kho không có file psd_ffff/]) assert.match(refused, wrong);
-  await desk.use(id, 'library.search', { need: 'bep', kind: 'place', ask: ['厨房'] });
-  assert.equal((await submit({ den: [d, b], lan: [a, b, c], bep: [] })).failed, false);
-  const { files: all, fresh } = (await done).outputs;
-  assert.deepEqual([all.map(f => f.id), fresh.map(f => f.id)], [[a, d, b, c], [a, d, c]], 'mỗi file chỉ lấy một lần, file đã có thẻ thì khỏi tả lại, trừ khi nó đã bị thay');
-});
-
-test('a long story gets files for every need, the last one too', async () => {
-  const files = library(...Array.from({ length: 200 }, (_, i) => `f${i}`)), names = new LibraryNames(files, new AssetShelf(new Store(':memory:'), meanings()), meanings()), desk = new WorkDesk('thử');
-  const needs = Array.from({ length: 50 }, (_, i) => need({ id: `vat-${i}`, kind: 'prop' })), first = (i: number) => files[4 * i]!.id;
-  const done = new Runner({ store: new Store(':memory:'), tools: [librarySearchTool(names), libraryFileTool(names)], limits: {}, thinkerFor: () => desk }).run(scout, { story: { needs, scenes: [{ id: 'S01', title: 'Một', context, present: [], beats: [{ id: 'b1', quote: 'a', speaker: null, mustSee: [{ id: 'b1.m1', kind: 'object', what: 'x', uses: ['vat-0'], level: 'must' }] }] }] } });
-  await new Promise(r => setImmediate(r));
-  assert.equal((await desk.use(desk.status()[0]!.id, 'submit', { finds: needs.map((n, i) => ({ need: n.id, files: files.slice(4 * i, 4 * i + 4).map(f => f.id) })) })).failed, false);
-  const got = (await done).outputs.files.map(f => f.id);
-  assert.equal(got.length, 150);
-  assert.deepEqual(needs.map((_, i) => got.includes(first(i))), needs.map(() => true));
-});
-
 const context = { story: 'Chuyện mới bắt đầu.', mood: 'yên', people: [] };
 const need = (more: Partial<AssetNeed> = {}): AssetNeed => ({ id: 'ngo-khong', kind: 'role', name: 'Tôn Ngộ Không', looks: 'Khỉ mặc giáp', usedBy: null, neededFor: [], quotes: ['Ngộ Không vung gậy.'], ...more });
 const taken = (c: AssetCard): Taken => ({ card: c, canvas: [10, 10], pictures: [{ name: 'đứng', picture: picture('a'), box: [0, 0, 5, 5] }], faces: [], worn: [] });
@@ -136,47 +100,61 @@ function office() {
   const { shelf } = shelve(...cards.map(c => [c])), desk = new WorkDesk('thử'), cuts: unknown[] = [];
   const seeing = (name: string): Tool => ({ name, version: 1, call: async (): Promise<Part[]> => [{ picture: picture('a') }], offer: { about: name, input: z.object({ ids: z.array(z.string()) }) } });
   const tools: Tool[] = [
-    assetsSearchTool(shelf), seeing('assets.view'), seeing('assets.compare'),
+    { name: 'assets.discover', version: 1, call: async () => [{ picture: picture('a') }], offer: { about: 'tìm', input: z.object({ kind: z.string() }) } },
+    { name: 'assets.chosen', version: 1, call: async ({ id }) => shelf.card(id) },
+    seeing('assets.view'), seeing('assets.compare'),
     { name: 'assets.card', version: 1, call: async ({ id }) => shelf.card(id) ?? Promise.reject(Error(`Kho không có thẻ ${id}`)) },
     { name: 'assets.cut', version: 1, call: async job => (cuts.push(job), taken(shelf.card(job.card)!)) },
   ];
   const runner = new Runner({ store: new Store(':memory:'), tools, limits: {}, thinkerFor: () => desk });
   const start = async (n: AssetNeed) => {
-    const result = runner.run(cast, { need: n, acts: [] });
+    const result = runner.run(cast, { need: n, acts: [], kept: null });
     result.catch(() => {});
     await new Promise(r => setImmediate(r));
     // The runner's own desk, past the JSON schema that these stand-in tools cannot give.
     const id = desk.status().at(-1)!.id;
     const use = async (tool: string, input: unknown) => (await desk.use(id, tool, input)).parts.map(p => ('text' in p ? p.text : 'ảnh')).join('\n');
-    return { use, submit: (more: object) => use('submit', { card: null, faces: null, mend: null, why: 'vì hình', passed: [], ...more }), choice: async () => (await result).outputs.choice };
+    await use('assets.discover', { kind: n.kind });
+    return { use, submit: (more: object) => use('submit', { card: null, faces: null, why: 'vì hình', passed: [], ...more }), choice: async () => (await result).outputs.choice };
   };
   return { start, cuts };
 }
 
 test('nothing unseen can be chosen; the chosen one is cut out by code', async () => {
   const { start, cuts } = office(), job = await start(need());
-  assert.match(await job.use('assets.search', { phrases: ['孙悟空'], kinds: ['character'], page: 1 }), /3 thẻ gần nhất trong 7 thẻ.*\n- psd_1+ \[character\] Tôn Ngộ Không giáp vàng \(孙悟空\).*có bộ mặt riêng/);
   assert.match(await job.submit({ card: file('1') }), /chưa mở psd_1+ bằng assets.view/);
   await job.use('assets.view', { ids: [file('1')] });
   assert.match(await job.submit({ card: file('1'), faces: { card: file('5'), set: '黑眼表情' }, passed: [{ card: file('2'), why: 'là nộm' }] }), /psd_2+ trong "passed" chưa từng được xem\n- psd_1+ không cần mượn mặt/);
   await job.use('assets.compare', { ids: [file('2')] });
   assert.equal(await job.submit({ card: file('1'), passed: [{ card: file('2'), why: 'là nộm' }] }), 'Đã nhận bài.');
   const choice = await job.choice();
+  assert.deepEqual([choice.mend, choice.before], [null, null]);
   assert.deepEqual([choice.need.id, choice.asset?.card.id, choice.passed], ['ngo-khong', file('1'), [{ card: file('2'), why: 'là nộm', name: 'Hình nộm áo xanh', seen: cards[1]!.seen[0] }]]);
   assert.deepEqual(cuts, [{ card: file('1'), faces: null }]);
 });
 
-test('"nothing fits" is a good answer once the nearest were looked at', async () => {
+test('a near match cannot be submitted for editing or replaced with a generated card', async () => {
+  const { start, cuts } = office(), job = await start(need({ id: 'dao-vo', kind: 'prop', name: 'Đao vỡ', looks: 'Lưỡi đao đã vỡ' }));
+  await job.use('assets.view', { ids: [file('4')] });
+  assert.match(await job.submit({ card: file('4'), mend: 'Đập đao thành mảnh vỡ' }), /mend/);
+  assert.match(await job.submit({ card: file('4').replace('psd_', 'gen_') }), /card/);
+  await job.use('assets.compare', { ids: [file('3')] });
+  const passed = [{ card: file('3'), why: 'chỉ là vệt chém' }, { card: file('4'), why: 'đao còn nguyên' }];
+  assert.equal(await job.submit({ passed }), 'Đã nhận bài.');
+  const choice = await job.choice();
+  assert.deepEqual([choice.asset, choice.mend, choice.before], [null, null, null]);
+  assert.deepEqual(cuts, []);
+});
+
+test('what the library does not have is said after one look at the shelf, with nothing more to open', async () => {
   const { start, cuts } = office(), job = await start(need({ id: 'samehada', kind: 'prop', name: 'Samehada' }));
-  assert.match(await job.submit({}), /ít nhất 2 thẻ gần nhất/);
-  await job.use('assets.compare', { ids: [file('3'), file('4')] });
-  await job.submit({ passed: [{ card: file('3'), why: 'chỉ là vệt chém' }, { card: file('4'), why: 'đao khác' }] });
+  assert.equal(await job.submit({}), 'Đã nhận bài.');
   assert.equal((await job.choice()).asset, null);
   assert.deepEqual(cuts, []);
 });
 
-test('weather is painted over a place, so neither the scout nor the caster looks for it in the picture', () => {
-  for (const { role } of [cast, scout]) assert.match(role, /mưa, tuyết, sương.*hiệu ứng/i);
+test('weather is painted over a place, so the caster never looks for it in the picture', () => {
+  assert.match(cast.role, /mưa, tuyết, sương.*hiệu ứng/i);
 });
 
 test('a body without a face borrows one from a real set, and a faceless body never plays a role', async () => {
@@ -213,7 +191,7 @@ function cutting(card: AssetCard, index: object, faces?: { card: AssetCard; inde
       return { canvas: [1000, 1000], cuts: layers.map((l, i) => { const box = boxOf(id, l), at = path.join(folder, `${i}.png`); writeFileSync(at, `${id}${l}`); return box![2] > box![0] ? { file: at, box, ink: box } : null; }) };
     },
   };
-  const tool = assetsCutTool({ library: { files: [], pathOf: id => id }, workers: workers as never, files: new Files(folder), shelf: { card: id => [...shapes.values()].find(s => s.card.id === id)?.card, index: id => shapes.get(id)?.index } });
+  const tool = assetsCutTool({ library: { files: [], groupOf: () => undefined, pathOf: id => id }, workers: workers as never, files: new Files(folder), shelf: { card: id => [...shapes.values()].find(s => s.card.id === id)?.card, index: id => shapes.get(id)?.index } });
   return { asked, cut: (more: Partial<CutJob> = {}) => tool.call({ card: card.id, faces: null, ...more }) as Promise<Taken> };
 }
 const layer = (path: string, name: string, box: Box) => ({ path, name, box });
@@ -257,23 +235,25 @@ test('casting.join lists each must-see that lost its asset, and leaves taste to 
   const [monkey, pig, stick, fan] = story.needs as [AssetNeed, AssetNeed, AssetNeed, AssetNeed];
   const runner = new Runner({ store: new Store(':memory:'), tools: [], limits: {} });
   const choices = [choice(fan, null), choice(stick, null), choice(pig, { ...cards[0]!, art: 'tả thực' }), choice(monkey, cards[0]!)];
-  const { casting } = (await runner.run(join, { story, choices })).outputs;
+  const { casting } = (await runner.run(join, { story, choices, added: [] })).outputs;
   assert.deepEqual(casting.choices.map(c => c.need.id), ['ngo-khong', 'bat-gioi', 'gay', 'quat']);
-  assert.deepEqual(casting.gaps, [{ need: 'gay', lost: [{ mustSee: 'b1.m1', scene: 'S01', what: 'thấy b1.m1', answer: null }, { mustSee: 'b2.m1', scene: 'S02', what: 'thấy b2.m1', answer: null }] }]);
+  assert.deepEqual(casting.gaps, [{ need: 'gay', lost: [{ mustSee: 'b1.m1', scene: 'S01', what: 'thấy b1.m1' }, { mustSee: 'b2.m1', scene: 'S02', what: 'thấy b2.m1' }] }]);
   assert.equal(casting.remarks.length, 2);
   assert.deepEqual(casting.nowhere, ['S01', 'S02'], 'cảnh không có nơi chốn nào có hình');
-  const absent = (await runner.run(join, { story, choices: [...choices.slice(0, 2), choice(pig, null), choices[3]!] })).outputs.casting;
+  const absent = (await runner.run(join, { story, choices: [...choices.slice(0, 2), choice(pig, null), choices[3]!], added: [] })).outputs.casting;
   assert.match(absent.remarks.join('|'), /^Bát Giới có mặt ở S02 nhưng không có hình/);
-  await assert.rejects(runner.run(join, { story, choices: choices.slice(1) }), /chưa có câu trả lời cho: quat/);
+  const own = taken({ ...cards[0]!, art: 'ảnh lạ' }), given = (await runner.run(join, { story, choices, added: [{ need: 'gay', asset: own }] })).outputs.casting;
+  assert.deepEqual([given.gaps, given.choices[2]!.asset, given.choices[2]!.why], [[], own, 'Bạn đã thêm ảnh này.']);
+  await assert.rejects(runner.run(join, { story, choices: choices.slice(1), added: [] }), /chưa có câu trả lời cho: quat/);
 });
 
 test('the caster is told what a role has to act, and the user is told when the one chosen cannot', async () => {
   const lan = need({ id: 'lan', name: 'Lan' }), story = storyOf(lan, 'hụt hẫng', 'mỉm cười'), code = () => new Runner({ store: new Store(':memory:'), tools: [], limits: {} });
-  const told = async (s: StoryFacts) => (await code().run(asksOf, { story: s })).outputs.asks.flatMap(({ need, acts }) => cast.brief({ need, acts })).map(p => ('text' in p ? p.text : '')).join('\n');
+  const told = async (s: StoryFacts) => (await code().run(asksOf, { story: s, kept: [] })).outputs.asks.flatMap(({ need, acts }) => cast.brief({ need, acts, kept: null })).map(p => ('text' in p ? p.text : '')).join('\n');
   assert.match(await told(story), /Phải diễn nét mặt:\n- hụt hẫng\n- mỉm cười/);
   assert.doesNotMatch(await told(storyOf(lan)), /Phải diễn/);
   const choice = (faces: Taken['faces']): CastChoice => ({ need: lan, asset: { ...taken(cards[0]!), faces }, why: 'x', mend: null, before: null, passed: [] });
-  const remarks = async (s: StoryFacts, faces: Taken['faces']) => (await new Runner({ store: new Store(':memory:'), tools: [], limits: {} }).run(join, { story: s, choices: [choice(faces)] })).outputs.casting.remarks.join('|');
+  const remarks = async (s: StoryFacts, faces: Taken['faces']) => (await new Runner({ store: new Store(':memory:'), tools: [], limits: {} }).run(join, { story: s, choices: [choice(faces)], added: [] })).outputs.casting.remarks.join('|');
   assert.match(await remarks(story, []), /Lan chỉ có nét mặt vẽ sẵn trong tranh.*hụt hẫng; mỉm cười/);
   assert.equal(await remarks(story, [{ name: 'cười', picture: picture('a'), box: [0, 0, 5, 5], set: 'x' }]), '');
   assert.equal(await remarks(storyOf(lan), []), '');

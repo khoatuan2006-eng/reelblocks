@@ -11,6 +11,7 @@ export const StoryDraft = z.object({
       id: NeedId.describe('Mã ngắn, chữ thường không dấu, nối bằng gạch ngang: "truong-lao"'),
       kind: z.enum(['role', 'place', 'prop']),
       name: Text,
+      purpose: Text.describe('Mục đích trong phim. Cần dùng hình để làm gì, tương tác với ai hoặc vật nào.').optional(),
       looks: Text.describe('Điều nhìn thấy được, để người khác tìm tranh'),
       usedBy: NeedId.nullable().describe('Mã vai mang hoặc mặc món này. Không thuộc về ai thì null'),
     }),

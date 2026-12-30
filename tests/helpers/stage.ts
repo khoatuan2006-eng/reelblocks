@@ -1,5 +1,4 @@
 // A tiny made-up cast on plain-coloured pictures, so that a test can tell from one pixel what was drawn there.
-import { cutNumbered } from '../../blocks/scene.direct/numbers.ts';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -50,8 +49,10 @@ export const cut = (id: string, more: object = {}) => ({
   things: [{ name: 'lan', what: 'lan', picture: 'đứng', face: 'cười', x: 400, y: 600, size: 400 }], ...more,
 }) as unknown as CutDraft;
 
-/** The same cut the way the director hands it in: pictures and faces by their numbers on the sheets. */
-export const handed = (asked: CutDraft) => cutNumbered(CutDraft.parse(asked), pack.cast);
+/** What a director hands in: pictures and faces by their numbers on the sheets. */
+export const lanHere = { name: 'lan', what: 'lan', picture: 1, face: 1, x: 400, y: 600, size: 400 };
+export const stage = (things: object[] = [lanHere], more: object = {}) => ({ place: 'phong', placePicture: 1, things, ...more });
+export const view = (id: string, more: object = {}) => ({ id, place: 'phong', camera: { from: { x: 640, y: 360, zoom: 1 } }, ...more });
 
 /** Red, green and blue of one pixel of a stored picture. */
 export async function pixelAt(picture: string, x: number, y: number): Promise<number[]> {

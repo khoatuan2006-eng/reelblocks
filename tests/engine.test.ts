@@ -4,10 +4,10 @@ import { test } from 'node:test';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { CutDraft, type Beat, type Taken } from '#contracts';
 import { facesAt, thingAt } from '../packages/engine/stage.ts';
-import { castSheetTool, framesDrawTool, type FrameJob, type Frames } from '#engine';
+import { castSheetTool, filmBeatTool, framesDrawTool, type FrameJob, type Frames } from '#engine';
 import { Theatre } from '../packages/engine/draw.ts';
 import { captionAt } from '../packages/engine/words.ts';
-import { momentsOf, notesOn, standing, timed } from '../blocks/scene.direct/rules.ts';
+import { momentsOf, standing, timed } from '#sketch';
 import { colorAt, cut, files, pack, pixelAt, prop, role, room } from './helpers/stage.ts';
 
 const tool = framesDrawTool(files), cast: Record<string, Taken> = { lan: role, phong: room, thu: prop };
@@ -69,20 +69,13 @@ test('how things stand at the end of a cut, held ones too, is what the stage sho
     const [then, now] = [draw(ends, n => n - 1), draw(next, () => 0)];
     // Told in whole pixels and degrees, so a point 100 pixels away may be off by a few.
     then.forEach((m, i) => m.forEach((v, k) => assert.ok(Math.abs(v - now[i]![k]!) < (k < 4 ? 0.03 : 12), `${about}, vật ${i}, số ${k}: ${v} và ${now[i]![k]}`)));
-    assert.deepEqual(notesOn(CutDraft.parse({ ...next, id: 'b2.1' }), [ends, CutDraft.parse({ ...next, id: 'b2.1' })], null, pack), [], about);
   }
 });
 
-test('who walked out or faded is not there any more, nor is what they held, and coming back is pointed out', () => {
+test('who walked out or faded is not there any more, nor is what they held', () => {
   const after = (steps: object[]) => CutDraft.parse(cut('b1.1', { things: [{ ...lan, steps }, { ...thu, on: 'lan' }, { ...thu, name: 'ban' }] }));
   const out = after([{ at: 0, until: 1, x: -400 }]), names = (c: CutDraft) => standing(c).map(t => t.name);
   assert.deepEqual([names(out), names(after([{ at: 0, until: 1, opacity: 0 }])), names(after([{ at: 0, until: 1, x: 60 }]))], [['ban'], ['ban'], ['lan', 'thu', 'ban']]);
-  const back = CutDraft.parse(cut('b2.1', { things: [lan, { ...thu, name: 'ban' }] })), stays = CutDraft.parse(cut('b2.1', { things: [{ ...thu, name: 'ban' }] }));
-  assert.deepEqual(notesOn(back, [out, back], null, pack), ['"lan" đã rời khỏi hình ở cuối b1.1 mà lại có ở đầu b2.1']);
-  assert.deepEqual(notesOn(stays, [out, stays], null, pack), []);
-  // Lan stands at 400 to the end. Whether she is missed depends on where the next cut looks.
-  const stood = CutDraft.parse(cut('b1.1')), look = (x: number) => CutDraft.parse(cut('b2.1', { things: [], camera: { from: { x, y: 360, zoom: 2 } } }));
-  assert.deepEqual([notesOn(look(960), [stood, look(960)], null, pack), notesOn(look(500), [stood, look(500)], null, pack)], [[], ['"lan" có ở cuối b1.1 nhưng không có ở b2.1']]);
 });
 
 test('a cut is looked at as often as it takes to see all of it, and no more', () => {
@@ -151,11 +144,11 @@ test('cuts enter from black, by dissolving and by wiping, and moment 0 is when n
 });
 
 test('words cut off by the edge are reported, captions and rulers are drawn', async () => {
-  const words = (x: number) => [{ kind: 'speech', text: 'Ai bảo anh đến đây?', x, y: 100 }];
-  assert.deepEqual((await shoot([cut('b2.1', { words: words(60) })], 0.5)).cropped, [{ cut: 'b2.1', text: 'Ai bảo anh đến đây?' }]);
+  const words = (x: number) => [{ kind: 'sign', text: 'Chín giờ tối hôm ấy', x, y: 100 }];
+  assert.deepEqual((await shoot([cut('b2.1', { words: words(60) })], 0.5)).cropped, [{ cut: 'b2.1', text: 'Chín giờ tối hôm ấy' }]);
   const good = await shoot([cut('b2.1', { words: words(640) })], 0.5);
-  assert.deepEqual([good.cropped, await good.at(502, 100)], [[], 'trắng']);
-  const read = await shoot([cut('b1.1', { things: [] })], 0.5, { beats: pack.scene.beats }), silent = await shoot([cut('b1.1', { things: [], caption: false })], 0.5, { beats: pack.scene.beats });
+  assert.deepEqual([good.cropped, await good.at(640, 82)], [[], 'đen']);
+  const read = await shoot([cut('b1.1', { things: [] })], 0.5, { beats: pack.scene.beats }), silent = await shoot([cut('b1.1', { things: [] })], 0.5);
   const marks = async (shot: typeof read) => (await Promise.all(Array.from({ length: 40 }, (_, i) => shot.at(540 + i * 5, 678)))).filter(c => c !== 'phòng').length;
   assert.ok((await marks(read)) > 10);
   assert.equal(await marks(silent), 0);
@@ -177,4 +170,11 @@ test('a wrong name is said plainly', async () => {
 test('the sheet of a cast shows every pose and every face', async () => {
   const sheet = castSheetTool(files), sizes = await Promise.all((['pictures', 'faces'] as const).map(async show => ((await sheet.call({ asset: role, show })) as string[]).length));
   assert.deepEqual(sizes, [1, 1]);
+  const many = { ...role, faces: Array.from({ length: 90 }, (_, i) => ({ ...role.faces[0]!, name: `m${i}` })) };
+  assert.equal(((await sheet.call({ asset: many, show: 'faces' })) as string[]).length, 3);
+  assert.equal(((await sheet.call({ asset: many, show: 'faces', only: [3, 70, 89] })) as string[]).length, 1, 'chỉ vẽ những ô được hỏi');
+});
+
+test('looking at a scene does not wait for the film of another one', () => {
+  assert.notEqual(framesDrawTool(files).needs, filmBeatTool(files, ':memory:').needs);
 });

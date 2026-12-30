@@ -14,9 +14,10 @@ const Text = z.string().trim().min(1);
 
 export const CutId = z.string().regex(/^b\d+\.[1-9]\d*$/);
 
-const Look = z.object({ x: Spot, y: Spot, zoom: z.number().min(1).max(6) });
+export const Look = z.object({ x: Spot, y: Spot, zoom: z.number().min(1).max(6) });
 
-const stepShape = z.object({
+/** What a step may change, and how. */
+export const stepShape = z.object({
   at: Moment,
   /** Equal to `at`: at once. */
   until: Moment,
@@ -37,14 +38,17 @@ const stepShape = z.object({
 });
 type StepShape = Omit<z.infer<typeof stepShape>, 'picture' | 'face'>;
 const forward = [(s: StepShape) => s.until >= s.at, 'until phải từ at trở đi'] as const;
-const handedOn = [
+export const handedOn = [
   (s: StepShape) => (s.on === null ? s.spot === undefined && s.x !== undefined && s.y !== undefined && s.tilt !== undefined : s.on === undefined || s.spot !== undefined),
   'on là null (tháo ra) thì phải ghi x, y, tilt là nơi vật dừng lại và không có spot; on là tên người cầm thì phải ghi spot',
 ] as const;
 const Step = stepShape.refine(...forward).refine(...handedOn);
-export type Step = z.infer<typeof Step>;
+const Life = z.enum(['still', 'breathe', 'talk', 'tremble', 'float']);
+/** A step of a cut that is ready to be drawn. It may have begun before the cut, and may go on after it: then it lies outside 0 to 1. */
+const StagedStep = stepShape.extend({ at: z.number(), until: z.number(), life: Life.optional() }).refine(...forward).refine(...handedOn);
+export type Step = z.infer<typeof StagedStep>;
 
-const Thing = z.object({
+export const Thing = z.object({
   name: ThingName,
   what: NeedId,
   /** One of the names the asset gives its pictures and faces. */
@@ -66,11 +70,12 @@ const Thing = z.object({
   grip: ThingName.nullable().default(null),
   /** At a spot: right behind its holder instead of right before them. */
   behind: z.boolean().default(false),
-  life: z.enum(['still', 'breathe', 'talk', 'tremble', 'float']).default('still'),
+  life: Life.default('still'),
   shadow: z.boolean().default(false),
   steps: z.array(Step).max(8).default([]),
 });
-export type Thing = z.infer<typeof Thing>;
+const StagedThing = Thing.extend({ steps: z.array(StagedStep).max(200).default([]) });
+export type Thing = z.infer<typeof StagedThing>;
 
 /** A named spot on one picture of an asset, such as the right hand of a pose or the hilt of a sword, in pixels of the asset's canvas. */
 export const Mark = z.object({
@@ -84,12 +89,10 @@ export const Mark = z.object({
 });
 export type Mark = z.infer<typeof Mark>;
 
-const Words = z.object({
-  /** The first four are bubbles. `sound` is drawn noise ("RẦM"), `sign` a line on a plate, as for a place or a date. */
-  kind: z.enum(['speech', 'shout', 'thought', 'whisper', 'sound', 'sign']),
+export const Words = z.object({
+  /** `sound` is drawn noise ("RẦM"), `sign` a line on a plate, as for a place or a date. What is read aloud is nobody's to write: the engine shows it. */
+  kind: z.enum(['sound', 'sign']),
   text: Text,
-  /** Name of the thing that says it. The tail of the bubble points there. */
-  by: ThingName.nullable().default(null),
   /** Centre, in pixels of the picture: words stay put while the camera moves. */
   x: Spot,
   y: Spot,
@@ -103,9 +106,9 @@ const Words = z.object({
 });
 export type Words = z.infer<typeof Words>;
 
-const Sound = z.object({ name: Text, at: Moment.default(0), volume: z.number().min(0).max(2).default(1) });
+export const Sound = z.object({ name: Text, at: Moment.default(0), volume: z.number().min(0).max(2).default(1) });
 
-/** One unbroken view, as a director writes it. */
+/** One unbroken view with all that is in it, as the example scenes are written. */
 export const CutDraft = z.object({
   id: CutId,
   /** How much of its beat it takes, next to the other cuts of that beat. */
@@ -126,24 +129,9 @@ export const CutDraft = z.object({
   covers: z.array(z.object({ over: ThingName, points: z.array(z.tuple([Spot, Spot])).min(3).max(24) })).max(4).default([]),
   words: z.array(Words).max(6).default([]),
   effects: z.array(Effect).max(10).default([]),
-  /** Whether the words being read run along the bottom. */
-  caption: z.boolean().default(true),
   sounds: z.array(Sound).max(8).default([]),
 });
 export type CutDraft = z.infer<typeof CutDraft>;
-
-/** Counted from 1, as on the sheets of an asset. */
-const Numbered = z.number().int().min(1);
-/** The same cut with numbers for names, for whoever has to choose by looking. */
-export const CutByNumber = CutDraft.extend({
-  placePicture: Numbered,
-  things: z.array(Thing.extend({
-    picture: Numbered,
-    face: Numbered.nullable().default(null),
-    steps: z.array(stepShape.extend({ picture: Numbered.optional(), face: Numbered.nullable().optional() }).refine(...forward).refine(...handedOn)).max(8).default([]),
-  })).max(24),
-});
-export type CutByNumber = z.infer<typeof CutByNumber>;
 
 const ENTERING: Record<CutDraft['enter'], number> = { cut: 0, dissolve: 14, black: 20, white: 16, 'wipe-left': 12, 'wipe-right': 12 };
 /** Frames before nothing is left of the cut before it. */
@@ -163,12 +151,14 @@ export type MusicDraft = z.infer<typeof MusicDraft>;
 export const Cut = CutDraft.omit({ share: true, sounds: true }).extend({
   beat: BeatId,
   frames: z.number().int().positive(),
+  things: z.array(StagedThing).max(24),
+  effects: z.array(Effect.extend({ at: z.number().default(0), until: z.number().default(1) })).max(40).default([]),
   sounds: z.array(Sound.extend({ file: FileName })),
 });
 export type Cut = z.infer<typeof Cut>;
 
 /** How one scene is staged, cut by cut. */
-export const ScenePlan = contract('ScenePlan', 3, z.object({ scene: SceneId, cuts: z.array(Cut).min(1), marks: z.array(Mark), music: z.array(Music.extend({ file: FileName, kind: z.enum(['music', 'place']) })) }));
+export const ScenePlan = contract('ScenePlan', 4, z.object({ scene: SceneId, cuts: z.array(Cut).min(1), marks: z.array(Mark), music: z.array(Music.extend({ file: FileName, kind: z.enum(['music', 'place']) })) }));
 export type ScenePlan = Of<typeof ScenePlan>;
 
 /** Every cut as a viewer sees it: its start, middle and end, and more moments when something shows only between those. */

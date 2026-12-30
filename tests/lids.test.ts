@@ -6,7 +6,7 @@ import { CutDraft, type Box, type Taken } from '#contracts';
 import { Theatre } from '../packages/engine/draw.ts';
 import { guides, lidsOf, sleepOf } from '../packages/engine/lids.ts';
 import { thingAt, type Film } from '../packages/engine/stage.ts';
-import { timed } from '../blocks/scene.direct/rules.ts';
+import { timed } from '#sketch';
 import { cut, files, pack, role, room } from './helpers/stage.ts';
 
 const W = 120, H = 90, INK = '#101010', EYES = [35, 85] as const, box: Box = [90, 105, 210, 195];
@@ -69,7 +69,7 @@ test('shut eyes are believed only when they are drawn shut, whatever the face is
 const put = (name: string, canvas: Canvas) => ({ name, picture: files.put(canvas.toBuffer('image/png'), 'png'), box, set: 'chính' });
 const lan: Taken = { ...role, faces: [put('微笑', calm), put('生气', face(open, c => brows(c, 16))), put('闭眼', asleep)] };
 const film = (thing: object): Film => {
-  const cuts = timed([CutDraft.parse(cut('b1.1', { caption: false, things: [{ name: 'lan', what: 'lan', picture: 'đứng', face: '微笑', x: 640, y: 700, size: 600, ...thing }] })), CutDraft.parse(cut('b2.1', { things: [] }))], pack);
+  const cuts = timed([CutDraft.parse(cut('b1.1', { things: [{ name: 'lan', what: 'lan', picture: 'đứng', face: '微笑', x: 640, y: 700, size: 600, ...thing }] })), CutDraft.parse(cut('b2.1', { things: [] }))], pack);
   return { cuts, cast: { lan, phong: room }, marks: [], timing: pack.timing };
 };
 const seen = (f: Film, local: number, start = 0) => thingAt(f, f.cuts[0]!, start, 'lan', local);
@@ -98,4 +98,14 @@ test('a video shows the blink, a still picture never does', async () => {
   const at = async (stage: Theatre, n: number) => [...(await stage.frame(f, n, 1280)).getContext('2d').getImageData(640 + (90 + 35 - 150) * 3, 700 + (105 + 38 - 300) * 3, 1, 1).data.slice(0, 3)].join();
   const [still, moving] = [new Theatre(files), new Theatre(files, { blinks: true })];
   assert.deepEqual([await at(still, change), await at(moving, change), await at(moving, change + 5)], ['64,128,255', '0,0,255', '64,128,255'], 'tròng mắt, da mặt, tròng mắt');
+});
+
+test('two people drawn with the same face each blink, though it lies elsewhere on them', async () => {
+  const f = film({ steps: [{ at: 0.5, until: 0.5, face: '生气' }] }), change = Math.ceil(0.5 * (f.cuts[0]!.frames - 1));
+  const moved = { ...lan, faces: lan.faces.map(m => ({ ...m, box: [m.box[0] + 40, m.box[1] + 60, m.box[2] + 40, m.box[3] + 60] as Box })) }, other: Film = { ...f, cast: { ...f.cast, lan: moved } };
+  const drawn = async (stage: Theatre, some: Film) => Buffer.from((await stage.frame(some, change, 480)).data()), one = new Theatre(files, { blinks: true });
+  await drawn(one, f);
+  const alone = await drawn(new Theatre(files, { blinks: true }), other);
+  assert.ok(!alone.equals(await drawn(new Theatre(files), other)), 'có chớp');
+  assert.ok((await drawn(one, other)).equals(alone));
 });

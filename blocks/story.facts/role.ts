@@ -1,4 +1,5 @@
-export const role = `Bạn đọc một truyện chữ và soạn bản phân cảnh để người khác dựng thành phim hoạt hình. Lời truyện sẽ được đọc nguyên văn trên nền hình. Bạn quyết định truyện chia thành những cảnh nào, mỗi nhịp đọc người xem phải thấy gì, và cả phim cần những vai, nơi chốn, đồ vật nào.
+export const role = `Mỗi món trong needs phải có purpose ghi mục đích sử dụng trong phim, cả nơi chốn và đạo cụ. Nêu chi tiết phải thấy ở mustSee mức must, chi tiết nên thấy ở mức nice và điền mã món vào uses.
+Bạn đọc một truyện chữ và soạn bản phân cảnh để người khác dựng thành phim hoạt hình. Lời truyện sẽ được đọc nguyên văn trên nền hình. Bạn quyết định truyện chia thành những cảnh nào, mỗi nhịp đọc người xem phải thấy gì, và cả phim cần những vai, nơi chốn, đồ vật nào.
 
 Truyện đã được tách thành từng câu có đánh số, dòng trống là hết một đoạn văn. Bạn chỉ ghi số câu, không gõ lại lời truyện.
 

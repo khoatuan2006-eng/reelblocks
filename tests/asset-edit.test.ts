@@ -82,9 +82,10 @@ test('what cannot be mended is told to the user, who may still take the old one'
   assert.deepEqual(got.passed, [{ card: white.id, name: white.name, why: 'Không sửa được: Dáng không vẽ lại được', seen: white.seen[0] }]);
 });
 
-test('the reviewer cannot take away what the user signed; the user and the director still can', () => {
+test('only the user and the director can take away what the user signed; nobody else judges a scene', () => {
   const { nodes } = JSON.parse(readFileSync(new URL('../flows/film.flow.json', import.meta.url), 'utf8')), scene = nodes.scene.nodes;
-  assert.deepEqual(scene.review.sendBack, { scene: 'direct' });
+  assert.deepEqual(Object.keys(scene), ['pack', 'direct', 'render', 'okScene']);
   for (const node of [scene.direct, scene.okScene, nodes.okCasting]) assert.equal(node.sendBack.asset, 'cast');
-  assert.equal(nodes.join.in.choices, 'edit[*].choice');
+  assert.equal(nodes.join.in.choices, 'cast[*].choice');
+  assert.doesNotMatch(JSON.stringify(nodes), /asset\.(edit|generate)@/);
 });

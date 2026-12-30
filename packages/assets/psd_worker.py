@@ -33,6 +33,7 @@ from PIL import Image, ImageDraw, ImageFont
 from psd_tools import PSDImage
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))  # an isolated Python does not look next to its script
+import fla_style
 import edits  # noqa: E402
 
 FULL = 0.97          # a layer covering this share of the canvas fills it
@@ -346,7 +347,15 @@ def cut(path, layers, folder):
     return {'canvas': [file.psd.width, file.psd.height], 'cuts': cuts}
 
 
-WORK = {'read': read, 'draw': draw, 'tile': tile, 'drawn': drawn, 'cut': cut, 'edit': edits.edit, 'colours': edits.colours}
+def style(psd, layer):
+    file = Layers(psd)
+    image = file.whole() if layer is None else file.flatten(file.parts(layer))[0]
+    if image is None or not image.getbbox():
+        return {'reason': 'Lớp PSD trống.'}
+    return fla_style.measure(psd, image)
+
+
+WORK = {'style': style, 'read': read, 'draw': draw, 'tile': tile, 'drawn': drawn, 'cut': cut, 'edit': edits.edit, 'colours': edits.colours}
 
 if __name__ == '__main__':
     sys.stdin.reconfigure(encoding='utf-8')

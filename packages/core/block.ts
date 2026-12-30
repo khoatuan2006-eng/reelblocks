@@ -36,6 +36,8 @@ export interface AgentBlock<I extends Ports = Ports, O extends Ports = Ports, D 
   /** Standing instructions, the same words for every job. */
   readonly role: string;
   readonly draft: z.ZodType<D>;
+  /** Inputs that only help to begin with. Finished work is not done over because one of them alone is otherwise now. */
+  readonly startsFrom?: readonly (keyof I & string)[];
   /** The answer when there is nothing to think about. Then nobody is asked. */
   skip?(input: Values<I>): Values<O> | undefined;
   /** `before`: what it kept of the last time it judged this work, for a block that `keeps`. */
@@ -49,6 +51,8 @@ export interface AgentBlock<I extends Ports = Ports, O extends Ports = Ports, D 
   check(input: Values<I>, draft: D, desk: Desk): string[] | Promise<string[]>;
   /** What the thinker has yet to do before it may hand in this draft, such as a last look at it. Not asked of one who may not go on. */
   owed?(input: Values<I>, draft: D, desk: Desk): string[];
+  /** Release the thinker before finishing if the chosen result itself needs another agent. */
+  readonly finishAfterThink?: boolean;
   finish(input: Values<I>, draft: D, desk: Desk): Values<O> | Promise<Values<O>>;
   /** Earlier work that has to be done over, judging by this result. Directions are names; the flow knows which node each one is. */
   sendBack?(input: Values<I>, output: Values<O>): { to: string; notes: Feedback[] }[];
@@ -67,6 +71,8 @@ export interface AgentBlock<I extends Ports = Ports, O extends Ports = Ports, D 
  */
 export interface HumanBlock<I extends Ports = Ports, O extends Ports = Ports> extends Common<I, O> {
   readonly kind: 'human';
+  /** Whether there is anything to decide. If not, the item goes on as it is, nothing is written down as approved, and the user may still send it back later. */
+  asks?(input: Values<I>): boolean;
   /** Objective problems with what the user approved, which may be an edited version. */
   check(input: Values<I>, output: Values<O>): string[];
 }

@@ -10,22 +10,32 @@ const Text = z.string().trim().min(1);
 /** The author's words: not blank, and never altered, not even by trimming. */
 const Verbatim = z.string().regex(/\S/);
 
+const Kind = z.enum(['role', 'place', 'prop']);
+
 /** The story exactly as its author wrote it. */
-export const StorySource = contract('StorySource', 1, z.object({ title: Text, text: Verbatim }));
+export const StorySource = contract('StorySource', 1, z.object({
+  title: Text,
+  text: Verbatim,
+  /** What the episodes before this one gave a picture to. Left out for a story of its own. */
+  known: z.array(z.object({ id: NeedId, kind: Kind, name: Text, looks: Text })).min(1).optional(),
+}));
 export type StorySource = Of<typeof StorySource>;
 
 /** One thing the story needs a picture of. */
 const needShape = z.object({
   id: NeedId,
-  kind: z.enum(['role', 'place', 'prop']),
+  kind: Kind,
   name: Text,
   looks: Text,
+  purpose: Text.optional(),
+  must: z.array(Text).optional(),
+  nice: z.array(Text).optional(),
   /** The role that carries or wears it, for a prop that belongs to someone. */
   usedBy: NeedId.nullable(),
   neededFor: z.array(MustSeeId),
   quotes: z.array(Verbatim),
 });
-export const AssetNeed = contract('AssetNeed', 1, needShape);
+export const AssetNeed = contract('AssetNeed', 2, needShape);
 export type AssetNeed = Of<typeof AssetNeed>;
 
 /** What a viewer has to see while the beat is read. The director stages it and the reviewer looks for it. */
@@ -70,5 +80,5 @@ export const Scene = contract('Scene', 3, sceneShape);
 export type Scene = Of<typeof Scene>;
 
 /** Everything the film must show, scene by scene. References between its parts are checked by story.facts. */
-export const StoryFacts = contract('StoryFacts', 3, z.object({ needs: z.array(needShape), scenes: z.array(sceneShape).min(1) }));
+export const StoryFacts = contract('StoryFacts', 4, z.object({ needs: z.array(needShape), scenes: z.array(sceneShape).min(1) }));
 export type StoryFacts = Of<typeof StoryFacts>;

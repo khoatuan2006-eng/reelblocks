@@ -11,3 +11,5 @@ export const mix = (from: string, to: string, amount: number): string => {
   return `#${rgb(from).map((v, i) => Math.round(v + (other[i]! - v) * amount).toString(16).padStart(2, '0')).join('')}`;
 };
 export const seeThrough = (hex: string, alpha: number): string => `rgba(${rgb(hex).join(',')},${alpha})`;
+/** So many times as bright, as far as a colour goes. */
+export const brighter = (hex: string, times: number): string => `#${rgb(hex).map(v => Math.min(255, Math.round(v * times)).toString(16).padStart(2, '0')).join('')}`;

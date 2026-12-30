@@ -42,29 +42,25 @@ test('sending back carries the remarks word for word, and the user may change th
   assert.throws(() => runner.decide('mã lạ', { approve: null }), /Không có gì đang chờ/);
 });
 
-test('the user edits a story at the gate, but not its words, and never into a broken one', async () => {
+test('nothing is changed at a gate: it is approved as it was shown, or sent back', async () => {
   const runner = open(), key = await stopAt(runner, story());
-  const refuse = (change: (s: StoryFacts) => void, why: RegExp) => assert.throws(() => runner.decide(key, { approve: { item: story(change) } }), why);
-  refuse(s => (s.scenes[0]!.beats[0]!.quote = 'Lan tắt đèn.'), /không được đổi lời truyện/);
-  refuse(s => s.scenes[0]!.beats[0]!.mustSee[0]!.uses.push('meo'), /b1\.m1: chưa có nhu cầu "meo"/);
-  refuse(s => (s.scenes[0]!.beats[0]!.speaker = 'den'), /"den" không phải một vai/);
-  refuse(s => s.scenes[0]!.present.push('den'), /S01: "den" không phải một vai/);
-  refuse(s => (s.scenes[0]!.context.people[0]!.who = 'den'), /S01: bối cảnh nói về "den", không phải một vai/);
-  refuse(s => s.needs.push(s.needs[0]!), /nhu cầu trùng mã: lan/);
-  refuse(s => (s.scenes[0]!.beats[0]!.mustSee = []), /không đúng kiểu/);
-  refuse(s => (s.scenes[0]!.beats[0]!.mustSee[0]!.uses = ['lan', 'den']), /S01: phải còn ít nhất một nơi chốn/);
-  refuse(s => (s.scenes[0]!.present = []), /S01: Lan nói hoặc làm gì đó trong cảnh nên phải được ghi là có mặt/);
-  const better = story(s => (s.scenes[0]!.beats[0]!.mustSee[0]!.what = 'Ngọn đèn sáng lên trong tay Lan'));
-  runner.decide(key, { approve: { item: better } });
-  assert.deepEqual((await runner.run(gate(StoryFacts), { item: story() })).outputs.item, better);
+  assert.throws(() => runner.decide(key, { approve: { item: story(s => (s.scenes[0]!.title = 'Tên khác')) } }), /không sửa ngay tại cổng được/);
 });
 
-test('a casting that leaves a scene without a place cannot be signed, only sent back', async () => {
-  const runner = open(), casting: CastingLock = { choices: [], gaps: [], nowhere: ['S02'], remarks: [] };
-  await assert.rejects(runner.run(gate(CastingLock), { item: casting }), Waiting);
+test('the user is asked about a casting only when a scene has no place to be in, and that cannot be signed', async () => {
+  const store = new Store(':memory:'), runner = open(store), casting: CastingLock = { choices: [], gaps: [{ need: 'thu', lost: [{ mustSee: 'b1.m1', scene: 'S01', what: 'phong thư' }] }], nowhere: [], remarks: [] };
+  assert.deepEqual((await runner.run(gate(CastingLock), { item: casting })).outputs.item, casting);
+  assert.deepEqual(runner.waiting, []);
+  const { key: passed } = await runner.run(gate(CastingLock), { item: casting });
+  assert.deepEqual([store.events(runner.runId), store.decision(passed)], [[], undefined], 'không ai ký nên không ghi là đã duyệt');
+  assert.ok(store.findJob(passed), 'trang phim vẫn mở ra xem được');
+  // It did not wait, but the user may still say something about it.
+  runner.decide(passed, { sendBack: 'asset', notes: [{ by: 'user', about: 'lan', text: 'Tóc phải ngắn.' }] });
+  await assert.rejects(open(store).run(gate(CastingLock), { item: casting }), (e: unknown) => e instanceof SentBack && e.to === 'asset');
+  await assert.rejects(runner.run(gate(CastingLock), { item: { ...casting, nowhere: ['S02'] } }), Waiting);
+  assert.equal(runner.waiting.length, 1);
   const { key } = runner.waiting[0]!;
   assert.throws(() => runner.decide(key, { approve: null }), /S02 chưa có nơi chốn nào có hình/);
-  assert.throws(() => runner.decide(key, { approve: { item: { ...casting, nowhere: [] } } }), /chỉ trả lời được các chỗ còn thiếu/);
   runner.decide(key, { sendBack: 'asset', notes: [{ by: 'user', about: 'gac', text: 'Dùng căn phòng nào cũ cũng được.' }] });
 });
 

@@ -4,12 +4,14 @@ import { test } from 'node:test';
 import { isForIde, thinkingFrom } from '../apps/cli/services.ts';
 
 test('a command spends nothing by itself, and names API blocks only when it has both an IDE and money', () => {
-  const none = { usd: undefined, ide: undefined, called: false, api: undefined };
+  const none = { usd: undefined, ide: undefined, called: undefined, api: undefined };
   assert.deepEqual(thinkingFrom({}), none);
   assert.deepEqual(thinkingFrom({ usd: '0.5' }), { ...none, usd: 0.5 });
   assert.deepEqual(thinkingFrom({ ide: 'm', usd: '1', api: 'scene.review, asset.cast' }), { ...none, usd: 1, ide: 'm', api: ['scene.review', 'asset.cast'] });
   assert.deepEqual(thinkingFrom({ ide: 'm', usd: '1' }), { ...none, usd: 1, ide: 'm' });
-  assert.deepEqual(thinkingFrom({ agy: 'm', usd: '1' }), { ...none, usd: 1, ide: 'm', called: true });
+  assert.deepEqual(thinkingFrom({ agy: 'm', usd: '1' }), { ...none, usd: 1, ide: 'm', called: 'Antigravity' });
+  assert.deepEqual(thinkingFrom({ claude: 'm' }), { ...none, ide: 'm', called: 'Claude' });
+  assert.throws(() => thinkingFrom({ agy: 'm', claude: 'm' }), /Chọn một/);
   assert.throws(() => thinkingFrom({ agy: 'm', ide: 'm' }), /Chọn một/);
   assert.throws(() => thinkingFrom({ ide: 'm', api: 'scene.review' }), /cả --usd và --ide/);
   assert.throws(() => thinkingFrom({ usd: 'nhiều' }), /phải là số tiền/);

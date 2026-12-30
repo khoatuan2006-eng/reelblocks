@@ -68,7 +68,7 @@ test('the sketch comes nearer with the view, and never looks past the edge', () 
 });
 
 function studio() {
-  const desk = new WorkDesk('thử'), runner = new Runner({ store: new Store(':memory:'), tools: [framesDrawTool(files), castSheetTool(files)], limits: { render: 1 }, thinkerFor: () => desk });
+  const desk = new WorkDesk('thử'), runner = new Runner({ store: new Store(':memory:'), tools: [framesDrawTool(files), castSheetTool(files)], limits: { render: 1, look: 1 }, thinkerFor: () => desk });
   const open = async <T>(running: Promise<T>) => {
     running.catch(() => {});
     await new Promise(r => setImmediate(r));
@@ -138,7 +138,7 @@ test('mending the board has an end, and work sent back goes on from the earlier 
 const boarded: SceneBoard = { scene: 'S01', ...draft([cut('b1.1', { tells: 'Phong thư trong tay Lan', feels: [{ who: 'lan', what: 'lo sợ' }] }), cut('b2.1')]) };
 const picture = pack.cast[1]!.asset.pictures[0]!.picture;
 const frames = { scene: 'S01', cuts: ['b1.1', 'b2.1'].map(id => ({ cut: id, beat: id.split('.')[0]!, seconds: 2, heard: 'Lan cầm', shots: [0, 0.5, 1].map(moment => ({ moment, picture })), faces: [] })) };
-const brief = { scene: pack.scene, who: { picture, names: pack.cast.map(({ need }) => ({ need: need.id, name: need.name, looks: need.looks })) } };
+const brief = { scene: pack.scene, who: { picture, names: pack.cast.map(({ need }) => ({ need: need.id, name: need.name, looks: need.looks })) }, absent: [] };
 
 test('the lead looks at frames against the board, and sends back only what does not tell its part', async () => {
   const { runner, open } = studio(), note = (weight: string, about: string | null = 'b1.1') => ({ cut: about, weight, sees: 'Tay không', wants: 'Cho thấy phong thư.' });

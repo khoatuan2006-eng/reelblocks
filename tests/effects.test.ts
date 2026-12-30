@@ -4,10 +4,12 @@ import { test } from 'node:test';
 import { createCanvas, type Canvas } from '@napi-rs/canvas';
 import { CutDraft, Effect, EFFECTS, fadeOf, layersOf, misplaced, type Taken, type Thing } from '#contracts';
 import { Theatre } from '../packages/engine/draw.ts';
+import { drawForeground } from '../packages/engine/effects/index.mjs';
 import { faded } from '../packages/engine/fades.ts';
 import { around, dissolved, type Running } from '../packages/engine/layers.ts';
 import { looked } from '../packages/engine/looks.ts';
-import { timed } from '../blocks/scene.direct/rules.ts';
+import { boxAround, thingAt } from '../packages/engine/stage.ts';
+import { timed } from '#sketch';
 import { cut, files, pack, prop, role, room } from './helpers/stage.ts';
 
 const thing = (name: string, more: object = {}) => ({ name, on: null, opacity: 1, steps: [], ...more }) as unknown as Thing;
@@ -108,7 +110,13 @@ test('blurring softens an outline and never the edge of the picture', () => {
 });
 
 test('an outline hugs the shape and a glow fades away from it', () => {
-  const line = around(square('#ffffff'), run({ name: 'outline', color: 'red' }), 1), glow = around(square('#ffffff'), run({ name: 'glow', color: 'red' }), 1);
+  // Laid under the shape as large as it is, whatever size they were made in.
+  const laid = (name: string) => {
+    const canvas = createCanvas(200, 200);
+    canvas.getContext('2d').drawImage(around(square('#ef4444'), run({ name, color: 'red' }), 1), 0, 0, 200, 200);
+    return canvas;
+  };
+  const line = laid('outline'), glow = laid('glow');
   assert.deepEqual([pixel(line, 48, 100), pixel(line, 10, 100)[3]], [[239, 68, 68, 255], 0]);
   const [near, far] = [pixel(glow, 44, 100)[3]!, pixel(glow, 34, 100)[3]!];
   assert.ok(near > far && far > 0 && near < 255, `${near} ${far}`);
@@ -193,6 +201,25 @@ test('somebody dissolves in spots, together with the shadow', async () => {
   assert.ok(at(400, 606)[0]! > under + 10, `${at(400, 606)} ${under}`);
 });
 
+test('light around a thing is made on no more of the picture than it needs', () => {
+  const cuts = timed([CutDraft.parse(cut('b1.1', { things: [lan, minh, { ...thu, on: null, x: 5000 }] }))], pack), film = { cuts, cast, marks: [], timing: pack.timing };
+  const [one, two, away] = ['lan', 'minh', 'thu'].map(name => thingAt(film, cuts[0]!, 0, name, 0)), screen = { width: 1280, height: 720 };
+  assert.deepEqual(boxAround([one!], [1, 0, 0, 1, 0, 0], 10, screen), [290, 190, 220, 420]);
+  assert.deepEqual(boxAround([one!, two!], [1, 0, 0, 1, 0, 0], 10, screen), [290, 190, 400, 420]);
+  assert.deepEqual(boxAround([one!], [2, 0, 0, 2, 0, 0], 10, screen), [590, 390, 420, 330], 'không vượt mép khung hình');
+  assert.equal(boxAround([away!], [1, 0, 0, 1, 0, 0], 10, screen), null);
+});
+
+test('an aura fades out softly all round, with no straight edge where it was cut off', async () => {
+  for (const [size, zoom] of [[100, 1], [400, 1], [400, 2]] as const) {
+    const things = [{ ...lan, x: 640, y: 420 + size / 4, size }], camera = { from: { x: 640, y: 400, zoom } };
+    const at = await frame({ things, camera, effects: [{ name: 'aura', over: 'things', names: ['lan'], color: 'yellow', strength: 2 }] }), side = (n: number) => at(640 - (size * zoom) / 4 - n, 380)[0]!;
+    const steps = Array.from({ length: 200 }, (_, i) => side(i + 4));
+    assert.ok(steps[0]! > 150 && steps.at(-1)! <= 129, `${size}: ${steps[0]} ${steps.at(-1)}`);
+    assert.ok(steps.slice(1).every((v, i) => Math.abs(v - steps[i]!) < 30), `${size}: ${steps}`);
+  }
+});
+
 test('each mark, tint and silhouette goes to whom it is meant for', async () => {
   const at = await frame({ things: [lan, { ...minh, x: 900 }, thu], effects: [{ name: 'silhouette', over: 'things', names: ['lan'], color: 'black' }, { name: 'tint', over: 'things', names: ['minh'], color: 'red', strength: 2 }] });
   assert.deepEqual([at(400, 560), at(400, 450)], [[11, 13, 18], [11, 13, 18]], 'thư trên tay cũng tối');
@@ -247,5 +274,26 @@ test('whatever way a layer goes, it starts from nothing, ends whole and never le
     assert.ok(apart(whole, bytes(layer)) < 2, `${name}: lúc cuối chưa đủ, lệch ${apart(whole, bytes(layer))}`);
     assert.ok(between.some(half => apart(half, whole) > 0.5 && apart(half, none) > 0.5), `${name}: giữa chừng không thấy gì`);
     for (const half of between) for (let i = 0; i < 200; i++) assert.equal(half[4 * (200 * i + 10) + 3], 0, `${name}: tràn ra ngoài`);
+  }
+});
+
+test('leaves, sunbeams and mist are never blurred frame by frame, yet move and have soft edges', () => {
+  for (const preset of ['leaves-edge', 'sunbeams', 'mist-low']) {
+    const at = (frame: number, opacity = 1) => {
+      const canvas = createCanvas(1920, 1080), ctx = canvas.getContext('2d');
+      const watched = new Proxy(ctx, {
+        get: (on, key) => { const value = Reflect.get(on, key, on); return typeof value === 'function' ? value.bind(on) : value; },
+        set: (on, key, value) => { assert.notEqual(key, 'filter', `${preset}: làm mờ cả khung hình thì mỗi khung mất tới một giây`); return Reflect.set(on, key, value, on); },
+      });
+      drawForeground(watched, { preset, opacity, frame });
+      return Buffer.from(canvas.data());
+    };
+    const first = at(0), solid = new Set<number>();
+    for (let i = 3; i < first.length; i += 4) solid.add(first[i]!);
+    assert.ok(Math.max(...solid) > 40, `${preset}: phải thấy được`);
+    assert.ok(solid.size > 25, `${preset}: mép phải mềm`);
+    assert.ok(first.equals(at(0)), `${preset}: cùng một khung thì cùng một hình`);
+    assert.ok(!first.equals(at(60)), `${preset}: phải cử động`);
+    assert.ok(at(0, 0).equals(Buffer.alloc(first.length)), `${preset}: tắt hẳn thì không còn gì`);
   }
 });

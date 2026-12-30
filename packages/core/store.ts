@@ -41,6 +41,12 @@ export interface Film {
   title: string;
 }
 
+/** What one film keeps between runs. Unlike a result it may change. */
+export interface Memory {
+  recall(name: string): any;
+  remember(name: string, data: unknown): void;
+}
+
 const eventOf = (row: Record<string, unknown>): Event => ({ seq: Number(row.seq), at: String(row.at), run: String(row.run), kind: String(row.kind) as EventKind, block: String(row.block), data: JSON.parse(String(row.data)) });
 
 /**
@@ -61,6 +67,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS jobs_block ON jobs(block);
       CREATE INDEX IF NOT EXISTS artifacts_subject ON artifacts(type, json_extract(data, '$.id'));
       CREATE TABLE IF NOT EXISTS approvals(key TEXT PRIMARY KEY, block TEXT NOT NULL, at TEXT NOT NULL, decision TEXT NOT NULL) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS films(film TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(film, name)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, at TEXT NOT NULL, run TEXT NOT NULL,
         kind TEXT NOT NULL, block TEXT NOT NULL, data TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS events_run ON events(run);
@@ -125,6 +132,18 @@ export class Store {
     return row && JSON.parse(String(row.decision));
   }
 
+  /** What one film keeps between runs, by name. */
+  memoryOf(film: string): Memory {
+    const find = this.#db.prepare('SELECT data FROM films WHERE film = ? AND name = ?'), put = this.#db.prepare('INSERT OR REPLACE INTO films(film, name, data) VALUES(?, ?, ?)');
+    return {
+      recall: name => {
+        const row = find.get(film, name);
+        return row && JSON.parse(String(row.data));
+      },
+      remember: (name, data) => void put.run(film, name, canonical(data)),
+    };
+  }
+
   /** The newest artifact of a type about one thing, that is, with this `id` in its data. */
   about(type: string, id: string): unknown {
     const rows = this.#db.prepare(`SELECT id, data FROM artifacts WHERE type = ? AND json_extract(data, '$.id') = ?`).all(type, id);
@@ -132,6 +151,13 @@ export class Store {
     const made = this.#db.prepare('SELECT max(finished) AS at FROM jobs WHERE instr(outputs, ?)');
     const newest = rows.length < 2 ? rows[0] : rows.map(row => ({ row, at: String(made.get(row.id!)!.at) })).sort((a, b) => (a.at < b.at ? 1 : -1))[0]!.row;
     return newest && JSON.parse(String(newest.data));
+  }
+
+  /** Current inputs and outputs of a particular block version, joined by the artifact hash. */
+  links(block: string, input: string, output: string): { from: string; to: string; value: unknown }[] {
+    return this.#db.prepare(`SELECT json_extract(j.inputs, '$.' || ?) AS source, a.id, a.data
+      FROM jobs j JOIN artifacts a ON a.id = json_extract(j.outputs, '$.' || ?) WHERE j.block = ? ORDER BY j.finished`)
+      .all(input, output, block).map(r => ({ from: String(r.source), to: String(r.id), value: JSON.parse(String(r.data)) }));
   }
 
   /** What every finished job of a block gave at one port, oldest first. */

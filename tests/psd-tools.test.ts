@@ -79,6 +79,14 @@ test('a damaged file is an answer that says why, and the worker keeps going', as
   assert.ok('layers' in (await read('canh.psd')));
 });
 
+test('a file belongs to the group that was being uploaded at the time in its name', () => {
+  const root = mkdtempSync(join(tmpdir(), 'nhom-'));
+  for (const name of ['白猫_1000000000005.psd', '茶杯_1000000000010.psd', 'nhãn_1000000000020.psd', 'không giờ.psd', 'sớm_1000000000001.psd']) writeFileSync(join(root, name), 'x');
+  const { files, groupOf } = openLibrary(root, [{ from: 1000000000005, group: 'động vật' }, { from: 1000000000010, group: 'đồ vật' }, { from: 1000000000020, group: null }]);
+  assert.deepEqual(Object.fromEntries(files.map(f => [f.name, groupOf(f.id)])), { '白猫': 'động vật', '茶杯': 'đồ vật', 'nhãn': undefined, 'không giờ': undefined, 'sớm': undefined });
+  rmSync(root, { recursive: true, force: true });
+});
+
 test('the tool rereads a file only when it changed', async () => {
   const library = openLibrary(folder);
   assert.deepEqual(library.files.map(f => f.name).sort(), ['canh', 'dang-do', 'hong', 'nguoi', 'rong']);
